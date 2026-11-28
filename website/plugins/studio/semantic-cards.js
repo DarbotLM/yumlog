@@ -190,7 +190,8 @@ async function buildSemanticCards({siteDir, siteConfig, assets, release}) {
         const title = plain(block.children);
         if (asset.id === 'settings' && title === 'Release downloads') block.id = 'download-yumlog';
         if (asset.id === 'settings' && title === 'Verify and install the ZIP') block.id = 'verify-and-install';
-        target = block.depth === 2 ? 'overview' : title.startsWith('Example') ? 'sdk-examples' : headingLayers[title];
+        if (block.depth === 2) target = 'overview';
+        else if (block.depth === 3) target = title.startsWith('Example') ? 'sdk-examples' : headingLayers[title];
         if (!target) throw new Error(`Assign an authored card layer for ${asset.id}: ${title}`);
         anchors[block.id] = target;
       }

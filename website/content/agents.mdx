@@ -1,19 +1,141 @@
 ## Agents: discover before you execute
 
-The Agents card exposes native capabilities, extension declarations and
-readiness information. A listed capability is not proof of an installed
-model, running server, or permission to execute.
+#### What the Agents mode is
+
+Agents is Studio's capability-discovery and readiness surface. It helps an
+operator understand which native functions and extension declarations are
+available, which supporting components are ready, and which prerequisites
+must be resolved before an operation can run. It is not a control plane
+that automatically deploys or authorizes every agent named in a catalog.
+
+That distinction is central to reliable automation. A tool can be described
+correctly while its executable is missing; a model can be installed while
+the selected runtime cannot load it; a transport can expose inspection
+without permitting writes. Agents makes those boundaries part of the
+workflow rather than treating discovery as successful execution.
+
+#### The problem it solves
+
+An orchestrator needs more than a friendly tool name. It needs a stable
+identifier, declared inputs and outputs, an invocation boundary and evidence
+that the current environment can support the requested operation. Without
+that information, automation tends to guess command names, reuse stale
+paths or mistake a schema for a working backend.
+
+The Agents mode provides a place to inspect the native catalog and relevant
+readiness, including Windows AI OCR. It is useful when preparing a machine,
+investigating why an operation is unavailable, or choosing the smallest
+integration surface for a larger workflow. It does not remove the need to
+review extensions, grant appropriate access and inspect operation results.
+
+#### How it works
+
+The catalog action reads capabilities through native extensibility
+configuration. OCR status checks availability; the separate load/provision
+operation attempts to make that runtime ready. Speaker-related actions
+can build or read Agent Voices information for a selected recording.
+Each action has different effects and prerequisites.
+
+There are also different kinds of “card” in the ecosystem. The website's
+66 documentation flipcards explain Studio features and publish Adaptive
+Card 1.5 and AgentCard 3.1 descriptors. Native extension declarations
+describe capabilities. Paperboy's MCP hosts expose actual tool interfaces.
+None of these should be silently substituted for another.
+
+#### Value and limits
+
+The operational benefit is fewer unsupported assumptions: discover first,
+check readiness, choose an authorized transport, execute deliberately and
+verify the result. This supports repeatable handoffs between a human,
+a local agent client and native tooling.
+
+Catalog visibility is not a sandbox or permission grant. Extensions may
+refer to programs, models or configured network services. A local-first
+application can still download dependencies or call an explicitly configured
+endpoint. Keep trust, availability and authorization as separate decisions.
 
 ### Instructions
 
-1. Open the capability catalog and inspect the provider, transport, input
-   schema, output schema and availability.
-2. Check OCR readiness separately from image analysis. Model provisioning
-   requires explicit operator consent.
-3. Use the registered tools only with the inputs they declare. Read the
-   result and error fields before reporting success.
+#### Establish the integration boundary
+
+1. Open the catalog and identify the capability required by the task.
+2. Read its input/output schema and implementation/provider information.
+3. Check whether the task needs discovery, validation, read-only inspection,
+   provisioning or actual invocation.
+4. Confirm that the intended executable, model and directory scope exist.
+5. Choose the supported integration: native CLI, trusted local stdio, or an
+   appropriately limited HTTP interface.
+
+#### Check readiness without conflating operations
+
+Inspect OCR status before requesting model preparation. Loading/provisioning
+is a separate action and can have installation or network implications.
+For speaker analysis, select a recording with audio and a known duration,
+then inspect detector availability before starting work.
+
+If a manifest validates but a tool fails, investigate runtime availability,
+permissions and input values. Revalidating the same declaration does not
+install its dependencies. Conversely, a runtime error does not necessarily
+mean that the manifest's schema is invalid.
+
+After invocation, inspect the actual response and expected artifact. Report
+unsupported, unavailable and failed states distinctly. Do not create a
+fabricated “ready” response just to allow an orchestration chain to continue.
+
+### Tools and outputs
+
+#### Discovery, readiness and execution are different outputs
+
+| Surface | What it establishes | What it does not establish |
+|---|---|---|
+| Capability catalog | Declared operations and contracts | Permission or successful invocation |
+| Manifest validation | Structural/contract consistency | Installed executable or model |
+| OCR readiness | Current OCR runtime status | That a particular image was analyzed |
+| Agent Voices manifest | Existing speaker-analysis artifacts | Human identity or a live agent deployment |
+| Operation result | The outcome of a specific request | Correctness of every inferred claim |
+
+Preserve capability identifiers, schema versions, transport and meaningful
+error information when handing results to another client. Avoid flattening
+everything into a single boolean called “works.”
+
+#### Version boundaries
+
+Application version, AgentCard schema version, Adaptive Card version and
+MCP protocol version serve different purposes. A Yumlog release number is
+not an MCP negotiation value. AgentCard 3.1 metadata does not make a host an
+Adaptive Card 1.5 renderer, and neither identifies which native operations
+the current process is allowed to execute.
+
+### Tools and integration
+
+#### Native actions and side effects
+
+`catalog` reads native capability information. `ocrStatus` inspects readiness.
+`loadOcr` attempts to prepare Windows AI OCR. `agentVoices` reads existing
+speaker-analysis data, while `detectAgentVoices` performs analysis and
+writes artifacts. Treat that last distinction like a read/write boundary,
+not merely a different presentation of the same command.
+
+For an MCP client, use the actual catalog returned by the host after the
+initialize/initialized exchange. For example:
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+```
+
+This is a discovery request, not an invocation and not a call made by the
+website. The public GitHub Pages address is not an MCP endpoint. Paperboy's
+read-only HTTP subset and its broader trusted-local stdio surface have
+different authority; do not invent an HTTP method for a tool that is not
+exposed there.
+
+An orchestrator should retain the discovered contract, approved arguments,
+transport and returned evidence. It must not infer capture or model-download
+consent from a user's request to browse documentation.
 
 ### Example: discovery without capture
+
+#### Inspect native declarations from a checkout
 
 ```powershell
 dotnet build .\apps\Yumlog.Native.Cli -c Release
@@ -23,30 +145,31 @@ $cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
 & $cli extensions validate --dir .\apps\Yumlog.Native\Samples
 ```
 
-The sample extension is illustrative. Loading its manifest does not install
-its declared models or start its targets.
+These operations are intended for listing built-in capabilities and
+checking the sample declarations, not recording a screen. A sample manifest
+can describe optional components that are not installed. Read the output
+and preserve validation failures rather than silently enabling external
+extensions to obtain a passing result.
 
-### Tools and integration
+#### Consume the website's card catalog
 
-`catalog`, `ocrStatus`, `loadOcr`, `detectAgentVoices` and `agentVoices`
-have different effects; discovery is not interchangeable with provisioning.
-For a local agent client, use `Paperboy.Mcp` over stdio or its read-only
-HTTP subset. HTTP does not expose arbitrary extension invocation.
-
-```json
-{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
-```
-
-Send this after the MCP initialize/initialized exchange. The static wiki
-is not an MCP endpoint and never sends it on your behalf.
+An agent can retrieve [the documentation catalog](/yumlog/cards/index.json),
+select a stable section/layer identifier, download the referenced flipcard
+and verify its published SHA-256 digest. It can then read the front content
+or the separate Adaptive Card, AgentCard, history and framework exports.
+That makes documentation machine-readable; it does not turn the descriptor
+into a running native capability.
 
 ### SDK, framework and Paperboy
 
-Use semantic IDs and versioned manifests, not shared mutable folders.
-Inspect `resources/list` and read the returned schema URIs. Keep the
-MCP protocol date, plugin version, and application version separate.
-The full stdio tool catalog has more authority than the HTTP catalog.
+Use the [SDK/framework guide](/yumlog/docs/SDK-FRAMEWORK/) to choose a
+contract before choosing a library. Follow the
+[Agent Plugin and MCP guide](/yumlog/docs/AGENT-PLUGIN/) for negotiation,
+discovery and transport-specific permissions. For native declarations,
+read [the extension contract](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/EXTENSIBILITY.md).
 
-Read the [complete agent protocol guide](/yumlog/docs/AGENT-PLUGIN/),
-[SDK and framework guide](/yumlog/docs/SDK-FRAMEWORK/), and
-[native extension contract](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/EXTENSIBILITY.md).
+For repeatable integration, pin the schema/contract version, record which
+host supplied discovery data, and recheck readiness when the environment
+changes. Do not copy a directory of private model state or another
+application's implementation into this repository as a substitute for a
+reviewed integration contract.

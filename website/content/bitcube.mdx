@@ -1,45 +1,161 @@
 ## bitcube: inspect the audio-linked layers
 
-The Inverse-HDR bitcube represents a selected recording's audio using the
-Gen-Audio `library_r3` schema. It is a derived representation, not a new
-recording and not a speech-recognition result.
+#### What bitcube is
+
+The bitcube mode exposes a structured audio-derived representation using
+Gen-Audio's `library_r3` asset model. Instead of presenting only a WAV or a
+single visualization, it retains a cube document, its identity and method
+information, and the defined signal, tonality, confidence and quality
+layers.
+
+It is an analysis artifact attached to an audio source. It is not a new
+recording, a transcript, a general-purpose embedding database, or a promise
+that a model understood the speaker's meaning.
+
+#### The problem it solves
+
+Audio analysis becomes difficult to reuse when the only retained output
+is a screenshot or a score with no definition. A recipient needs to know
+which audio was analyzed, which time range was covered, what representation
+was produced and how its fields should be interpreted.
+
+bitcube provides a structured inspection surface for that handoff. It can
+help a builder examine two candidate audio assets, inspect changes in the
+defined layers, or retain a machine-readable result alongside the source.
+Comparisons are meaningful only when the method, revision, units and
+covered intervals are compatible.
+
+#### How it works
+
+The native host requires an existing WAV, locates the bundled builder
+script, resolves the configured Python/Gen-Audio environment and launches
+the builder as a child process. It requests an asset document, a cube JSON
+document and a PNG representation. The reader checks required identity
+and document fields and the expected layer names before exposing the asset.
+
+Project ingestion may attempt this automatically after extracting audio.
+An optional cube build failure does not necessarily invalidate the
+recording or WAV. Inspect the actual artifact list and status rather than
+assuming every imported recording has a complete cube.
+
+#### Value and interpretation
+
+The value is reproducibility and structured interchange: retain the data,
+its source and its method rather than relying on a visual impression.
+An agent or reviewer can inspect the asset's declared fields and decide
+whether it is appropriate for a comparison or later workflow.
+
+The layer names do not establish semantic conclusions. A field called
+confidence is not automatically calibrated confidence that a transcript
+or business claim is correct. Tonality is not proof of emotion; quality
+is not a universal accept/reject decision. Use the schema and producing
+method to interpret the numbers.
+
+#### Prerequisites and boundaries
+
+The builder, a usable Python executable and the configured Gen-Audio
+environment must be available. A native Studio executable alone does not
+prove those dependencies are installed. The published host imposes a
+180-second builder timeout and reports failure rather than fabricating a
+placeholder asset. Missing statistics should remain missing, not become
+zeroes inserted by a consumer.
 
 ### Instructions
 
-1. Open a recording with an audio track and extract its WAV.
-2. Open bitcube and choose **Build bitcube**. The native host invokes the
-   configured builder; this web page does not.
-3. Inspect the cube UID, revision, covered range, frequency/time bins,
-   `inv_hdr`, `layer_score` and `layer_method`.
-4. Keep the JSON, preview image and original audio together.
+#### Build from a known audio artifact
+
+1. Select the intended recording and inspect its audio artifacts.
+2. Extract a WAV if one is not already available.
+3. Check the configured Python/Gen-Audio paths and builder availability.
+4. Run Build bitcube and inspect the actual completion/error result.
+5. Review the asset identity, revision, covered interval and method fields.
+6. Inspect the four layers and retain both JSON documents and the preview
+   when they were produced.
+
+#### Review before comparison
+
+Compare source identity and covered time before comparing statistics.
+Ensure both assets use compatible schema/method revisions. If one analysis
+covers a clip and another covers the full recording, a direct numerical
+comparison may be misleading.
+
+If the builder cannot start, resolve its executable/environment. If it
+times out, inspect the input and provider requirements before retrying.
+If required fields or layers are missing, keep the failure visible and do
+not invent a cube structure simply to satisfy downstream code.
 
 ### Four layers
 
-| Layer | Inspect |
-|---|---|
-| signal | Signal measurements and available aggregate statistics |
-| tonality | Tonal structure values derived from the audio |
-| confidence | The defined layer measurements, not confidence that a claim is true |
-| quality | The builder's quality-layer values and method |
+| Layer | Review focus | Do not assume |
+|---|---|---|
+| signal | The defined signal measurements and coverage | Speech recognition or source authenticity |
+| tonality | Audio-derived tonal representation | A person's emotion or intent |
+| confidence | The method's confidence-layer values | Calibrated correctness of unrelated claims |
+| quality | Defined quality measurements and method | A universal publication or compliance verdict |
 
-Where available, Studio displays mean, p90 and active fraction. Missing
-statistics are not automatically zero.
+Where present, aggregate statistics such as mean, p90 and active fraction
+describe the corresponding representation. Check how they were produced
+before treating them as comparable scores.
 
-### Example review
+#### Files and identity
 
-For two candidate narrations, compare their covered durations and method
-before comparing scores. A cube built for one WAV must not be attributed
-to another WAV that happens to share its filename.
+The host requests `bitcube.json`, `bitcube.cube.json` and `bitcube.png`.
+These are separate artifacts: the PNG supports visual inspection, while
+the JSON carries machine-readable fields. Keep the WAV and source recording
+association with them.
+
+Inspect the cube UID, revision, covered time, frequency/time bin structure,
+`inv_hdr`, `layer_score` and `layer_method` where defined by the schema.
+The native reader's required-field check is not a substitute for every
+constraint in a full downstream schema validator.
 
 ### Tools, agents and SDK
 
-The tab declares `bitcube` and `wave`. The SDK consumer must validate the
-asset fields and four expected layer kinds, preserve hashes and units, and
-keep the schema identifier intact. The Point preview is not a replacement
-for the source data.
+The mode declares `bitcube` and `wave`. Its native wrapper invokes the
+configured builder; the public website and its AgentCard descriptor do
+not execute Python or access local media.
 
-Read the [builder and validator](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/StudioBitCube.fs),
-[vendored schema provenance](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Studio/schemas/README.md),
-and [Gen-Audio asset format](https://github.com/DarbotLM/gen-audio/blob/main/docs/ASSET_OBJECT_MODEL.md).
-Continue with [Audio](/yumlog/wiki/audio/) or
-[Harvest](/yumlog/wiki/harvest/).
+Consumers should preserve identifiers, units, source hashes, method
+information and unknown/missing values. Verify the input identity before
+reusing a cached asset. Do not attach another WAV to a cube because its
+filename looks similar.
+
+For an agent comparison, state what is being compared: for example, two
+assets built with the same method over equivalent approved audio ranges.
+Keep conclusions within the meaning of the measured fields, and retain
+the raw audio for review. A narration-quality recommendation is a separate
+interpretation, not a fact established by a field name.
+
+Use Harvest to deliver the asset, cube document, preview and relevant source
+metadata together. Read the
+[native builder wrapper](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/StudioBitCube.fs),
+[schema provenance](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Studio/schemas/README.md)
+and [Gen-Audio asset model](https://github.com/DarbotLM/gen-audio/blob/main/docs/ASSET_OBJECT_MODEL.md).
+
+### Example review
+
+#### Inspect an existing result without running a model
+
+```powershell
+$path = '.\bitcube.json'
+$asset = Get-Content $path -Raw | ConvertFrom-Json
+$asset | ConvertTo-Json -Depth 30
+Get-FileHash $path -Algorithm SHA256
+Get-FileHash .\approved-audio.wav -Algorithm SHA256
+```
+
+This checks that JSON can be read and computes file identities. It does
+not validate the full asset schema or establish that the two files belong
+together. Resolve that relationship from the producing workflow and its
+metadata, then validate with the appropriate schema-aware consumer.
+
+#### Make a defensible comparison
+
+Before comparing two narration candidates, record their source audio,
+duration, cube revision and layer method. Compare compatible fields and
+listen to both candidates. If a field is absent or a method differs, state
+that limitation instead of normalizing away the difference.
+
+Keep the comparison output alongside its inputs so another reviewer can
+repeat the inspection. For audio preparation and delivery, continue with
+[Audio](/yumlog/wiki/audio/) and [Harvest](/yumlog/wiki/harvest/).

@@ -11,7 +11,8 @@ function Inline({nodes, site}) {
     const content = <Inline nodes={node.children} site={site}/>;
     if (node.type === 'link') {
       const prefix = site.url + site.baseUrl;
-      return node.url.startsWith(prefix) ?
+      const isFile = /\.[^/?#]+(?:[?#]|$)/.test(node.url);
+      return node.url.startsWith(prefix) && !isFile ?
         <Link key={index} to={site.baseUrl + node.url.slice(prefix.length)}>{content}</Link> :
         <a key={index} href={node.url}>{content}</a>;
     }

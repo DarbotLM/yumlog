@@ -1,21 +1,144 @@
 ## Screenshot: a frame with context
 
-Browse your screenshot folder, extract a frame from a recording, or make a
-new capture in the Windows app. Reading this guide does not access that
-folder or take a screenshot.
+#### What Screenshot is
+
+Screenshot is Studio's visual-evidence workspace. It brings together three
+different activities: browsing existing photos, making an explicitly
+requested Windows capture, and deriving still images from a selected video.
+These activities share a visual review surface, but they have different
+sources and privacy implications.
+
+A gallery image is an existing file. A video frame is evidence at a known
+recording timestamp. A new desktop capture reflects what was visible when
+the capture occurred. Keeping these origins separate is essential when
+someone later asks what an image proves.
+
+#### The problem it solves
+
+Video often contains the right evidence in an inconvenient form. A reviewer
+may need the screen at an error, a configuration state, or a visual change
+without replaying the whole recording. Conversely, a folder of screenshots
+can become difficult to navigate and lose its relationship to the task that
+created it.
+
+Screenshot provides a practical way to select, preview and retain those
+images. A support handoff can pair an error frame with its recording
+timestamp. A technical runbook can use a reviewed capture to illustrate a
+step. A person preparing analysis can inspect a frame before sending it to
+OCR. None of those examples imply that a picture alone verifies causality
+or that the gallery performs OCR automatically.
+
+#### How it works
+
+The gallery reads supported images from the selected directory, newest
+first. It is a bounded, top-level listing rather than an unrestricted
+recursive photo crawler. Video-frame extraction asks FFmpeg for the first
+video stream at a requested time. Scene extraction samples at two frames
+per second and retains candidate visual changes according to a threshold
+and frame limit, preserving timestamps in the resulting artifacts.
+
+OCR is a separate analysis operation in Insights. Capturing or previewing
+an image does not mean its text was recognized, and successful OCR does
+not establish a person's identity or the meaning of every interface element.
+
+#### Value and limitations
+
+The value is selective visual evidence: a smaller review surface with a
+resolvable origin. It can reduce the amount of media a recipient needs to
+inspect while keeping the source available. The operator still decides
+which images are relevant and safe to share.
+
+Scene sampling can miss brief or subtle events. A frame near a transition
+can be misleading when removed from its surrounding video. Screenshots can
+expose account names, notifications, credentials or unrelated documents;
+review and redact before delivery. The public wiki never captures a screen
+or reads a local photo directory.
 
 ### Instructions
 
-1. Choose the screenshot directory in Studio and refresh the photo gallery.
-   Gallery browsing reads files; it does not move or upload them.
-2. Preview the selected image. For a video-derived frame, retain its source
-   recording and timestamp.
-3. For scene extraction, choose a threshold and frame limit. Review results
-   before using them as evidence.
-4. Use Insights for OCR and analysis. A preview or gallery tile is not an
-   OCR result.
+#### Browse existing images
+
+1. Choose an absolute screenshot directory in Studio Settings or the
+   Screenshot directory picker.
+2. Refresh the gallery after files are added, removed or moved.
+3. Select an image and inspect the preview at an appropriate scale.
+4. If the list is truncated, select a smaller folder instead of assuming
+   that missing photos were deleted.
+
+The gallery rejects directory links/reparse points and reports missing,
+unavailable and empty locations distinctly. Permission failures are not
+empty-gallery results. Select the real directory rather than a junction
+or symbolic link when the application asks for it.
+
+#### Derive a frame or scene set
+
+1. Select the correct video and confirm its duration.
+2. Enter the timestamp for a single frame, or choose a scene threshold and
+   maximum frame count for a batch.
+3. Run extraction and inspect the images around important transitions.
+4. Keep the source timestamp with each retained image.
+5. Select the image artifact in Insights if OCR or metadata analysis is
+   needed; keep that result as a separate artifact.
+
+The scene threshold accepted by the native action is 0.01-0.95. A lower
+threshold generally retains more changes; it does not guarantee better
+evidence. If extraction cannot associate generated files with timestamps,
+the operation fails rather than silently assigning guessed times.
+
+### Tools and outputs
+
+#### Inputs, limits and artifacts
+
+| Path | Input | Output or constraint |
+|---|---|---|
+| Photo gallery | Actual screenshot directory | Top-level PNG, JPEG, WebP, GIF and BMP files |
+| Gallery scan | Directory entries | Up to 2,000 photos from the first 10,000 files |
+| Single frame | Video and timestamp | PNG linked to source time |
+| Scene extraction | Video, threshold and frame limit | Timestamped PNG candidates |
+| System specifications | Explicit Windows operation | Screenshot plus associated specification data |
+
+The native frame helper maps the first non-cover-art video stream. It
+checks that an output file was produced. Scene output names include the
+extracted time, but a filename is only a convenient label: retain the
+artifact metadata and source identity as well.
+
+#### What an image does not contain
+
+A still image normally does not carry the complete recording timeline,
+speaker context or provenance of a later annotation. An OCR JSON file is
+not interchangeable with the pixels from which it was derived. Export the
+image and its supporting metadata together when that relationship matters.
+
+### Agents, SDK and Paperboy
+
+#### Operation boundaries
+
+`refreshScreenshots` and `chooseScreenshotsDirectory` configure browsing.
+`frame` and `scenes` derive images from a selected recording. `capture` and
+`systemSpecs` can observe a real Windows environment and require deliberate
+authorization. An agent should not substitute one operation for another
+just because all return something visual.
+
+For image analysis, carry the original file, hash, dimensions, source time
+and capture method when available. Label annotations and model descriptions
+as derived material. Never generate a synthetic screen and present it as
+an observation of the operator's machine.
+
+Paperboy packaging can include the reviewed image and its analysis.
+Before sharing, check both pixels and metadata for private information;
+removing a visible name from an image does not automatically remove it from
+an attached JSON file or path.
+
+Read [native image analysis](/yumlog/docs/NATIVE-CLI/) and
+[evidence contracts](/yumlog/docs/SDK-FRAMEWORK/) for the distinction between
+measured fields, OCR output and interpretation.
 
 ### Example: analyze an approved image
+
+#### Separate capture from analysis
+
+This example analyzes an image you already approved; it is not a desktop
+capture command:
 
 ```powershell
 $bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
@@ -23,27 +146,20 @@ $cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
 & $cli analyze --input .\approved-frame.png --ocr auto
 ```
 
-Windows AI OCR needs a supported OS, model, hardware and package identity.
-Existing analysis flows can provision an OCR model. Inspect availability
-and error fields instead of assuming an exit code proves OCR succeeded.
+Build the CLI first if its output does not exist. OCR availability depends
+on Windows, package identity, hardware and installed models. Some CLI
+analysis flows can provision a model; do not confuse them with Studio's
+non-provisioning frame-analysis action. Review the intended operation
+before running it on a machine with download restrictions.
 
-### Tools and outputs
+#### Interpret the result
 
-| Tool | Meaning |
-|---|---|
-| `refreshScreenshots`, `chooseScreenshotsDirectory` | Configure and browse the local gallery |
-| `frame`, `scenes` | Derive still images from a selected recording |
-| `capture`, `systemSpecs` | Explicit Windows capture operations with privacy implications |
+Check the image's measured properties and the OCR provider's status/error
+fields separately. “The file was read” does not mean “all text was
+recognized.” Compare important values with the original pixels and retain
+the image when exporting the JSON.
 
-### Agents, SDK and Paperboy
-
-Preserve the image hash, dimensions, timestamp and source relationship when
-attaching a frame to an Agent Card. Redact private information before
-delivery. Keep model-generated text separate from directly measured image
-properties. Never replace a missing screenshot with a synthetic one and
-call it captured evidence.
-
-Read [native analysis](/yumlog/docs/NATIVE-CLI/),
-[OCR and extension readiness](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/EXTENSIBILITY.md),
-and [gallery source](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/DesktopLibrary.fs).
-Continue with [Insights](/yumlog/wiki/insights/).
+For a runbook illustration, a useful handoff is the approved PNG, its source
+recording/time if applicable, and the reviewed analysis result. See
+[gallery and capture handling](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/DesktopLibrary.fs)
+and [frame extraction](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/DesktopMedia.fs).

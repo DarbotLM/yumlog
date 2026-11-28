@@ -1,47 +1,164 @@
 ## Audio: extract, inspect, preserve
 
-The Audio card separates the recording's audio track from its video.
-Extraction produces an artifact for transcription, speaker segmentation or
-bitcube analysis. It is not text-to-speech generation.
+#### What Audio is
+
+Audio is the bridge between a video recording and workflows that need the
+sound as a separate artifact. Its principal operations are extracting the
+recording's first audio track into a WAV and producing a spectrogram for
+visual inspection. It does not itself recognize speech, identify speakers
+or synthesize narration.
+
+That separation matters operationally. A video may play correctly while
+its audio is unsuitable for transcription, and a transcript can exist even
+when the underlying signal is incomplete. Audio gives the operator a
+concrete file to listen to and inspect before relying on downstream results.
+
+#### The problem it solves
+
+Speech and signal-processing tools frequently need a standalone audio
+input rather than an audiovisual container. Repeated ad hoc conversion can
+discard channels, change sampling characteristics, lose the source offset,
+or produce several files whose relationship is unclear.
+
+Studio's Audio path keeps the extraction attached to the selected recording.
+A reviewer can isolate the sound from a demonstration, inspect a difficult
+meeting segment, or prepare material for Transcript, Voices and bitcube
+without treating the derivative as an unrelated recording.
+
+#### How it works
+
+The normal WAV helper decodes the first audio stream to signed 16-bit PCM.
+It does not explicitly force a new sample rate or channel count. That is
+different from the **analysis** conversion used for speaker detection and
+some transcription paths, which explicitly creates mono 16 kHz PCM16.
+Those outputs serve different purposes and should not be described as
+identical merely because both end in `.wav`.
+
+The spectrogram helper renders frequency content into a 1200 by 420 PNG
+with a legend. It is a derived visualization, useful for orienting a human
+review, not a calibrated statement that words, identities or emotions were
+detected. Project ingestion may already have created a WAV; inspect the
+recording's existing artifacts before running duplicate extraction.
+
+#### Value, connections and limits
+
+Audio makes a media handoff more reusable: the same source-linked WAV can
+support recognition, speaker review and signal analysis. It also creates a
+clear quality checkpoint before a costly or misleading model run.
+
+The implementation selects the first audio stream, not an arbitrary track
+mixer. A source with multiple languages or microphones requires deliberate
+track review. PCM conversion can increase storage substantially compared
+with compressed source audio. It cannot restore content that was never
+recorded, and a colorful spectrogram does not establish intelligibility.
 
 ### Instructions
 
-1. Select a recording and confirm that its media information lists an audio
-   track. A silent recording cannot produce a meaningful transcript.
-2. In Audio, choose **Extract WAV**. Wait for the operation result before
-   selecting the generated artifact.
-3. Play the WAV in the app and inspect its spectrogram. Keep the WAV paired
-   with the source, not just a screenshot of its frequency plot.
-4. Open Transcript for recognition, Voices for speaker work, or bitcube for
-   a source-linked audio representation.
+#### Extract and review
 
-### Example workflow
+1. Select the intended recording and inspect its media information for an
+   audio codec/track.
+2. Check existing audio artifacts, particularly after importing into a
+   project that performs ingestion.
+3. Run WAV extraction when a new artifact is needed and wait for the
+   actual operation result.
+4. Listen to the start, an important middle segment and the end. Confirm
+   that the expected track, language and timing are present.
+5. Generate a spectrogram if a visual signal overview helps the review.
+6. Pass the verified WAV to the relevant downstream mode, retaining its
+   source recording and any clip offset.
 
-For a meeting excerpt, export the clip in Video first, extract its WAV in
-Audio, and use that WAV as the transcript input. Record the clip offset so
-timestamps can be related back to the full meeting.
+#### Handle failures explicitly
+
+If the source has no audio track, choose a different source or continue
+with a visual-only workflow; do not report an empty WAV as success. If
+FFmpeg cannot decode the track, check the executable path, file access and
+codec support. If the wrong microphone/language is present, investigate
+the source streams rather than assuming transcription will select another.
+
+For a clipped recording, establish whether downstream times are relative
+to the clip or the original. A transcript that starts at zero may still
+refer to audio taken from several minutes into the original recording.
 
 ### Tools and outputs
 
-| Contract action | Input | Output |
-|---|---|---|
-| `wave` | Selected audio track | WAV artifact |
-| `spectrogram` | Audio from the selected media | Frequency visualization |
+#### Exact conversion behavior
 
-Both tools depend on the installed media toolchain. The full Windows ZIP
-bundles FFmpeg and FFprobe with the native components. An absent executable
-or absent audio track should remain a visible failure, not an empty success.
+| Operation | Stream selection | Result |
+|---|---|---|
+| `wave` | First audio stream, `0:a:0` | `audio.wav`, PCM signed 16-bit little-endian |
+| `spectrogram` | First audio stream | `spectrogram.png`, 1200x420, legend included |
+| Analysis WAV helper | First audio stream | Mono 16 kHz PCM16, with timestamp-aware resampling |
+
+Normal extraction preserves sample rate/channel characteristics unless the
+decoder/container requires otherwise; the helper does not request mono
+16 kHz. Record the actual output properties rather than attaching the
+analysis format to every WAV in a manifest.
+
+#### Provenance and storage
+
+The audio artifact belongs to the selected video. Retain source identity,
+duration and offset, and use a hash when comparing copies or validating a
+delivery. A spectrogram should identify the audio it visualizes; retaining
+only the PNG prevents later playback or reanalysis.
+
+Storage planning should include both the original compressed media and
+uncompressed derivatives. Deleting the original simply because extraction
+succeeded weakens later verification of track choice and timing.
 
 ### Agents, SDK and Paperboy
 
-Retain codec, sample rate, channels, duration, source offset and file hash
-when handing audio to an agent. A spectrogram is a derived visualization;
-it is not evidence of recognized words or speaker identity.
-SDK consumers should use the artifact returned by the operation, rather
-than guess its output path.
+#### Supported role
 
-See [media extraction implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/DesktopMedia.fs),
-[media presets](/yumlog/docs/MEDIA-PRESETS/), and
-[installation](/yumlog/wiki/settings/).
-Continue with [Transcript](/yumlog/wiki/transcript/),
-[Voices](/yumlog/wiki/voices/) or [bitcube](/yumlog/wiki/bitcube/).
+The Audio declaration exposes `wave` and `spectrogram`, producing `audio`
+and `spectrogram` artifacts. Agents may coordinate these steps through a
+supported native integration, but the exported documentation card does
+not execute FFmpeg or supply filesystem permission.
+
+A good orchestration sequence checks audio presence, extracts once,
+verifies the result and then selects a specialist. Transcript handles
+recognized words; Voices handles speaker groups or narration; bitcube
+handles its defined signal representation. Do not infer those results
+from the existence of an audio artifact.
+
+#### Delivery contract
+
+Pass the returned artifact path, actual codec/sample properties, hash and
+source relationship instead of guessing an output location. Treat an
+external provider's receipt as something to verify against the file, not
+as an alternative to the file. Package the WAV and useful derived evidence
+through Harvest only after reviewing their privacy implications.
+
+See [SDK boundaries](/yumlog/docs/SDK-FRAMEWORK/) and
+[media presets](/yumlog/docs/MEDIA-PRESETS/).
+
+### Example workflow
+
+#### Reproduce the normal extraction outside Studio
+
+With an explicitly chosen FFmpeg executable and an approved recording:
+
+```powershell
+$ffmpeg = 'C:\Tools\ffmpeg.exe'
+& $ffmpeg -nostdin -i .\walkthrough.mp4 -map 0:a:0 `
+  -c:a pcm_s16le .\walkthrough-audio.wav
+if ($LASTEXITCODE -ne 0) { throw 'Audio extraction failed' }
+Get-FileHash .\walkthrough-audio.wav -Algorithm SHA256
+```
+
+The executable path is illustrative. This command mirrors the essential
+normal WAV conversion; it is not a new Yumlog CLI command or a registration
+of the output in Studio. It intentionally omits `-ar 16000 -ac 1`, because
+those options belong to a separately chosen analysis conversion.
+
+#### Check before transcription
+
+Listen to the output and inspect its real sample rate, channels and duration
+with FFprobe or a suitable media inspector. Save the hash with the source
+reference. Then use [Transcript](/yumlog/wiki/transcript/),
+[Voices](/yumlog/wiki/voices/) or [bitcube](/yumlog/wiki/bitcube/) according to
+the intended task.
+
+The authoritative implementation is
+[DesktopMedia.fs](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/DesktopMedia.fs).
+Do not use a spectrogram screenshot as a substitute for verifying the WAV.

@@ -95,13 +95,15 @@ and SHA-256 digests. Per-layer exports under `cards/<section>/` include the
 complete flipcard envelope, Adaptive Card 1.5 payload, AgentCard 3.1 descriptor,
 source history and framework metadata. Schemas are served under `schemas/`.
 The build validates every envelope and its nested card payloads with AJV;
-unsupported Markdown constructs or unassigned headings fail rather than
+unsupported Markdown constructs or unassigned card-boundary headings fail rather than
 silently dropping content. See `schemas/README.md` for pinned schema provenance.
 
 The existing eleven articles remain the authored source. The card generator
 assigns their named subsections to the fixed semantic layers; release-specific
-installation content comes from the verified release metadata. Source history
-is the latest five documentation/generator commits available in the checkout,
+installation content comes from the verified release metadata. The authoring
+format uses level-two headings for the overview and mapped level-three
+headings for card boundaries; level-four and deeper headings stay inside
+their current card. Source history is the latest five documentation/generator commits available in the checkout,
 not a runtime event log. Actions fetches up to 50 commits and explicitly reports
 shallow history. Source hashes, build revision and working-tree status distinguish
 published source from local edits. Download descriptors do not grant tool access.

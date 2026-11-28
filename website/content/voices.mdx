@@ -1,47 +1,162 @@
 ## Voices: speakers and narration are different
 
-Review speaker turns from recorded audio, or render a new narration with an
-explicitly selected voice. A diarization label does not establish a person's
-identity, and generated speech must remain labelled as generated.
+#### What Voices is
+
+Voices supports two related but fundamentally different speech workflows.
+One examines a recording to organize speaker turns and create reviewable
+speaker audio artifacts. The other creates new narration from an approved
+script using an installed Windows voice or configured Gen-Audio provider.
+
+The first workflow derives information from recorded sound. The second
+produces synthetic speech. Keeping their outputs and provenance distinct
+prevents generated narration from being mistaken for something said in
+the original recording.
+
+#### The problem it solves
+
+A multi-speaker recording can be difficult to review by ear, particularly
+when a person needs to find repeated appearances of the same detected
+speaker group. A demonstration can also benefit from a clean, repeatable
+narration that is created separately from the original capture.
+
+Voices supplies those building blocks without requiring the operator to
+treat every voice-related task as transcription. Speaker grouping does not
+provide the words; text-to-speech does not establish who appeared in the
+recording. Transcript and Audio remain complementary tools.
+
+#### How speaker analysis works
+
+The native path checks that the recording has audio and a known duration,
+then requires the local detector to report availability. It prepares mono
+16 kHz PCM16 audio, validates returned time slices, groups and merges turns,
+and produces an audio montage for each detected group. A manifest keeps
+the original turn ranges, source hash and output hashes.
+
+Speaker aliases are fictional labels assigned by order of appearance.
+Names such as `enthusiastic_tech_lead` do **not** mean the system measured
+enthusiasm, job role, personality or real identity. A montage concatenates
+turns for review; its playback position is not the original recording's
+timeline.
+
+#### How narration works
+
+The Windows path enumerates enabled installed voices and renders a selected
+voice to WAV. The Gen-Audio path sends the script to its configured
+rendering entry point and checks the returned receipt against the audio.
+Engine, voice, language, runtime and model configuration determine what is
+available; the website does not install voices or download models.
+
+#### Value and boundaries
+
+These workflows can make speaker review more navigable and narration more
+repeatable. They do not automatically establish speaker identity, consent,
+emotion, or the legal right to imitate a voice. Review segmentation,
+pronunciation and generated content before using the outputs. Use voices
+and source recordings you are authorized to process.
 
 ### Instructions
 
-1. Extract the recording's WAV in Audio before detecting speaker turns.
-2. Inspect each turn's time range and the corresponding source slice.
-   Correct segmentation before relying on speaker-level summaries.
-3. For narration, select a Windows voice or a configured Gen-Audio engine.
-   Supply the script and inspect model readiness and licensing.
-4. Keep the generated WAV and its receipt; compare duration, sample rate
-   and hash with the file actually produced.
+#### Review recorded speakers
+
+1. Select the recording and refresh media information if needed.
+2. Confirm audio presence, a known duration and detector readiness.
+3. Run speaker detection and wait for its actual result.
+4. Open Agent Voices and inspect each group's turn ranges.
+5. Listen to representative source passages and the group's montage.
+6. Keep the manifest when exporting a speaker WAV so its original
+   appearances can be resolved.
+
+If the detector is unavailable, resolve its configured runtime/model rather
+than returning an invented group. Invalid or non-finite time slices fail
+validation. The source is hashed before and after analysis; if it changes
+during the run, treat that run as invalid.
+
+#### Create narration
+
+1. Choose an enabled Windows voice or a configured Gen-Audio engine/voice.
+2. Review the script and pronunciation-sensitive names or numbers.
+3. Run a small approved sample before committing to a long narration.
+4. Render the full script and inspect the WAV and any returned receipt.
+5. Label the result as generated and keep the script/provider information
+   with it.
+
+The Studio narration actions accept 1-10,000 characters. A failed provider,
+missing voice, absent model or receipt mismatch should not be hidden by
+silently selecting another voice.
+
+### Tools and outputs
+
+#### Recorded and generated artifacts
+
+| Output | Meaning | Required interpretation |
+|---|---|---|
+| `agent-voices.json` | `urn:yumlog:agent-voices:v1` manifest | Groups, source hash, original turn ranges and output metadata |
+| `agentVoice` WAV | Concatenated audio for a detected group | Montage time differs from source time |
+| `agentVoices` artifact | Index of generated groups | Not a directory of deployed AI agents |
+| `narration.wav` | Windows synthesized speech | Newly generated audio |
+| `narration-gen-audio.wav` | Provider-rendered narration | Check the returned receipt and provider configuration |
+
+The speaker analysis conversion requires mono 16 kHz PCM16. Each retained
+speaker entry includes a stable run-local ID, fictional alias, artifact
+reference, SHA-256, duration and original turns. Preserve those fields;
+a filename alone cannot reconstruct where the person/group appeared.
+
+#### Quality and uncertainty
+
+Grouping errors can merge different speakers or split one speaker into
+multiple groups. Narration can mispronounce technical terms despite a
+valid WAV. File integrity, speaker segmentation and linguistic quality
+are separate checks. None is established by another's success.
+
+### Agents, SDK and Paperboy
+
+`detectAgentVoices` performs analysis; `agentVoices` reads its existing
+manifest. `voices` lists installed narration choices. `speak` and
+`genAudioSpeak` create new audio. An agent should know which operation the
+user approved and should not replace a read request with detection or
+generation.
+
+For recorded speech, retain original time ranges and uncertain identity.
+For narration, retain the script, engine, selected voice and verified
+receipt. Do not use fictional aliases as biographical facts in an agent
+answer or present generated speech as a verbatim recording.
+
+Harvest can package voice artifacts with supporting data, but the receiver
+needs the manifest to interpret montage timing. A website AgentCard
+descriptor remains documentation; it does not grant access to local
+microphones, model directories or voice-generation services.
+
+See [Gen-Audio integration](/yumlog/docs/NATIVE-CLI/) and
+[SDK boundaries](/yumlog/docs/SDK-FRAMEWORK/).
 
 ### Example narration
+
+#### Render an approved script
 
 ```powershell
 $bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
 $cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
-& $cli speak --text "This is a generated narration example." `
-  --out-file .\narration.wav --gen-audio-root C:\src\gen-audio
+& $cli speak --text-file .\approved-narration.txt `
+  --out-file .\narration.wav --json-out .\narration-receipt.json `
+  --gen-audio-root C:\src\gen-audio
+Get-FileHash .\narration.wav -Algorithm SHA256
 ```
 
-Configure `GEN_AUDIO_PYTHON`, `GEN_AUDIO_ROOT`, engine, voice and model paths
-for your installation. No voice pack or neural model is downloaded by this
-website. Use a voice you have permission to use.
+Build the CLI first and configure the actual Python environment, engine,
+voice and model paths. The example source checkout path is not a bundled
+runtime location. Review the current provider's requirements instead of
+assuming that the newest package version proves local inference readiness.
 
-### Tools and outputs
+Yumlog's Gen-Audio boundary verifies hash, sample rate and duration against
+the receipt. Still listen to the narration: those checks do not establish
+pronunciation or suitability for publication.
 
-`detectAgentVoices` creates speaker/turn analysis, `agentVoices` reads it,
-`voices` lists narration choices, and `speak`/`genAudioSpeak` render audio.
-These operations produce different artifacts (`agentVoices`, `agentVoice`,
-or `voice`); do not conflate them.
+#### Review a speaker manifest
 
-### Agents, SDK and Paperboy
-
-Carry source offsets and uncertainty with speaker turns. Carry engine,
-voice configuration and generation provenance with narration. For speech
-models, read the [native worker migration and known limitations](https://github.com/DarbotLM/gen-audio/blob/main/docs/PRODUCTION_COMPLETION_SPEC.md)
-instead of assuming a new package version proves native inference.
-
-Read [speech options](/yumlog/docs/NATIVE-CLI/) and
-[speaker implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/StudioAgentVoices.fs).
-Continue with [Audio](/yumlog/wiki/audio/) or
-[Harvest](/yumlog/wiki/harvest/).
+For recorded-speaker work, inspect each manifest entry's `turns` and compare
+them with the original source, not just its concatenated WAV. If reusing
+an analysis, verify `sourceSha256` against the recording being discussed.
+The authoritative implementation is
+[StudioAgentVoices.fs](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/StudioAgentVoices.fs);
+the [published Gen-Audio project](https://github.com/DarbotLM/gen-audio)
+defines the external speech runtime.

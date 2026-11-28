@@ -1,52 +1,196 @@
 ## Video: start with the source
 
-Review a recording, choose an exact range, and keep the original beside every
-derived clip. The native Video face is a player; this Wiki deck is its
-documentation, not a connected player.
+#### What Video is
+
+Video is the entry point for turning a Windows recording into a reviewable,
+source-linked body of work. It combines opening existing media, recording a
+desktop session, reviewing the selected source, and exporting a chosen time
+range. The recording then becomes the common reference for frames, audio,
+transcripts, analysis and delivery artifacts in the other Studio modes.
+
+This is more than a playback surface, but it is not a general-purpose
+nonlinear video editor. Its central responsibility is to establish **which
+recording the work refers to**, let a person examine the relevant moment,
+and retain the relationship between the source and derived outputs.
+
+#### The problem it solves
+
+A screen recording can contain valuable evidence but still be difficult to
+use. The important event may occupy seconds inside a long session; a shared
+clip may lose its original time range; a transcript may become detached from
+the media it describes. These gaps force the recipient to reconstruct the
+context or trust someone else's summary.
+
+Video addresses that handoff problem by keeping the original recording as
+the starting point. An investigator can preserve a full reproduction while
+sharing a focused excerpt. A trainer can prepare a walkthrough and then add
+captions or narration. A support engineer can connect an exported frame to
+the exact point in the recording where an issue appeared. These are workflow
+examples, not claims that the application automatically diagnoses the issue.
+
+#### How it works
+
+Studio inspects imported media with FFprobe and requires a video track. It
+records properties such as duration, dimensions, codecs and byte size.
+Selecting a source supplies the context used by subsequent operations.
+Exporting a clip creates another file and attaches its start and duration
+to the source record; it does not edit the original in place.
+
+Project selection changes ingestion behavior. A recording outside the
+selected project's directory can be copied into its `recordings` folder.
+For a project recording with audio, the importer also extracts a WAV and
+attempts bitcube generation. A failed optional bitcube build can leave the
+successfully extracted audio available. Import therefore must not be
+described as universally read-only or as a guarantee that every downstream
+analysis succeeded.
+
+Recording follows the configured capture and encoding backend. The native
+CLI supports NVENC, x265 and FFmpeg paths, with automatic fallback when
+requested. The Studio recording action handles timed metadata differently
+by backend, so a playable MP4 alone is not proof that a usable MDKG sidecar
+exists.
+
+#### Value and workflow connections
+
+The practical value is a more inspectable handoff: retain the complete
+source, produce the smallest useful excerpt, and give later tools an
+unambiguous media reference. Screenshot extracts visual evidence; Audio
+isolates the audio track; Transcript adds timestamped text; Insights and
+Library add source-linked interpretation; Harvest packages approved results.
+The benefit depends on retaining and checking those relationships, not on
+the number of artifacts generated.
+
+#### Boundaries and prerequisites
+
+Use recordings you are authorized to process and obtain consent before
+desktop capture. FFmpeg/FFprobe, the chosen encoder, filesystem access and
+playback codec support are separate prerequisites. Video does not establish
+what a person intended, authenticate an event, or prove that a generated
+summary is correct. Preserve the original and review derived media before
+using it as evidence.
 
 ### Instructions
 
-1. In the installed Studio, open a video you are authorized to use. Confirm
-   its duration and whether it contains audio before planning downstream work.
-2. Preview the source and set the clip start and end. Export a clip rather
-   than changing the original file.
-3. Move to Screenshot for frames, Audio for a WAV, or Transcript for text.
-   Inspect the resulting artifacts in Harvest before sharing them.
+#### Prepare the workspace
 
-### Example: record with timed evidence
+1. Confirm the output directory and whether a project is selected. Allow
+   space for a source copy, extracted audio and later exports.
+2. Open an existing recording or explicitly choose a desktop recording
+   operation. Do not use recording as an ordinary connectivity test.
+3. Inspect the selected filename, duration, dimensions and audio presence.
+   If media information is unavailable, resolve that before choosing ranges.
+4. For a new Studio recording, choose a duration within the supported
+   1-600 second range and confirm the active backend/settings.
 
-After building the CLI, resolve its actual output directory instead of
-hardcoding the .NET SDK version. The recording command below captures the
-desktop: run it only with explicit participant consent.
+#### Review and export
 
-```powershell
-$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
-$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
-& $cli record --out-file .\session.mp4 --timed-metadata-out .\session.mdkg `
-  --duration 10 --fps 30 --backend ffmpeg
-```
+1. Play the source and identify the required start and end times.
+2. Choose a range within the recording's known duration. The clip end must
+   be at least 0.05 seconds after its start.
+3. Export the clip. Confirm that a new clip artifact was attached to the
+   intended source, then open it and check the beginning and end.
+4. Record the offset when passing the clip to another tool. Clip-relative
+   timestamps are not automatically the same as full-recording timestamps.
+5. Keep the original for later verification; use Harvest when the recipient
+   needs the recording and its related artifacts together.
+
+#### Recover from common failures
+
+A moved or deleted source fails explicitly; reselect the actual file rather
+than substituting another with the same name. A file with no video track is
+not accepted as a Video source. An unavailable FFmpeg executable, unsupported
+decoder or bad range should be corrected before retrying. If playback fails
+but probing succeeds, investigate codec/player compatibility rather than
+claiming the recording was never created.
 
 ### Tools and outputs
 
-| Operation | Input | Result |
-|---|---|---|
-| Open / preview | An existing recording | A source entry, not a copy of its content |
-| Clip | Recording plus start/end seconds | A separately exported video |
-| Record | Explicit capture settings | Video and optionally a timed `.mdkg` sidecar |
+#### Source and derivative formats
 
-Missing or moved source files are reported as unavailable. Browser codec
-support and successful capture are separate: a file may exist but need a
-compatible player.
+| Item | Published behavior | What to retain |
+|---|---|---|
+| Imported recording | Probed for a real video track; may be placed in a project | Actual source path and file identity |
+| Desktop recording | Uses configured capture/encoding backend | Backend, duration, output file and any sidecar |
+| Clip | MP4 using H.264 video, `yuv420p`, optional first audio track encoded as AAC, and fast-start metadata | Source-relative start and duration |
+| Timed metadata | Separate `.mdkg` evidence when produced by the selected recording path | The matching sidecar, not a regenerated substitute |
+
+The clip helper pads odd dimensions to even values and uses an H.264 `fast`
+preset. This compatibility-oriented clip path is distinct from the native
+HEVC recording paths. Do not infer the clip's codec from the original codec
+or describe every video operation as lossless.
+
+#### Fields and interpretation
+
+Media information includes duration, width, height, video/audio codecs,
+subtitle stream count and bytes. A clip artifact carries a start and a
+duration; those values describe its relationship to the source, not a
+claim about the content of the scene. A recording with unknown duration
+requires extra care because a UI range cannot be validated against a
+reliable endpoint.
+
+Project ingestion checks existing destination content and can choose a
+distinct filename for a collision. Filenames remain insufficient as
+identity evidence: use hashes when verifying a delivered or reused source.
 
 ### Agents, SDK and Paperboy
 
-An agent should retain the source path, media properties, requested range and
-operation result. The Paperboy descriptor lists `import`, `record`, `clip`
-and `openSource`; those names do not give a web page permission to execute
-them. The HTTP MCP allowlist does not expose arbitrary recording.
+#### What agents can coordinate
 
-Read [CLI recording options](/yumlog/docs/NATIVE-CLI/),
-[versioned evidence contracts](/yumlog/docs/SDK-FRAMEWORK/), and the
-[Video implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Studio/studio.js).
+The native Video declaration exposes `import`, `record`, `clip` and
+`openSource`. An agent can help choose a workflow, describe required inputs,
+or consume resulting metadata through a supported integration. A declaration
+does not mean the public website, an HTTP client, or every MCP transport
+can invoke that operation. In particular, do not infer recording authority
+from the read-only HTTP MCP catalog.
+
+#### A reliable agent handoff
+
+Carry the selected source identity, requested operation, approved time
+range, output path, and actual operation result. Distinguish “the operator
+requested a ten-second clip” from “the exported artifact was verified to
+cover the requested range.” Keep an error or missing sidecar visible.
+Avoid silently recapturing a desktop or replacing a failed source.
+
+Paperboy delivery should preserve the original, the clip and relevant
+sidecars. The website's Adaptive Card 1.5 and AgentCard 3.1 exports document
+this workflow; they are not recording receipts or installed native agents.
+
+Read the [agent protocol boundaries](/yumlog/docs/AGENT-PLUGIN/) and
+[evidence integration contracts](/yumlog/docs/SDK-FRAMEWORK/) before
+connecting an orchestrator.
+
+### Example: record with timed evidence
+
+#### Prepare a real CLI, then capture only with consent
+
+From a source checkout, build the actual CLI and resolve its output path
+rather than hardcoding a target framework:
+
+```powershell
+dotnet build .\apps\Yumlog.Native.Cli -c Release
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
+$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+& $cli record --out-file .\session.mp4 --timed-metadata-out .\session.mdkg `
+  --duration 10 --fps 30 --backend nvenc
+```
+
+This example requests the NVENC backend and requires compatible hardware
+and drivers. It is not a portable guarantee that every machine can encode
+with NVENC. Choose an explicitly supported backend for your installation
+and review the [recording reference](/yumlog/docs/NATIVE-CLI/) before changing
+flags. These CLI flags are not a promise that Studio applies identical
+metadata defaults for every backend.
+
+#### Verify the handoff
+
+Confirm the exit/result, inspect the video in a compatible player, and check
+that the requested sidecar exists. If it does, use `runbook --input
+.\session.mdkg` to read the retained evidence; do not fabricate a sidecar for
+a recording that never produced one. For a clip, verify its exported
+duration and retain the source offset.
+
+Implementation references:
+[Video action handling](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/DesktopLibrary.fs)
+and [media probing and clipping](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/DesktopMedia.fs).
 Continue with [Screenshot](/yumlog/wiki/screenshot/) or
 [Audio](/yumlog/wiki/audio/).
