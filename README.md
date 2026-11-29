@@ -7,6 +7,10 @@ PowerShell-tool lineage is preserved separately in
 
 ## Screen Capture & Recording
 
+**[Yumshot](plugins/yumshot/README.md)** captures one app window on Windows, macOS or Linux.
+Review its image and available text, attach it to a local MCP chat, or add it to a Paperboy bundle.
+Install the optional plugin from this checkout with `uv tool install ./plugins/yumshot`.
+
 [Developer site](https://darbotlm.github.io/yumlog/) |
 [SDK and framework guide](docs/SDK-FRAMEWORK.md) |
 [Agent Plugin 1.0 and MCP](docs/AGENT-PLUGIN.md)

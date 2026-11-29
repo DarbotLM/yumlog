@@ -95,3 +95,5 @@ clippyclaw-validation-*/
 /website/.docusaurus/
 # Python bytecode (gen-audio stub, tools/review)/
 *.pyc
+/plugins/yumshot/*.egg-info/
+/plugins/yumshot/build/

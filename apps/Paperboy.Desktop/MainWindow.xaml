@@ -104,6 +104,7 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
                             <Button Content="Add files" cards:AgentCard.Action="addFiles" Click="AddFiles_Click" Background="#DBEAFE" />
                             <Button Content="Add folder" cards:AgentCard.Action="addFolder" Click="AddFolder_Click" Background="#DBEAFE" />
+                            <Button Content="Add Yumshot" ToolTip="Switch to the target window within three seconds, then review it for this bundle." Click="AddYumshot_Click" Background="#DBEAFE" />
                         </StackPanel>
                     </Grid>
 

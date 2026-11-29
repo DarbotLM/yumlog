@@ -5,6 +5,9 @@ title: Agent Plugin 1.0 and MCP
 
 # Agent Plugin 1.0 and MCP
 
+For cross-platform window attachments, see the separate [Yumshot stdio plugin](../plugins/yumshot/README.md).
+Paperboy's extension catalog advertises its launch command as `yumlog.yumshot.mcp`.
+
 One Windows executable, `Paperboy.Mcp`, exposes several interfaces. Use
 stdio for a trusted local subprocess, stateless Streamable HTTP for a new
 HTTP client, and legacy SSE only for a client that needs it. The public

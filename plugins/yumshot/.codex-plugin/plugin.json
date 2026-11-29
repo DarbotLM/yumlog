@@ -1,0 +1,9 @@
+{
+  "name": "yumshot",
+  "version": "0.1.0",
+  "description": "Attach a reviewed window image and its available text to your chat.",
+  "license": "MIT",
+  "mcpServers": "./.mcp.json",
+  "requires_local_executor": true,
+  "interface": { "displayName": "Yumshot" }
+}
