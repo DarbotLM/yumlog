@@ -39,7 +39,8 @@ internal static class Program
             if (!passed) throw new Exception(detail);
         }
         Require(State().GetProperty("videos").GetArrayLength() == 0, "A new library should be empty");
-        Require(State().GetProperty("settings").GetProperty("screenshotDirectory").GetString() == @"C:\Users\darbot\Pictures\Screenshots",
+        var defaultScreenshots = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Pictures", "Screenshots");
+        Require(State().GetProperty("settings").GetProperty("screenshotDirectory").GetString() == defaultScreenshots,
             "The requested default screenshot directory changed");
         Call("import", null, fixture);
         Call("import", null, fixture);
@@ -85,7 +86,7 @@ internal static class Program
         File.WriteAllText(statePath, saved.ToJsonString());
         var migrated = Activator.CreateInstance(workspaceType, flags, null, [root], null)!;
         var migratedState = Serialized(NativeCall(() => snapshot.Invoke(migrated, []))!);
-        Require(migratedState.GetProperty("settings").GetProperty("screenshotDirectory").GetString() == @"C:\Users\darbot\Pictures\Screenshots",
+        Require(migratedState.GetProperty("settings").GetProperty("screenshotDirectory").GetString() == defaultScreenshots,
             "Existing libraries did not acquire the new screenshot default");
         Require(migratedState.GetProperty("videos").GetArrayLength() == 1, "Gallery migration changed the video library");
         var relativeRejected = false;

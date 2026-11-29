@@ -115,7 +115,8 @@ module DesktopLibrary =
              Actions = [| "saveSettings"; "setSize"; "openOutput" |] } |]
 
     let cardSizes = [| "compact"; "studio"; "wide" |]
-    let defaultScreenshotDirectory = @"C:\Users\darbot\Pictures\Screenshots"
+    let defaultScreenshotDirectory =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Pictures", "Screenshots")
     let private photoExtensions = set [ ".png"; ".jpg"; ".jpeg"; ".webp"; ".gif"; ".bmp" ]
     let cardSchema = "https://darbotlabs.github.io/yumlog/paperboy-video-card.schema.json"
 

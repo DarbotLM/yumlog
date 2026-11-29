@@ -139,7 +139,7 @@ FFmpeg and FFprobe enable video inspection and exports. Configure an optional
 transcription. **Voices** uses the installed Windows speech voices.
 
 The **Screenshot** tab also includes a read-only photo tile gallery. Its default
-folder is `C:\Users\darbot\Pictures\Screenshots`; **Choose screenshot folder** or
+folder is `%USERPROFILE%\Pictures\Screenshots`; **Choose screenshot folder** or
 **Settings > Screenshot photo directory** changes the saved location. Existing
 libraries keep their recordings and settings when this default is added.
 Yumlog never creates a missing photo folder, substitutes another profile's
