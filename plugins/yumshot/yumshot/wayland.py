@@ -25,7 +25,7 @@ async def pick_window():
     async def call(message):
         reply = await asyncio.wait_for(bus.call(message), 15)
         if reply.message_type == MessageType.ERROR:
-            raise RuntimeError(f"Desktop portal error: {reply.error_name}")
+            raise RuntimeError(f"Desktop portal {message.member} failed: {reply.error_name}")
         return reply
 
     def response(message):
@@ -46,8 +46,10 @@ async def pick_window():
         if reply.body != [path]:
             raise RuntimeError("This portal does not support token-based requests.")
         status, result = await asyncio.wait_for(future, 120)
+        if status == 1:
+            raise RuntimeError("Window selection was cancelled.")
         if status:
-            raise RuntimeError("Window selection cancelled or denied by the desktop portal.")
+            raise RuntimeError(f"The desktop portal refused {member}. Check that the compositor supports window sharing and PipeWire is running.")
         return result
 
     try:
