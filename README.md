@@ -103,6 +103,9 @@ dotnet run --project .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Releas
 
 # Reuse only if the original inputs/options and every completed output match.
 dotnet run --project .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- handoff --input .\screenshots --out-dir .\yumlogs\handoff-one --ocr none --resume
+
+# Analyze an existing folder into a graded semantic model and verified local bundle.
+dotnet run --project .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- harvest --input .\screenshots --out-dir .\yumlogs\harvest --max-files 500
 ```
 
 The versioned `handoff.json` identifies copied frames, `analysis.json`, and
@@ -674,6 +677,7 @@ capture readiness and are not release gates.
 | `capture` | Fast screenshot sequence to a directory |
 | `record` | HEVC desktop video plus optional `.mdkg` metadata sidecar |
 | `analyze` | Image metadata, hashes, dimensions, OCR |
+| `harvest` | Grade, tag, layer, group, and bundle a local workspace folder |
 | `follow` | Change-gated frame sequence plus follow manifest |
 | `orchestrate` | Run a multi-step plan file |
 | `runbook` | Emit a runbook whose every claim carries a resolvable citation |
@@ -830,6 +834,14 @@ are clamped in the index only; the original transcript bytes are retained.
 derived files. When moving a bundle, resolve embedded original paths through
 `paperboy-manifest.json`'s `sourcePath` → `bundlePath` mapping and verify its
 SHA-256 hashes. Settings and recording artifacts persist between launches.
+
+**Harvest configured folder** runs the native workspace harvest from the
+Studio Harvest tab. It writes per-file tags, annotations, inverse-luminance grids,
+OCR/provider evidence, atomic libraries, A-D evidence-completeness grades, a
+workspace semantic node/edge model, similarity candidates and patterns, and a
+verified Paperboy ZIP. Similarity groups require a `0.75` score or exact hash;
+lower-scoring patterns are retained as candidates. These are review signals,
+not calibrated identity confidence or recovered HDR.
 
 Run the real-media integration suite with an explicit short speech clip:
 

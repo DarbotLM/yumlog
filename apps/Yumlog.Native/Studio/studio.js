@@ -23,7 +23,8 @@ const busyLabels = { import: "Opening recordings…", record: "Recording the des
   selectPhoto: "Selecting screenshot source…", selectImageArtifact: "Selecting image output…",
   decimateLibrary: "Analyzing a bounded library batch locally…", windowsTask: "Opening the requested Windows tool…",
   visionStatus: "Checking Windows AI and local vision providers…", provisionVision: "Requesting Windows AI model provisioning…",
-  analyzeImage: "Analyzing image, OmniParser observations and local confidence review…" };
+  analyzeImage: "Analyzing image, OmniParser observations and local confidence review…",
+  harvestWorkspace: "Harvesting the configured workspace folder locally…" };
 
 let state = { videos: [], selectedId: "", selectedProjectId: "", projects: [], workspacePath: "", tabs: [], artifacts: [], settings: { cardSize: "studio" }, paperboy: null };
 let active = "screenshot";
@@ -70,6 +71,7 @@ const cursors = new Map();
 const previews = new Map();
 let imagePreviewSequence = 0;
 let imageVisionStatus = null;
+let harvestResult = null;
 
 const source = (snapshot = state) => {
   const recording = (snapshot.videos || []).find(item => item.id === snapshot.selectedId);
@@ -184,6 +186,9 @@ async function run(command, payload = {}) {
     if (command === "bitcube") {
       bitcubeAsset = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
       bitcubeRevision++;
+    }
+    if (command === "harvestWorkspace") {
+      harvestResult = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
     }
     if (command === "selectPhoto") selectedPhoto = payload.photoId;
     if (command === "refreshLibraries") {
@@ -1660,8 +1665,25 @@ function renderFront(item) {
       break;
     }
     case "harvest":
-      contents = outputs().length ? [list()] :
-        [empty("Harvest outputs", "Original sources and generated local artifacts can be packaged with Paperboy. Run analysis to create evidence-linked outputs.")];
+      contents = harvestResult ? [
+        facts([
+          ["Grade", `${harvestResult.grade} (${Number(harvestResult.averageGrade).toFixed(1)}/100)`],
+          ["Files", `${harvestResult.completed} completed · ${harvestResult.partial} partial · ${harvestResult.failed} failed`],
+          ["Similarity", `${harvestResult.similarityGroups} groups`],
+          ["Workspace", harvestResult.workspace],
+          ["Bundle", harvestResult.bundlePath]
+        ]),
+        element("p", "hint", (harvestResult.observations || []).join(" ")),
+        element("pre", "code", JSON.stringify({
+          semanticModel: harvestResult.semanticModelPath,
+          uiGrid: harvestResult.uiGridPath,
+          similarity: harvestResult.similarityPath,
+          patterns: harvestResult.patternsPath,
+          manifest: harvestResult.manifestPath,
+          refinements: harvestResult.refinements || []
+        }, null, 2))
+      ] : outputs().length ? [list()] :
+        [empty("Harvest outputs", "Analyze and package a selected source, or harvest the configured screenshot/picture folder into a semantic workspace bundle.")];
       if (item) contents.unshift(facts([["Selected source", item.name], ["Type", kind], ["Path", item.path || "See source card"]]));
       break;
     case "settings":
@@ -1957,7 +1979,9 @@ function renderPane() {
     }
     case "harvest":
       actions.push(label("Paperboy delivery"),
-        stack(act("Build Paperboy bundle", "bundle", {}, { primary: true, enabled: hasSource }),
+        stack(act("Harvest configured folder", "harvestWorkspace",
+          { workspaceDirectory: state.settings.screenshotDirectory }, { primary: true }),
+          act("Build Paperboy bundle", "bundle", {}, { enabled: hasSource }),
           act("Save card JSON", "exportCard", {}, { enabled: !!item }),
           act("Open source file", "openSource", {}, { enabled: hasSource }),
           act("Open output folder", "openOutput")));

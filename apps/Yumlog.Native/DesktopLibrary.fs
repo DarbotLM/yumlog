@@ -137,8 +137,9 @@ module DesktopLibrary =
              Inputs = [| "sourceRecording"; "selectedImage"; "transcript"; "documents"; "connectedLibraries" |]; Outputs = [| "atomicLibrary"; "bitdot"; "schema" |]
              Actions = [| "library"; "decimate"; "refreshLibraries"; "selectLibraryAsset"; "decimateLibrary"; "attachDocument"; "exportArtifact" |] }
            { Key = "harvest"; Label = "Harvest"; Role = "paperboy-delivery"
-             Inputs = [| "recording"; "derivedArtifacts"; "paperboyCard" |]; Outputs = [| "cardJson"; "paperboyBundle" |]
-             Actions = [| "exportCard"; "copyCard"; "copySchema"; "bundle"; "openArtifact"; "exportArtifact" |] }
+             Inputs = [| "workspaceFolder"; "recording"; "derivedArtifacts"; "paperboyCard" |]
+             Outputs = [| "cardJson"; "paperboyBundle"; "semanticModel"; "inverseHdrGrid"; "fileTags"; "similarityPatterns" |]
+             Actions = [| "harvestWorkspace"; "exportCard"; "copyCard"; "copySchema"; "bundle"; "openArtifact"; "exportArtifact" |] }
            { Key = "settings"; Label = "Settings"; Role = "local-workspace-configuration"
              Inputs = [| "outputDirectory"; "cardSize"; "ffmpeg"; "whisper"; "imageAnalysisMode"; "omniParserEndpoint"; "localVisionEndpoint"; "visionModel" |]; Outputs = [| "workspaceSettings" |]
              Actions = [| "saveSettings"; "setSize"; "openOutput" |] } |]
@@ -1062,6 +1063,31 @@ module DesktopLibrary =
                 let maximum = if state.Settings.ImageAnalysisMode = "vision" then 1 else 20
                 let message, summary = decimateLibrary (get "libraryId") (max 1 (min maximum requested))
                 data message summary
+            | "harvestWorkspace" ->
+                let workspace = get "workspaceDirectory"
+                if String.IsNullOrWhiteSpace workspace then invalidArg "workspaceDirectory" "Enter an absolute workspace folder."
+                if not (Path.IsPathFullyQualified workspace) || not (Directory.Exists workspace) then
+                    invalidArg "workspaceDirectory" "The workspace folder must be an existing absolute path."
+                let output =
+                    let requested = get "outputDirectory"
+                    if String.IsNullOrWhiteSpace requested then Path.Combine(state.Settings.OutputDirectory, "workspace-harvest")
+                    else
+                        if not (Path.IsPathFullyQualified requested) then invalidArg "outputDirectory" "Harvest output must be an absolute path."
+                        requested
+                let maximum =
+                    match payload.TryGetProperty("maxFiles") with
+                    | true, value ->
+                        match Int32.TryParse(value.ToString()) with
+                        | true, number -> number
+                        | _ -> 500
+                    | _ -> 500
+                let harvest =
+                    StudioHarvest.run
+                        { Input = workspace
+                          OutDir = output
+                          Ffmpeg = state.Settings.FfmpegPath
+                          MaxFiles = maximum }
+                data $"Harvest grade {harvest.Grade} ({harvest.AverageGrade:F1}/100): {harvest.Files} files, {harvest.SimilarityGroups} groups." harvest
             | "refreshProfile" -> result (profile.Refresh())
             | "connectProfile" -> result (profile.Connect(get "connectionId", get "wslDistribution"))
             | "disconnectProfile" -> result (profile.Disconnect(get "connectionId"))

@@ -4,9 +4,9 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <Version>0.10.0</Version>
-    <AssemblyVersion>0.10.0.0</AssemblyVersion>
-    <FileVersion>0.10.0.0</FileVersion>
+    <Version>0.7.2</Version>
+    <AssemblyVersion>0.7.2.0</AssemblyVersion>
+    <FileVersion>0.7.2.0</FileVersion>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
     <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
@@ -64,13 +64,8 @@
   <Import Project="Yumlog.Native.Tail.props" />
 
   <ItemGroup>
-    <Compile Include="DesktopMedia.fs" />
-    <Compile Include="StudioLibraries.fs" />
-    <Compile Include="StudioVision.fs" />
     <Compile Include="VoiceTools\StudioDiarization.fs" />
     <Compile Include="StudioAgentVoices.fs" />
-    <Compile Include="StudioSemantic.fs" />
-    <Compile Include="StudioBitCube.fs" />
     <Compile Include="DesktopLibrary.fs" />
     <Compile Include="NativeUi.fs" />
     <Compile Include="Program.fs" />

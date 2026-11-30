@@ -14,7 +14,7 @@
     <WarningsAsErrors>FS3261;FS3262;FS3264;FS3265</WarningsAsErrors>
     <Optimize>true</Optimize>
     <Deterministic>true</Deterministic>
-    <Version>0.10.0</Version>
+    <Version>0.7.2</Version>
     <Authors>Darbot Labs</Authors>
     <Description>Command-line automation host for Yumlog Native.</Description>
   </PropertyGroup>
@@ -30,6 +30,9 @@
          package is portable; the .DirectML / .Cuda variants would be needed for the
          dml or cuda provider options. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Version="0.15.1" />
+    <PackageReference Include="System.Speech" Version="10.0.0" />
+    <ProjectReference Include="..\Paperboy.Bundles\Paperboy.Bundles.csproj" />
+    <ProjectReference Include="..\Wingen.Image.Core\Wingen.Image.Core.csproj" />
   </ItemGroup>
 
   <!-- Single shared source list - see ..\Yumlog.Native\Yumlog.Native.Core.props.

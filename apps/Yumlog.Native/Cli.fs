@@ -18,6 +18,7 @@ Usage:
   Yumlog.Native.Cli analyze [--config path] [--input path] [--ocr none|auto|windows-ai|raw-com|npu-emulated] [--json-out path]
   Yumlog.Native.Cli follow [--config path] [--out-dir path] [--fps n] [--duration n] [--change-threshold n] [--ocr mode]
   Yumlog.Native.Cli handoff --input path --out-dir path [--ocr none|auto|windows-ai|raw-com|npu-emulated] [--resume]
+  Yumlog.Native.Cli harvest --input workspace [--out-dir dir] [--ffmpeg path] [--max-files n]
   Yumlog.Native.Cli readiness --ocr none|auto|windows-ai|raw-com|npu-emulated
   Yumlog.Native.Cli orchestrate --plan path
   Yumlog.Native.Cli config show [--config path]
@@ -162,6 +163,22 @@ Extension kinds:
             Analyze(NativeConfig.mergeAnalyze appConfig.Analyze options, configPath)
         | "handoff" :: args ->
             Handoff(parseHandoff args)
+        | "harvest" :: args ->
+            let _, options = parseOptions args
+            ensureOptions "harvest" [ "input"; "out-dir"; "ffmpeg"; "max-files" ] options
+            let input =
+                options |> Map.tryFind "input"
+                |> Option.defaultWith (fun () -> invalidArg "input" "Missing --input workspace folder.")
+            let outDir = options |> Map.tryFind "out-dir" |> Option.defaultValue (input + ".yumlog-harvest")
+            let ffmpeg = options |> Map.tryFind "ffmpeg" |> Option.defaultValue ""
+            let maximum =
+                match options |> Map.tryFind "max-files" with
+                | None -> 500
+                | Some value ->
+                    match Int32.TryParse(value) with
+                    | true, number -> number
+                    | _ -> invalidArg "max-files" "Pass an integer between 1 and 2000."
+            Harvest(input, outDir, ffmpeg, maximum)
         | [ "readiness"; "--ocr"; mode ] -> Readiness mode
         | "readiness" :: _ -> invalidArg "args" "Usage: readiness --ocr none|auto|windows-ai|raw-com|npu-emulated"
         | "follow" :: args ->

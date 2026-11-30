@@ -532,6 +532,7 @@ type NativeCommand =
     | ExtensionsValidate of ExtensionsConfig * string
     | SelfTest of string * string
     | Runbook of string * string * string
+    | Harvest of string * string * string * int
     | Reason of ReasonConfig
     | Watch of WatchConfig
     /// gen-audio speech synthesis (options from the command line).

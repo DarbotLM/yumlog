@@ -21,6 +21,7 @@ $exe = ".\apps\Yumlog.Native.Cli\bin\Release\net10.0-windows10.0.26100.0\win-x64
 | `capture` | Fast screenshot sequence to a directory |
 | `record` | Desktop video via WGC plus a hardware or software HEVC encoder |
 | `analyze` | Image metadata, hashes, dimensions, OCR |
+| `harvest` | Analyze a workspace folder and emit semantic, similarity, UI-layer, and bundled evidence |
 | `follow` | Change-gated frame sequence plus a follow manifest |
 | `orchestrate` | Run a multi-step plan file |
 | `config show` / `config init` | Inspect or scaffold `config\yumlog.native.json` |
@@ -31,6 +32,28 @@ $exe = ".\apps\Yumlog.Native.Cli\bin\Release\net10.0-windows10.0.26100.0\win-x64
 | `models` | List installed on-device models |
 | `speak` | Render narration through gen-audio (`render_speech`) and verify its receipt |
 | `transcribe` | Transcribe a WAV with gen-audio VibeVoice ASR into a receipt and optional SRT |
+
+### harvest
+
+```powershell
+Yumlog.Native.Cli harvest --input C:\workspace\pictures `
+  [--out-dir C:\workspace\pictures.yumlog-harvest] [--ffmpeg C:\tools\ffmpeg.exe]
+  [--max-files 500]
+```
+
+Harvest reads existing local images, videos, and supported text documents. It does
+not capture the desktop or provision a model. Each file receives OCR/structure
+evidence, an atomic library, bitdot layers, measured visual layers when applicable,
+tags, an inverse-luminance UI grid, an evidence-completeness grade, and a
+source-verified receipt. The workspace output adds a node/edge semantic model,
+similarity candidates and groups, reusable recognition patterns, and a verified
+Paperboy ZIP containing the originals plus derived files.
+
+Grades measure evidence completeness, not calibrated semantic accuracy. `0.62`
+is the candidate-similarity threshold; grouping requires `0.75` (or an exact
+SHA-256 match), so weak repeated patterns remain reviewable without silently
+merging unrelated files. Inverse-HDR output means an inverse encoded-luminance UI
+layer; it does not reconstruct scene HDR.
 
 ### speak and transcribe (gen-audio)
 

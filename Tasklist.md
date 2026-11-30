@@ -31,7 +31,7 @@ darbot.yumlog is a Windows capture and local automation toolkit. It includes the
 
 ## Features
 
-* **Native F# CLI:** `apps\Yumlog.Native.Cli` provides no-PowerShell capture, record, analyze, follow, orchestrate, runbook, reason, watch, models, selftest, and config commands. See [`docs/NATIVE-CLI.md`](docs/NATIVE-CLI.md).
+* **Native F# CLI:** `apps\Yumlog.Native.Cli` provides no-PowerShell capture, record, analyze, harvest, follow, orchestrate, runbook, reason, watch, models, selftest, and config commands. Workspace harvest produces per-file evidence receipts, UI inverse-luminance grids, similarity patterns, a semantic object model, and a verified local bundle. See [`docs/NATIVE-CLI.md`](docs/NATIVE-CLI.md).
 * **Hardware HEVC Recording:** Windows Graphics Capture into NVENC, with automatic fallback to x265 then FFmpeg (`--backend auto|nvenc|x265|ffmpeg`), including a lossless mode.
 * **MDKG Container Format:** `Mdkg.fs` implements the `.mdkg` binary layered metadata track format for frame-accurate HEVC/MP4 metadata embedding. Layers: `Timing`(1), `OcrText`(2), `UiAffordance`(3), `SemanticGraph`(4), `InputEvent`(5). Unregistered layer IDs are skipped, so the format is forward-compatible. See `apps/Yumlog.Native/hevc-swarm-out/MDKG-SPEC.md`.
 * **Verifiable Runbooks:** `MdkgIntel.fs` turns a recording into ordered steps where every claim carries a resolvable `mdkg://` citation, so a runbook can be checked rather than trusted.

@@ -18,6 +18,12 @@
     <Compile Include="$(YumlogNativeDir)Orchestration.fs" Link="Orchestration.fs" />
     <Compile Include="$(YumlogNativeDir)Extensibility.fs" Link="Extensibility.fs" />
     <Compile Include="$(YumlogNativeDir)OnDeviceLlm.fs" Link="OnDeviceLlm.fs" />
+    <Compile Include="$(YumlogNativeDir)DesktopMedia.fs" Link="DesktopMedia.fs" />
+    <Compile Include="$(YumlogNativeDir)StudioLibraries.fs" Link="StudioLibraries.fs" />
+    <Compile Include="$(YumlogNativeDir)StudioVision.fs" Link="StudioVision.fs" />
+    <Compile Include="$(YumlogNativeDir)StudioBitCube.fs" Link="StudioBitCube.fs" />
+    <Compile Include="$(YumlogNativeDir)StudioSemantic.fs" Link="StudioSemantic.fs" />
+    <Compile Include="$(YumlogNativeDir)StudioHarvest.fs" Link="StudioHarvest.fs" />
     <Compile Include="$(YumlogNativeDir)Cli.fs" Link="Cli.fs" />
   </ItemGroup>
 

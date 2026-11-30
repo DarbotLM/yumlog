@@ -50,6 +50,15 @@ module Program =
         | Handoff config ->
             NativeHandoff.run config |> writeJson
             0
+        | Harvest(input, outDir, ffmpeg, maxFiles) ->
+            let result =
+                StudioHarvest.run
+                    { Input = input
+                      OutDir = outDir
+                      Ffmpeg = ffmpeg
+                      MaxFiles = maxFiles }
+            writeJson result
+            if result.Failed > 0 then 1 else 0
         | Readiness mode ->
             NativeOcr.readiness mode |> writeJson
             0
