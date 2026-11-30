@@ -112,7 +112,7 @@
                          TextWrapping="Wrap"
                          Text="Explain how Paperboy helps deliver local model bundles in one concise sentence." />
 
-                <StackPanel Grid.Row="3" Orientation="Horizontal">
+                <WrapPanel Grid.Row="3">
                     <Button x:Name="WidgetSendButton"
                             AutomationProperties.AutomationId="WidgetSendButton"
                             Content="Send"
@@ -125,7 +125,8 @@
                             Click="FinishPipeline_Click" />
                     <Button Content="Collapse"
                             Click="Collapse_Click" />
-                </StackPanel>
+                    <Button Content="Add Yumshot" ToolTip="Switch windows within three seconds. Add the reviewed capture to a Paperboy bundle." Click="AddYumshot_Click" />
+                </WrapPanel>
             </Grid>
         </Grid>
     </Border>

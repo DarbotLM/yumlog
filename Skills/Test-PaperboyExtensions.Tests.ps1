@@ -213,6 +213,7 @@ Describe "Paperboy MCP capability surface" {
         $index.schemaVersion | Should -Be '1.0'
         $index.count | Should -BeGreaterThan 0
         @($index.capabilities | ForEach-Object { $_.id }) | Should -Contain 'yumlog.apim.status'
+        @($index.capabilities | ForEach-Object { $_.id }) | Should -Contain 'yumlog.yumshot.mcp'
 
         $extensions = $responses[2].result.content[0].text | ConvertFrom-Json
         @($extensions.extensions | ForEach-Object { $_.id }) | Should -Contain 'yumlog.local-bridges'

@@ -111,6 +111,12 @@ public partial class WidgetWindow : Window
         WidgetStatusText.Text = $"{endpoints.Count} orchestrator endpoint(s)";
     }
 
+    private void AddYumshot_Click(object sender, RoutedEventArgs e)
+    {
+        WidgetStatusText.Text = "Switch to your window within three seconds";
+        ((App)System.Windows.Application.Current).AddYumshotToBundle();
+    }
+
     private void Expand()
     {
         var workArea = SystemParameters.WorkArea;

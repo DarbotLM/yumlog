@@ -1,12 +1,18 @@
 param(
     [Parameter(Position=0, Mandatory=$true)]
-    [ValidateSet('start','pause','stop','get','count','size','config','capture')]
+    [ValidateSet('start','pause','stop','get','count','size','config','capture','yumshot')]
     [string]$Action,
     [int]$Fps = 30,
     [int]$DurationSec = 10,
     [string]$OutDir = "./yumlogs",
     [string]$OutFile = "./yumlogs/yumlog.mp4"
 )
+
+if ($Action -eq 'yumshot') {
+    $entry = Get-Command yumshot.exe -CommandType Application -ErrorAction Stop
+    & $entry.Source review --delay 3
+    exit $LASTEXITCODE
+}
 
 Import-Module "$PSScriptRoot/../Skills/Record-Screen.ps1" -Force
 Import-Module "$PSScriptRoot/../Skills/Capture-Screens.ps1" -Force

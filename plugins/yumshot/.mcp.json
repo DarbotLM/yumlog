@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "yumshot": { "command": "yumshot", "args": ["mcp"] }
+  }
+}

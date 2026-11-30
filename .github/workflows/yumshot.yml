@@ -1,0 +1,29 @@
+name: Yumshot
+on:
+  push:
+    branches: [main]
+    paths: ['plugins/yumshot/**', 'qa/yumshot/**', '.github/workflows/yumshot.yml']
+  pull_request:
+    paths: ['plugins/yumshot/**', 'qa/yumshot/**', '.github/workflows/yumshot.yml']
+permissions:
+  contents: read
+jobs:
+  plugin:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./plugins/yumshot
+      - run: python -m unittest discover -s qa/yumshot -v
+      - name: Capture an X11 window and off-screen GTK text
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth openbox xdotool x11-apps imagemagick python3-pyatspi gir1.2-gtk-3.0 at-spi2-core dbus-x11
+          dbus-run-session -- xvfb-run -a sh qa/yumshot/x11-smoke.sh

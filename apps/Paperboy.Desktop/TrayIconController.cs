@@ -20,6 +20,7 @@ public sealed class TrayIconController : IDisposable
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(Command("Open Paperboy", (_, _) => RunOnUiThread(_app.ShowPaperboyWindow)));
         menu.Items.Add(Command("Open Widget Studio", (_, _) => OpenWidgetStudio()));
+        menu.Items.Add(Command("Add Yumshot to bundle (3s)", (_, _) => RunOnUiThread(_app.AddYumshotToBundle)));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(Command("Start APIM Service", (_, _) => LaunchLauncherScript("Start-YumlogAPIMService.ps1", "APIM service start requested.")));
         menu.Items.Add(Command("Stop APIM Service", (_, _) => LaunchLauncherScript("Stop-YumlogAPIMService.ps1", "APIM service stop requested.")));
