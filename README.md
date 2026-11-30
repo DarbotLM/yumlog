@@ -201,6 +201,16 @@ The Screenshot pane includes **Extract full text / OCR**, **View extracted text*
 The saved text is complete OCR output; recognition remains fallible and the
 inline preview may be bounded for responsiveness.
 
+**Analyze image + confidence tags** renders real provider boxes as interactive
+SVG regions. **OCR evidence**, **OmniParser regions**, and **Local VLM review**
+are separate layers rather than one overwritten result. Selecting a region opens
+a popup with bounds, source-provider observations, evidence IDs, role, model
+support, and previous/next navigation. OmniParser is the region/role geometry
+candidate; native OCR supplies exact local text evidence; the VLM score is an
+uncalibrated second opinion, not probability or calibrated accuracy. The
+provider comparison reports OCR/Omni overlap, VLM label changes, review coverage,
+and vague high-confidence review labels for correction.
+
 Paperboy now exposes `paperboy.bundle.verify` alongside manifest inspection.
 Verification recomputes archived payload SHA-256 hashes and lengths, detects
 missing/duplicate/unlisted entries and checks totals. Native extraction refuses

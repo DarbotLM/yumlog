@@ -581,7 +581,7 @@ function videoSurface(item) {
   return wrap;
 }
 
-function imagePreview(src, alt, unavailable = "Image preview unavailable. The source remains selected for local analysis.", overlaySrc = "") {
+function imagePreview(src, alt, unavailable = "Image preview unavailable. The source remains selected for local analysis.", overlaySrc = "", vision = null) {
   const wrap = element("section", "image-preview");
   wrap.setAttribute("aria-label", "Image preview: " + alt);
   const controls = element("div", "image-zoom-controls");
@@ -596,6 +596,121 @@ function imagePreview(src, alt, unavailable = "Image preview unavailable. The so
   Object.assign(image, { alt, decoding: "async", draggable: false });
   const overlay = overlaySrc ? element("img", "image-layer-overlay") : null;
   if (overlay) Object.assign(overlay, { src: overlaySrc, alt: "", draggable: false, hidden: true });
+  const annotationLayer = tag => {
+    if (tag.evidenceLayer) return tag.evidenceLayer;
+    if (String(tag.confidence?.source || "").toLowerCase().includes("review")) return "review";
+    const sources = (tag.observations || []).map(observation => String(observation.source || "").toLowerCase());
+    if (sources.some(source => source.includes("omniparser"))) return "region";
+    if (sources.some(source => source.includes("review"))) return "review";
+    return "ocr";
+  };
+  const rawTags = Array.isArray(vision?.tags) ? vision.tags.filter(tag =>
+    tag?.bounds && [tag.bounds.x, tag.bounds.y, tag.bounds.width, tag.bounds.height].every(Number.isFinite) &&
+    tag.bounds.width > 0 && tag.bounds.height > 0) : [];
+  const dedupedTags = [];
+  for (const tag of rawTags) {
+    if (!dedupedTags.some(item => item.id === tag.id)) dedupedTags.push({ id: tag.id, tag });
+  }
+  const providerViews = [];
+  const ocrWords = [];
+  for (const { tag } of dedupedTags) {
+    const observations = tag.observations || [];
+    const omni = observations.find(observation => observation.source === "omniparser");
+    const ocr = observations.find(observation => observation.source === "windows-ai-ocr" || observation.source === "windows-media-ocr");
+    const review = observations.find(observation => observation.source === "local-model-review");
+    if (omni) {
+      providerViews.push({
+        ...tag, id: tag.id + ":omni-view", label: omni.label || tag.label, role: omni.role || tag.role,
+        evidenceLayer: "region",
+        confidence: {
+          score: omni.score ?? null, source: "omniparser", model: omni.model ?? null,
+          evidenceIds: [omni.id], calibrated: false
+        }
+      });
+    }
+    if (review) {
+      providerViews.push({
+        ...tag, id: tag.id + ":review-view", label: review.label || tag.label, role: review.role || tag.role,
+        evidenceLayer: "review",
+        confidence: {
+          score: review.score ?? tag.confidence?.score ?? null,
+          source: "local-model-review", model: review.model ?? tag.confidence?.model ?? null,
+          evidenceIds: review.evidenceIds || tag.confidence?.evidenceIds || [], calibrated: false
+        }
+      });
+    }
+    if (ocr) {
+      ocrWords.push({
+        ...tag, id: tag.id + ":ocr-view", label: ocr.label || tag.label, role: ocr.role || tag.role,
+        evidenceLayer: "ocr",
+        confidence: {
+          score: ocr.score ?? null, source: ocr.source, model: ocr.model ?? null,
+          evidenceIds: [ocr.id], calibrated: false
+        }
+      });
+    }
+    if (!omni && !review && !ocr) providerViews.push(tag);
+  }
+  const lines = [];
+  for (const word of ocrWords.sort((left, right) =>
+    (left.bounds.y - right.bounds.y) || (left.bounds.x - right.bounds.x))) {
+    const center = word.bounds.y + word.bounds.height / 2;
+    let line = lines.find(candidate =>
+      Math.abs(center - candidate.center) <= Math.max(4, Math.min(word.bounds.height, candidate.height) * .65));
+    if (!line) {
+      line = { center, height: word.bounds.height, members: [] };
+      lines.push(line);
+    }
+    line.members.push(word);
+    line.center = line.members.reduce((sum, member) => sum + member.bounds.y + member.bounds.height / 2, 0) / line.members.length;
+    line.height = line.members.reduce((sum, member) => sum + member.bounds.height, 0) / line.members.length;
+  }
+  const groupedOcr = [];
+  for (const line of lines) {
+    line.members.sort((left, right) => left.bounds.x - right.bounds.x);
+    const chunks = [];
+    for (const word of line.members) {
+      const current = chunks[chunks.length - 1];
+      const previous = current?.[current.length - 1];
+      const gap = previous ? word.bounds.x - (previous.bounds.x + previous.bounds.width) : 0;
+      if (!current || gap > Math.max(48, Math.max(previous.bounds.height, word.bounds.height) * 5)) chunks.push([word]);
+      else current.push(word);
+    }
+    for (const members of chunks) {
+      const x = Math.min(...members.map(tag => tag.bounds.x));
+      const y = Math.min(...members.map(tag => tag.bounds.y));
+      const right = Math.max(...members.map(tag => tag.bounds.x + tag.bounds.width));
+      const bottom = Math.max(...members.map(tag => tag.bounds.y + tag.bounds.height));
+      groupedOcr.push({
+        id: `ocr-line-${Math.round(x)}-${Math.round(y)}-${Math.round(right - x)}`,
+        label: members.map(tag => tag.label || "").filter(Boolean).join(" "),
+        role: "text-line",
+        bounds: { x, y, width: right - x, height: bottom - y },
+        confidence: {
+          score: null, source: "grouped-ocr-no-confidence", model: null, calibrated: false,
+          evidenceIds: [...new Set(members.flatMap(tag => tag.confidence?.evidenceIds || []))]
+        },
+        observations: members.flatMap(tag => tag.observations || []),
+        groupedMemberCount: members.length
+      });
+    }
+  }
+  const tags = [
+    ...providerViews,
+    ...groupedOcr
+  ];
+  const annotations = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  annotations.classList.add("image-annotation-layer");
+  annotations.setAttribute("role", "group");
+  annotations.setAttribute("aria-label", "Interactive semantic and OCR annotations");
+  annotations.toggleAttribute("hidden", tags.length === 0);
+  const popup = element("section", "image-tag-popup");
+  popup.hidden = true;
+  popup.setAttribute("aria-live", "polite");
+  popup.setAttribute("aria-label", "Selected image tag");
+  let selectedTag = -1;
+  const availableLayers = new Set(tags.map(annotationLayer));
+  const enabledLayers = new Set([availableLayers.has("region") ? "region" : availableLayers.has("review") ? "review" : "ocr"]);
   const help = element("p", "hint image-zoom-help",
     "Scroll or drag the image to pan; touch to scroll. Ctrl + wheel to zoom. Focus the image: +/− zoom, 0 fit, 1 actual size, arrows pan. " +
     "100% = one image pixel per CSS pixel; Windows display scaling may differ.");
@@ -624,6 +739,10 @@ function imagePreview(src, alt, unavailable = "Image preview unavailable. The so
     image.style.width = image.naturalWidth * scale + "px";
     image.style.height = image.naturalHeight * scale + "px";
     if (overlay) { overlay.style.width = image.style.width; overlay.style.height = image.style.height; }
+    annotations.style.width = image.style.width;
+    annotations.style.height = image.style.height;
+    annotations.querySelectorAll(".image-annotation-box").forEach(box => box.style.strokeWidth = `${2 / scale}px`);
+    annotations.querySelectorAll(".image-annotation-label").forEach(label => label.style.fontSize = `${11 / scale}px`);
   };
   const fitImage = () => {
     if (!loaded || !viewport.clientWidth || !viewport.clientHeight) return;
@@ -680,10 +799,39 @@ function imagePreview(src, alt, unavailable = "Image preview unavailable. The so
     overlay.addEventListener("error", () => { toggle.disabled = true; help.textContent += " The atlas overlay is unavailable."; });
     controls.append(toggle);
   }
+  if (tags.length) {
+    const layerBox = element("div", "image-layer-controls");
+    layerBox.setAttribute("role", "group");
+    layerBox.setAttribute("aria-label", "Visible annotation layers");
+    const layerDefinitions = [
+      ["ocr", "OCR evidence"],
+      ["region", "OmniParser regions"],
+      ["review", "Local VLM review"]
+    ];
+    for (const [layer, label] of layerDefinitions) {
+      const control = button(label, () => {
+        if (enabledLayers.has(layer)) enabledLayers.delete(layer); else enabledLayers.add(layer);
+        renderAnnotations();
+      });
+      control.dataset.layer = layer;
+      control.setAttribute("aria-pressed", String(enabledLayers.has(layer)));
+      control.disabled = !availableLayers.has(layer);
+      layerBox.append(control);
+    }
+    const tagsToggle = button("Tags + boxes", () => {
+      annotations.toggleAttribute("hidden");
+      tagsToggle.setAttribute("aria-pressed", String(!annotations.hasAttribute("hidden")));
+      if (annotations.hasAttribute("hidden")) closeTag();
+    });
+    tagsToggle.setAttribute("aria-pressed", "true");
+    layerBox.append(tagsToggle);
+    controls.append(layerBox);
+  }
   surface.append(image);
   if (overlay) surface.append(overlay);
+  if (tags.length) surface.append(annotations);
   viewport.append(surface);
-  wrap.append(controls, viewport, help);
+  wrap.append(controls, viewport, popup, help);
   const resize = new ResizeObserver(() => {
     if (!wrap.isConnected) { resize.disconnect(); return; }
     if (!loaded) return;
@@ -692,6 +840,8 @@ function imagePreview(src, alt, unavailable = "Image preview unavailable. The so
   resize.observe(viewport);
   image.addEventListener("load", () => {
     loaded = image.naturalWidth > 0 && image.naturalHeight > 0;
+    annotations.setAttribute("viewBox", `0 0 ${image.naturalWidth} ${image.naturalHeight}`);
+    renderAnnotations();
     fitImage();
   });
   image.addEventListener("error", () => {
@@ -745,13 +895,118 @@ function imagePreview(src, alt, unavailable = "Image preview unavailable. The so
     if (image.hasPointerCapture(event.pointerId)) image.releasePointerCapture(event.pointerId);
   };
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) image.addEventListener(type, stopDrag);
+  const closeTag = () => {
+    selectedTag = -1;
+    popup.hidden = true;
+    annotations.querySelectorAll(".image-annotation-region").forEach(region =>
+      region.setAttribute("aria-pressed", "false"));
+  };
+  const tagLayer = annotationLayer;
+  const visibleTags = () => tags.map((tag, index) => ({ tag, index }))
+    .filter(({ tag }) => enabledLayers.has(tagLayer(tag)));
+  const confidenceText = confidence => {
+    if (confidence?.score == null || !Number.isFinite(confidence.score)) return "Not exposed";
+    return `${Math.round(confidence.score * 100)}% · ${confidence.source || "unknown source"} · uncalibrated`;
+  };
+  const renderPopup = index => {
+    const tag = tags[index];
+    if (!tag) { closeTag(); return; }
+    selectedTag = index;
+    popup.hidden = false;
+    popup.replaceChildren();
+    const head = element("div", "image-tag-popup-head");
+    const position = tags.findIndex(item => item === tag) + 1;
+    head.append(element("strong", "", tag.label || "Unlabeled region"),
+      element("small", "", `${position} / ${tags.length}`));
+    const close = button("Close", closeTag);
+    close.setAttribute("aria-label", "Close tag details");
+    head.append(close);
+    const nav = element("div", "image-tag-popup-nav");
+    const visible = visibleTags();
+    const step = direction => {
+      if (!visible.length) return;
+      const current = visible.findIndex(entry => entry.index === selectedTag);
+      const next = (current + direction + visible.length) % visible.length;
+      renderPopup(visible[next].index);
+    };
+    nav.append(button("Previous tag", () => step(-1), { enabled: visible.length > 1 }),
+      button("Next tag", () => step(1), { enabled: visible.length > 1 }));
+    const evidence = element("div", "image-tag-evidence");
+    for (const observation of tag.observations || []) {
+      const row = element("article", "image-tag-observation");
+      row.append(element("strong", "", observation.label || observation.role || "Observation"),
+        element("small", "", [
+          observation.source,
+          observation.role,
+          observation.score == null ? "score not exposed" : `${Math.round(observation.score * 100)}%`
+        ].filter(Boolean).join(" · ")),
+        observation.id ? element("code", "image-tag-evidence-id", observation.id) : "");
+      evidence.append(row);
+    }
+    const bounds = tag.bounds;
+    popup.append(head,
+      facts([["Role", tag.role || "Unknown"], ["Layer", tagLayer(tag)], ["Confidence", confidenceText(tag.confidence)],
+        ["Bounds", `${Math.round(bounds.x)}, ${Math.round(bounds.y)} · ${Math.round(bounds.width)} × ${Math.round(bounds.height)}`]]),
+      element("p", "hint",
+        `${(tag.confidence?.evidenceIds || []).length} evidence references · ${Math.max(0, (tag.observations || []).length)} observations. ` +
+        `${tag.groupedMemberCount ? `${tag.groupedMemberCount} OCR words are grouped into this line. ` : ""}` +
+        "Scores are retained provider values or uncalibrated reviews, not semantic ground truth."),
+      evidence, nav);
+    annotations.querySelectorAll(".image-annotation-region").forEach(region =>
+      region.setAttribute("aria-pressed", String(Number(region.dataset.index) === index)));
+    requestAnimationFrame(() => popup.scrollIntoView({ block: "center", inline: "nearest" }));
+  };
+  function renderAnnotations() {
+    annotations.replaceChildren();
+    if (!loaded) {
+      if (!annotations.hasAttribute("hidden")) controls.querySelectorAll("[data-layer]").forEach(control =>
+        control.setAttribute("aria-pressed", String(enabledLayers.has(control.dataset.layer))));
+      return;
+    }
+    for (const { tag, index } of visibleTags()) {
+      const bounds = tag.bounds;
+      const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      group.classList.add("image-annotation-region");
+      group.dataset.index = String(index);
+      group.dataset.layer = tagLayer(tag);
+      group.tabIndex = 0;
+      group.setAttribute("role", "button");
+      group.setAttribute("aria-label", `${tag.label || "Unlabeled region"}, ${tag.role || "unknown role"}, ${confidenceText(tag.confidence)}`);
+      group.setAttribute("aria-pressed", String(index === selectedTag));
+      const box = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      box.classList.add("image-annotation-box");
+      box.setAttribute("x", Math.max(0, bounds.x));
+      box.setAttribute("y", Math.max(0, bounds.y));
+      box.setAttribute("width", Math.max(1, bounds.width));
+      box.setAttribute("height", Math.max(1, bounds.height));
+      const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      label.classList.add("image-annotation-label");
+      label.setAttribute("x", Math.max(0, bounds.x) + 4 / scale);
+      label.setAttribute("y", Math.max(12 / scale, bounds.y - 4 / scale));
+      label.textContent = tag.label || tag.role || "region";
+      group.append(box, label);
+      const select = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        renderPopup(index);
+      };
+      group.addEventListener("click", select);
+      group.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") select(event);
+      });
+      annotations.append(group);
+    }
+    controls.querySelectorAll("[data-layer]").forEach(control =>
+      control.setAttribute("aria-pressed", String(enabledLayers.has(control.dataset.layer))));
+    sizeImage();
+  }
   image.src = src;
   return wrap;
 }
 
 function sourceImage(item) {
   const overlay = outputs("atlasOverlay")[0];
-  return imagePreview(media(item.id), item.name, undefined, overlay ? media(overlay.id) : "");
+  return imagePreview(media(item.id), item.name, undefined, overlay ? media(overlay.id) : "", item.vision);
 }
 
 function outputList(items, { frames = false } = {}) {
@@ -1729,8 +1984,64 @@ function visionLayers(vision, compact = false) {
   section.append(element("p", "hint", "Analysis: " + (vision.status || "unknown")));
   const tags = Array.isArray(vision.tags) ? vision.tags : [];
   const reviewed = tags.filter(tag => Number.isFinite(tag.confidence?.score));
+  const sourceFor = (source) => tag => tag.observations?.some(observation => observation.source === source);
+  const omniCount = tags.filter(sourceFor("omniparser")).length;
+  const ocrCount = tags.filter(tag =>
+    tag.observations?.some(observation => ["windows-ai-ocr", "windows-media-ocr"].includes(observation.source))).length;
+  const reviewCount = tags.filter(sourceFor("local-model-review")).length;
+  const reviewScores = reviewed.map(tag => tag.confidence.score).filter(Number.isFinite);
+  const reviewAverage = reviewScores.length ? reviewScores.reduce((sum, value) => sum + value, 0) / reviewScores.length : null;
+  const reflection = vision.reflection || {};
+  const agreement = reflection.providerAgreement || {};
+  const comparison = reflection.providerComparison || {};
+  const changed = reviewed.filter(tag => {
+    const original = tag.observations?.find(observation => observation.source !== "local-model-review");
+    const review = tag.observations?.find(observation => observation.source === "local-model-review");
+    return original && review && String(original.label || "").trim().toLocaleLowerCase() !==
+      String(review.label || "").trim().toLocaleLowerCase();
+  });
+  const vague = reviewed.filter(tag =>
+    /^(unanswerable|unknown|unclear|not visible|no visible support|a? ?blurry image(?: or logo)?|generic (?:image|object|logo|icon))\.?$/i
+      .test(tag.observations?.find(observation => observation.source === "local-model-review")?.label || ""));
+  section.append(
+    element(compact ? "h6" : "h4", "", "Provider evaluation: OmniParser vs local vision model"),
+    facts([
+      ["OmniParser", `${comparison.omniParserRegions ?? omniCount} regions · ${comparison.omniExposedScores ?? 0} exposed scores`],
+      ["Native OCR", `${comparison.ocrWordRegions ?? ocrCount} word regions · exact text evidence`],
+      ["Local VLM", `${comparison.localModelReviews ?? reviewCount} reviews · ${reviewAverage == null ? "no score" : reviewAverage.toFixed(3) + " avg support"}`],
+      ["Label changes", `${comparison.reviewLabelChanges ?? changed.length} of ${reviewCount}`],
+      ["OCR/Omni overlap", `${agreement.exactAgreements ?? 0} exact of ${agreement.spatialCandidates ?? 0}`],
+      ["Calibrated accuracy", "Not available"]
+    ]),
+    element("p", "hint",
+      "Use OmniParser for region bounds and roles; use native OCR for exact text; use the local vision model only as an uncalibrated semantic second opinion. " +
+      `It reviewed ${vision.review?.acceptedReviews ?? reviewCount} of ${vision.review?.eligibleTagCount ?? reviewCount} eligible OmniParser regions, ` +
+      `while ${vision.review?.unreviewedOcrCount ?? 0} separate OCR regions remained outside that review.`),
+    element("p", "hint",
+      `Current evaluation: ${agreement.exactAgreements ?? 0} exact OCR/Omni text agreements and ${agreement.labelDisagreements ?? 0} disagreements. ` +
+      "Disagreement can reflect word-vs-region granularity, but it is not evidence of calibrated model accuracy."));
+  if (vague.length) {
+    const warning = element("p", "provider-warning",
+      `${vague.length} high-confidence generic review label${vague.length === 1 ? "" : "s"} require correction or rejection: ` +
+      vague.slice(0, 4).map(tag => tag.label).join(", "));
+    section.append(warning);
+  }
+  if (changed.length && !compact) {
+    const changes = element("details", "provider-changes");
+    changes.append(element("summary", "", `Local VLM changed ${changed.length} provider labels`));
+    for (const tag of changed.slice(0, 20)) {
+      const original = tag.observations.find(observation => observation.source !== "local-model-review");
+      const review = tag.observations.find(observation => observation.source === "local-model-review");
+      const row = element("article", "vision-tag provider-change");
+      row.append(element("strong", "", review.label || tag.label),
+        element("small", "", `Omni/OCR: ${original.label || "unlabeled"} → VLM: ${review.label || "omitted"}`),
+        element("span", "vision-score", `Support ${Number(review.score).toFixed(3)} · uncalibrated`));
+      changes.append(row);
+    }
+    section.append(changes);
+  }
   section.append(element("p", "hint", `${reviewed.length} of ${tags.length} observed tags have review scores. Unscored is unknown, not zero.`));
-  const displayed = compact ? reviewed.slice(0, 3) : reviewed;
+  const displayed = reviewed.slice(0, compact ? 3 : 24);
   const list = element("div", "vision-tag-list");
   for (const tag of displayed) {
     const row = element("article", "vision-tag");

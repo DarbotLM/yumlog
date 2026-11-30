@@ -214,6 +214,12 @@ public static class WingenImageRuntime
         int exactAgreements = 0, labelDisagreements = 0, spatialCandidates = 0, comparisons = 0;
         var ocr = result.Tags.Where(t => t.Observations.Any(o => o.Source is "windows-ai-ocr" or "windows-media-ocr")).ToArray();
         var omni = result.Tags.Where(t => t.Observations.Any(o => o.Source == "omniparser")).ToArray();
+        var reviewed = result.Tags.Where(t => t.Observations.Any(o => o.Source == "local-model-review")).ToArray();
+        var reviewScores = reviewed.Select(t => t.Confidence.Score).Where(score => score.HasValue).Select(score => score!.Value).ToArray();
+        var reviewChanges = reviewed.Count(t =>
+            t.Observations.FirstOrDefault(o => o.Source == "local-model-review") is { } review &&
+            t.Observations.FirstOrDefault(o => o.Source != "local-model-review") is { } original &&
+            !string.Equals(review.Label.Trim(), original.Label.Trim(), StringComparison.OrdinalIgnoreCase));
         bool capped = false;
         foreach (var a in ocr)
         {
@@ -248,6 +254,27 @@ public static class WingenImageRuntime
                 spatialCandidates, exactAgreements, labelDisagreements, comparisonsCapped = capped,
                 reviewLabelAgreements = result.Tags.Count(t => t.Observations.Any(o => o.Source == "local-model-review" && string.Equals(o.Label, t.Observations[0].Label, StringComparison.OrdinalIgnoreCase))),
                 calibratedAccuracy = (double?)null
+            },
+            providerComparison = new
+            {
+                ocrWordRegions = ocr.Length,
+                omniParserRegions = omni.Length,
+                localModelReviews = reviewed.Length,
+                localModelTargetMode = result.Review.TargetMode,
+                localModelReviewCoverage = result.Review.EligibleTagCount == 0 ? (double?)null :
+                    (double)result.Review.AcceptedReviews / result.Review.EligibleTagCount,
+                localModelUnreviewedOcr = result.Review.UnreviewedOcrCount,
+                reviewLabelChanges = reviewChanges,
+                highConfidenceVagueReviews = reviewed.Count(t =>
+                    t.Confidence.Score >= 0.8 &&
+                    t.Observations.FirstOrDefault(o => o.Source == "local-model-review") is { } review &&
+                    LocalProviders.IsVagueReviewLabel(review.Label)),
+                localReviewScoreAverage = reviewScores.Length == 0 ? (double?)null : reviewScores.Average(),
+                localReviewScoreMinimum = reviewScores.Length == 0 ? (double?)null : reviewScores.Min(),
+                localReviewScoreMaximum = reviewScores.Length == 0 ? (double?)null : reviewScores.Max(),
+                omniExposedScores = omni.Sum(t => t.Observations.Count(o => o.Source == "omniparser" && o.Score.HasValue)),
+                calibratedAccuracy = (double?)null,
+                recommendation = "Use native OCR for exact text evidence, OmniParser for region bounds/roles, and local-model review only for an uncalibrated semantic second opinion."
             },
             atlasCoverage = result.Atlas?.Coverage,
             atlasSourceHashValid = result.Atlas is null ? (bool?)null : result.Atlas.SourceImageSha256 == source.Sha256,

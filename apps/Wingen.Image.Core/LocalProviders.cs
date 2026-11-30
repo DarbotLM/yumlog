@@ -22,11 +22,15 @@ internal sealed class OmniOutput
 
 internal static class LocalProviders
 {
-    internal const string PromptVersion = "wingen-image-review-v2-batched";
+    internal const string PromptVersion = "wingen-image-review-v3-separated-evidence";
     internal const int ReviewBatchSize = 8;
     private static readonly string[] Roles = ["text", "icon", "button", "checkbox", "input", "link", "image", "menu", "toolbar", "window", "region", "unknown"];
     private static readonly Regex HiddenClaims = new(@"\b(will|would|click to|when clicked|logged in|password is|user intends|user wants)\b|\bhidden\s+(state|menu|password|account|content)\b|\b(button|control|icon|link|it|this)\s+(opens?|executes?|sends?|downloads?)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    private static readonly Regex VagueReviewLabels = new(@"^(?:unanswerable|unknown|unclear|not visible|no visible support|a? ?blurry image(?: or logo)?|generic (?:image|object|logo|icon))\.?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    internal static bool IsVagueReviewLabel(string label) => VagueReviewLabels.IsMatch(label.Trim());
 
     internal static async Task<Provider> StatusAsync(ImageRequest request, bool review, CancellationToken token)
     {
@@ -321,6 +325,9 @@ internal static class LocalProviders
         and your UNCALIBRATED support score in [0,1], not a probability or an OCR confidence.
         Correct unsupported proposed labels using visible evidence. Use lower scores for uncertain interpretations.
         Omit a region only if no visible support is available; explain omissions in limitations. Never invent evidence.
+        Never answer "unanswerable" or use a generic blurry/unknown/image-or-logo label as a region label.
+        Do not copy a proposed label merely because it was supplied; compare it to the visible pixels and preserve
+        the supplied evidence IDs so a consumer can audit the OmniParser or OCR observation separately.
         Review all supplied IDs once. Use their own evidence IDs. Keep description/summary to one short sentence each,
         label under 80 characters and reason under 100 characters. Avoid descriptions of actions.
         The overview is explicitly resized; source bounds and overview bounds are both provided.
@@ -411,6 +418,7 @@ internal static class LocalProviders
                 var allowed = tag.Observations.Where(o => o.Source != "local-model-review").Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
                 if (evidenceIds.Any(e => !allowed.Contains(e))) throw new InvalidDataException($"Unsupported evidence reference for '{id}'.");
                 if (HiddenClaims.IsMatch(label + " " + reason)) throw new InvalidDataException($"Potential hidden-state/action claim rejected for '{id}'.");
+                if (IsVagueReviewLabel(label)) throw new InvalidDataException($"Vague local-model label rejected for '{id}': '{label}'.");
                 tag.Observations.Add(new(id + ":review", "local-model-review", label, role, tag.Bounds, score,
                     "uncalibrated-self-report", output.Model, reason, evidenceIds));
                 // The displayed label and score refer to the same review observation;
