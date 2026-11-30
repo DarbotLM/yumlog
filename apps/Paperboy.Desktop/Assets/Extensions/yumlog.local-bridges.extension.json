@@ -54,6 +54,17 @@
       "cards": ["paperboy.apim"]
     },
     {
+      "id": "yumlog.yumshot.mcp",
+      "kind": "tool",
+      "title": "Yumshot window attachments",
+      "description": "Start the optional local Yumshot MCP plugin to attach a reviewed window and its available text.",
+      "transport": "mcp-stdio",
+      "command": "yumshot",
+      "args": ["mcp"],
+      "tags": ["mcp", "stdio", "capture"],
+      "cards": ["paperboy.mcp"]
+    },
+    {
       "id": "yumlog.paperboy.mcpStdio",
       "kind": "tool",
       "title": "Paperboy MCP stdio host",

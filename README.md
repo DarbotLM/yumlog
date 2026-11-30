@@ -7,6 +7,10 @@ PowerShell-tool lineage is preserved separately in
 
 ## Screen Capture & Recording
 
+**[Yumshot](plugins/yumshot/README.md)** captures one app window on Windows, macOS or Linux.
+Review its image and available text, attach it to a local MCP chat, or add it to a Paperboy bundle.
+Install the optional plugin from this checkout with `uv tool install ./plugins/yumshot`.
+
 [Developer site](https://darbotlm.github.io/yumlog/) |
 [SDK and framework guide](docs/SDK-FRAMEWORK.md) |
 [Agent Plugin 1.0 and MCP](docs/AGENT-PLUGIN.md)
@@ -135,7 +139,7 @@ FFmpeg and FFprobe enable video inspection and exports. Configure an optional
 transcription. **Voices** uses the installed Windows speech voices.
 
 The **Screenshot** tab also includes a read-only photo tile gallery. Its default
-folder is `C:\Users\darbot\Pictures\Screenshots`; **Choose screenshot folder** or
+folder is `%USERPROFILE%\Pictures\Screenshots`; **Choose screenshot folder** or
 **Settings > Screenshot photo directory** changes the saved location. Existing
 libraries keep their recordings and settings when this default is added.
 Yumlog never creates a missing photo folder, substitutes another profile's

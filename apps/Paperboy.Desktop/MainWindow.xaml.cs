@@ -1063,7 +1063,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AddSources(IEnumerable<string> paths)
+    private void AddYumshot_Click(object sender, RoutedEventArgs e) =>
+        ((App)System.Windows.Application.Current).AddYumshotToBundle();
+
+    internal void AddSources(IEnumerable<string> paths)
     {
         var existing = Sources.Select(s => s.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
