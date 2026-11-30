@@ -1,0 +1,158 @@
+## Transcript: words tied to time
+
+#### What Transcript is
+
+Transcript turns spoken or captioned material into a text-based navigation
+surface while retaining its relationship to the recording. It can attach
+an existing transcript, extract an embedded subtitle stream, or run a
+configured local speech-recognition path. The result helps a person find,
+review and cite the relevant passage without treating the text as a
+replacement for the audio.
+
+#### The problem it solves
+
+Recordings are difficult to skim, search and quote. A plain summary may
+omit the words that justify a conclusion; a detached text document may
+lose the time at which something was said. Timestamped transcription
+creates a bridge between readable material and the source a reviewer can
+replay.
+
+That bridge is useful for technical walkthroughs, meeting review,
+accessibility-oriented caption preparation and downstream knowledge
+extraction. It is not automatic certification of accuracy. Names, product
+terms, overlapping speech and poor recording quality can all change what
+a recognizer returns.
+
+#### How the available paths differ
+
+Attaching a transcript copies an approved SRT, WebVTT or text file into the
+recording's artifacts. Extracting subtitles converts the first embedded
+subtitle stream to SRT. Whisper transcription first prepares mono 16 kHz
+audio, then runs the configured whisper.cpp executable and local model.
+The Gen-Audio path invokes its VibeVoice transcription entry point and
+writes the returned segments as SRT.
+
+These are distinct sources of text. Attached captions are caller-supplied;
+embedded subtitles may have been authored separately from the recording;
+recognition is model output. The operator should know which path produced
+the active artifact. A `.txt` attachment can contain useful prose but does
+not gain timestamped cue behavior merely by being attached.
+
+#### Business value and downstream use
+
+The immediate value is faster, more precise review: search a phrase, follow
+a cue, and return to the original moment. The same text can support Library
+decimation and a source-linked handoff through Harvest. Preserving offsets
+allows a recipient to distinguish a quotation from a general summary.
+
+Transcription is not speaker identity, diarization or sentiment analysis.
+Library explicitly retains unknowns where no such analysis was performed.
+Use Voices for its separate speaker workflow and inspect any generated
+speaker labels before making identity claims.
+
+### Instructions
+
+#### Choose the correct input path
+
+1. Select the source recording and confirm that it contains audio if you
+   intend to recognize speech.
+2. Prefer an existing reviewed caption file when that is the intended
+   source, but label it as attached rather than newly observed.
+3. For embedded subtitles, confirm that the first subtitle stream is the
+   desired one. The helper is not a multi-language subtitle selector.
+4. For recognition, configure the executable/model/provider first. Do not
+   use a transcription attempt as an implicit model installation step.
+5. Run the chosen operation and inspect the returned artifact and status.
+
+#### Review and correct
+
+Check representative passages at the start, middle and end, plus names,
+numbers and terms that matter to the task. Use timestamped cues to replay
+the recording. Corrections should retain their time ranges and the original
+provider/source information rather than becoming untraceable edits.
+
+If no SRT is produced, treat that as a failure. A missing Whisper model,
+an unavailable Python environment, insufficient model memory and an absent
+audio track are different causes and need different remedies. For timing
+errors, first check whether the input was a clip and whether its offset was
+accounted for.
+
+### Tools and outputs
+
+#### Formats and provider results
+
+| Path | Native artifact | Important distinction |
+|---|---|---|
+| `attachTranscript` | Copied SRT, VTT or text | Caller-supplied content |
+| `subtitles` | `transcript.srt` | Converted first embedded subtitle stream |
+| `transcribe` | `transcript.srt` | Configured whisper.cpp result |
+| `genAudioTranscribe` | `transcript-vibevoice.srt` | Gen-Audio result plus returned receipt data |
+
+Temporary conversion audio is removed by the transcription helpers. That
+does not remove the original recording or replace the need to retain a
+deliberate audio derivative when another workflow needs one.
+
+#### Time and confidence semantics
+
+A cue needs a start, an end and text. Preserve the units and whether time
+is relative to the selected clip or the full recording. SRT does not carry
+calibrated recognition confidence by default; do not invent a confidence
+score from successful file creation.
+
+Semantic decimation validates timestamped transcripts. Its reader permits
+a small bounded endpoint rounding adjustment in the index, not arbitrary
+retiming or rewriting of source bytes. Large misalignment should be fixed
+at the source rather than normalized away.
+
+### Agents, SDK and Paperboy
+
+#### Use text as cited evidence
+
+An agent should carry the transcript's origin, provider/model where
+applicable, source media and cue range with every important quotation.
+Keep "the recognizer returned these words" separate from "the speaker
+definitely said this." An attached transcript should not be relabelled as
+freshly generated or automatically authenticated.
+
+The Studio action names are not equivalent to public HTTP MCP methods.
+Use the actual transport's tool catalog and argument contract. A read-only
+client can inspect available metadata without receiving the authority to
+run a recognizer or write an output directory.
+
+#### Connect to later stages
+
+Library can use timestamped text to create source-linked speech/document
+cards, while Harvest can package the transcript with the recording and
+supporting artifacts. A recipient should be able to replay the cited range.
+Do not ship only an agent summary when the underlying wording is important.
+
+See [the agent protocol guide](/yumlog/docs/AGENT-PLUGIN/) and
+[evidence integration](/yumlog/docs/SDK-FRAMEWORK/).
+
+### Example: transcribe through Gen-Audio
+
+#### Explicit provider configuration
+
+```powershell
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
+$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+& $cli transcribe --input .\approved-audio.wav `
+  --model C:\Models\VibeVoice-ASR --device cpu `
+  --srt-out .\transcript.srt --json-out .\transcript.json `
+  --gen-audio-root C:\src\gen-audio
+```
+
+Build the CLI first and replace the model/source paths with verified local
+locations. The model is not included merely because the Yumlog application
+is installed. `--device cpu` selects a provider path; it is not a statement
+that every machine has enough memory to run the chosen model.
+
+Yumlog calls Gen-Audio's published Python CLI boundary, not an invented web
+endpoint. Keep the output JSON with the SRT and inspect provider errors.
+An exit code and file presence are only the first checks: replay critical
+cues against the approved audio before quoting them.
+
+For automation, remember that native CLI JSON can include trailing text;
+parse the documented JSON region rather than assuming the whole stdout
+stream is one JSON document. Read [CLI options](/yumlog/docs/NATIVE-CLI/)
+and the [Gen-Audio source](https://github.com/DarbotLM/gen-audio).

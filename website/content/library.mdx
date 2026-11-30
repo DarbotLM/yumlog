@@ -1,0 +1,158 @@
+## Library: atomic cards, not detached claims
+
+#### What Library is
+
+Library is the inspection surface for the native atomic cards produced by
+semantic decimation. Each card represents a bounded piece of video, audio
+or document evidence with source identity, time ranges, attributes,
+provenance and front/back content. It is different from the website's
+documentation-card catalog and from an ordinary filesystem folder.
+
+#### The problem it solves
+
+A recording can contain many kinds of information at once: changing
+screens, spoken explanation, captions and supporting documents. A single
+summary can flatten those differences and make it difficult to check
+individual claims. A collection of raw files has the opposite problem:
+the recipient must rediscover how they relate.
+
+Library offers a granular middle ground. A reviewer can inspect an atomic
+card, follow its evidence and understand which values were measured,
+inferred or left unknown. This supports source-linked retrieval and
+handoffs without pretending the system has comprehensively interpreted
+every scene or statement.
+
+#### How it works
+
+Insights runs decimation against the selected recording, a usable attached
+transcript when available, and approved supporting documents. The published
+implementation uses visual-change sampling, image properties, best-effort
+classic Windows OCR and lexical transcript grouping to produce cards.
+Library loads the resulting `atomic-library.json` for review.
+
+The visual path samples changes at two frames per second. Speech cues are
+grouped into thirty-second bins. These are explicit methods with limits,
+not evidence of continuous observation or psychological understanding.
+The source code marks unmeasured identity, exact typography and acoustic
+interpretation as unknown.
+
+#### Value and evidence boundaries
+
+The value is inspectable granularity: a recipient can ask where a card came
+from, what evidence supports it and what the method did not determine.
+This is useful for reviewing demonstrations, preparing grounded agent
+answers, and delivering a structured record alongside the original media.
+
+A visual card's display span is an index interval, not proof that the
+image remained unchanged throughout it. Attached captions are not
+automatically verified against the speaker's words. A separate Voices
+analysis should not be assumed to populate Library's speaker attributes.
+Retain those distinctions when searching, summarizing or exporting cards.
+
+### Instructions
+
+#### Prepare a source-linked library
+
+1. Select the correct recording and inspect its duration and media data.
+2. Attach a reviewed timestamped transcript if one is available.
+3. Attach only approved supporting documents in the supported formats.
+4. Run full decimation in Insights and inspect the result.
+5. Open Library; an empty response asking for decimation is not proof that
+   the recording contained no useful information.
+6. Search/filter the resulting cards, then inspect their evidence and
+   provenance before using them in a conclusion.
+
+#### Validate a candidate card
+
+Check the source hash, evidence path, time range, modality, method and
+limitations. Read unknown attributes as explicit absence of measurement.
+For an important visual claim, inspect the actual frame. For a quotation,
+replay the source audio at the transcript range.
+
+The attachment action accepts text, Markdown, JSON and CSV documents up
+to 8,000,000 bytes. It is not a general PDF/Word ingestion promise. Full
+decimation expects a finite recording duration no longer than seven days
+and a new output directory for the run.
+
+### Tools and artifacts
+
+#### Native operations
+
+| Action | Purpose | Important boundary |
+|---|---|---|
+| `attachDocument` | Copy an approved supporting document into artifacts | Supported extensions and size limit apply |
+| `decimate` | Produce a source-linked semantic run | Can require transcript/provider prerequisites |
+| `library` | Read an existing atomic library | Does not generate missing cards |
+| `exportArtifact` | Export a chosen result | Review content and metadata before sharing |
+
+The library declares `urn:yumlog:atomic-library:v1` and links its card
+schema. Individual atomic cards use `urn:yumlog:atomic-flipcard:v1`.
+Do not substitute the website's documentation envelope or an unrelated
+AgentCard schema for these native contracts.
+
+#### Fields that make a card useful
+
+The card includes an ID, modality, kind, title, start/end seconds, source,
+evidence, attributes, tags, provenance and flipcard content. Source and
+evidence records retain paths and SHA-256 values; provenance retains the
+method, status and limitations.
+
+For example, a speech card can carry text derived from an attached
+transcript while marking speaker identity, tonality or calibrated
+confidence as unknown. A visual card can retain dimensions and a palette
+without claiming it recognized an icon, avatar or precise font.
+
+### Agents, SDK and Paperboy
+
+#### Ground answers in individual evidence
+
+An agent should retrieve relevant cards, resolve their source/evidence
+references and keep the producing method attached to its claims. Do not
+convert an unknown field into a guessed value to make an answer complete.
+Distinguish a punctuation-based inference from a measured property or a
+reviewed human interpretation.
+
+Schema versioning matters because the ecosystem contains several card
+types. Native atomic cards, Paperboy video cards, Adaptive Cards and the
+website's AgentCard documentation descriptors have different contracts.
+An adapter must map them deliberately, not rename a `schema` field and
+assume equivalence.
+
+#### Deliver more than an attractive tile
+
+The rendered front is a review surface. Preserve the back's evidence,
+attributes and provenance, plus the source files needed to resolve them.
+A card with broken evidence paths may still display, but it is not a
+complete portable handoff.
+
+Read [SDK integration](/yumlog/docs/SDK-FRAMEWORK/) and
+[the native semantic implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/StudioSemantic.fs).
+
+### Example workflow
+
+#### Inspect an exported library
+
+```powershell
+$library = Get-Content .\atomic-library.json -Raw | ConvertFrom-Json
+if ($library.schema -ne 'urn:yumlog:atomic-library:v1') {
+  throw 'Unexpected library schema'
+}
+$library.cards |
+  Select-Object id, modality, kind, title, startSeconds, endSeconds
+```
+
+This provides an inventory, not full schema validation. Inspect a selected
+card's `source`, `evidence`, `attributes` and `provenance` as well. Verify
+hashes against the retained files before using the card to substantiate an
+important claim.
+
+#### Review a mixed-media example
+
+For a recorded technical explanation, attach the approved supporting
+Markdown or JSON document, reuse a reviewed SRT/VTT transcript, and run
+decimation. Find the cards relevant to a particular step. Confirm whether
+each fact came from video, transcript or document evidence and retain that
+modality in the answer.
+
+Use [Insights](/yumlog/wiki/insights/) to regenerate analysis when needed
+and [Harvest](/yumlog/wiki/harvest/) to package reviewed results.

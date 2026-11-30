@@ -1,0 +1,165 @@
+## Harvest: deliver the card and its evidence
+
+#### What Harvest is
+
+Harvest is Studio's packaging and export stage. It brings the selected
+recording, derived artifacts and Paperboy video card into a delivery
+workflow. It lets a person export metadata alone, export an individual
+artifact, or build a bundle when the receiver needs the underlying files.
+
+It does not automatically publish the bundle to GitHub, email it, or
+establish a recipient's right to access its contents. Packaging and
+distribution are separate decisions.
+
+#### The problem it solves
+
+Media handoffs frequently fail because useful context stays on the
+sender's machine. A clip arrives without its original offset; a transcript
+has no source audio; a card points to local paths the recipient cannot
+resolve. Alternatively, a sender includes an entire workspace and exposes
+unneeded private material.
+
+Harvest supports a more deliberate handoff: select the relevant outputs,
+retain the source relationship and inspect the package before delivery.
+A technical reviewer can receive the recording, a cited runbook and
+relevant frames. An integration can receive card JSON when it needs only
+metadata. The appropriate form depends on what the recipient must verify.
+
+#### How it works
+
+The native card export writes the current Paperboy video manifest to JSON.
+Bundle creation gathers the source, a `paperboy-video-card.json` file and
+existing artifact files, then calls the Paperboy bundle service. The
+published Studio action stages the archive and moves it to the requested
+destination after creation.
+
+The Paperboy archive contains `paperboy-manifest.json` and payload files.
+The manifest records source/archive paths, timestamps, lengths and
+SHA-256 hashes. Those details make file-level inspection possible, but
+they do not certify the semantic accuracy of an analysis.
+
+#### Value and limits
+
+The value is a portable, inspectable package rather than a disconnected
+set of screenshots or claims. Retaining both data and provenance lets
+another person review the result without reconstructing the sender's
+working environment.
+
+The bundle action includes artifact files that currently exist. Missing
+files are not recreated, and a card can still describe something whose
+payload is unavailable. Review the manifest and artifact set for
+completeness. Hashes support integrity checks; they do not establish
+authorship, permission, absence of sensitive data, or trust in a model's
+interpretation.
+
+### Instructions
+
+#### Choose the right delivery form
+
+1. Select the intended recording and inspect its artifacts.
+2. Remove unnecessary material from the planned delivery scope; do not
+   assume every generated file is appropriate for the recipient.
+3. Export an individual artifact for a narrow handoff, card JSON for
+   metadata interchange, or a Paperboy bundle for a file-backed package.
+4. Use the expected destination extension: JSON for card export and ZIP
+   for bundle creation.
+5. Wait for the actual operation result and inspect the output.
+
+#### Review the package
+
+Check that important source and derived files are present and that the
+manifest describes the intended versions. Open a delivered copy rather
+than relying exclusively on paths that resolve on the sender's machine.
+For a runbook, retain the matching MDKG sidecar; for speaker montages,
+retain the turn manifest; for bitcube, retain the JSON rather than only
+its image preview.
+
+Review both content and metadata for private information. A source path,
+transcript, screenshot or document can reveal sensitive context even when
+the package filename is innocuous. Share only after approval through the
+chosen delivery channel.
+
+### Tools and outputs
+
+#### Export contracts
+
+| Operation | Output | Intended use |
+|---|---|---|
+| `exportCard` / `copyCard` | Current Paperboy card JSON | Metadata interchange or inspection |
+| `copySchema` | Schema information | Consumer validation/reference |
+| `exportArtifact` / `openArtifact` | A selected existing artifact | Focused review or delivery |
+| `bundle` | `.paperboy.zip` archive | Recording, card and available supporting files |
+
+The native Studio bundle uses the Paperboy bundle service with its
+published compression choices; it is not the same artifact as the
+application's release ZIP or MSIX installer.
+
+#### Integrity and completeness
+
+`paperboy-manifest.json` records file-level metadata and hashes. A
+consumer should validate archive entries and hashes using the supported
+Paperboy reader rather than treating ZIP readability as complete
+validation. The nested video card describes the media workspace, while
+the bundle manifest describes archive payloads.
+
+Keep those roles separate. A schema declaration in a card is not proof that
+every referenced file is included; a valid payload hash is not proof that
+an OCR claim is correct. State any intentionally omitted evidence.
+
+### Agents, SDK and Paperboy
+
+#### Package only what the agent can justify
+
+An agent can help inventory the selected source, identify dependencies of
+a claimed result, and prepare a reviewable delivery plan. It should not
+silently include credentials, model caches, personal configuration or
+unrelated media because they share a directory with an output.
+
+The transport matters. Paperboy's read-only HTTP MCP subset does not grant
+bundle-writing authority. Trusted local stdio has a different surface.
+Inspect the actual tool catalog and authorization boundary instead of
+assuming a capability shown on this website can be invoked remotely.
+
+#### Preserve review context
+
+Record the producing source, tool/method, time ranges and limitations with
+important artifacts. Treat the package as evidence for review, not a
+blanket assertion that every included file is correct. Avoid changing
+schema identifiers solely because the repository owner or download
+location changed.
+
+Read [Paperboy's format and operations](https://github.com/DarbotLM/yumlog/blob/main/apps/Paperboy.Desktop/README.md),
+[MCP permissions](/yumlog/docs/AGENT-PLUGIN/) and
+[SDK ownership boundaries](/yumlog/docs/SDK-FRAMEWORK/).
+
+### Example delivery checklist
+
+#### Inspect archive contents without extracting them
+
+```powershell
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::OpenRead(
+  (Resolve-Path .\walkthrough.paperboy.zip).Path
+)
+try {
+  $zip.Entries | Select-Object FullName, Length
+  if (-not $zip.GetEntry('paperboy-manifest.json')) {
+    throw 'Paperboy manifest is missing'
+  }
+} finally {
+  $zip.Dispose()
+}
+```
+
+This is an inventory check only. It does not validate every hash, inspect
+file content or make an untrusted archive safe to extract. Use the
+supported Paperboy inspection/unpack path for the full operation and
+review the destination and contents before sharing.
+
+#### Prepare a recorded walkthrough
+
+Include the original recording, the specific clip being discussed, the
+reviewed transcript, relevant frames and any cited MDKG/runbook evidence.
+For generated narration, retain its receipt and label it as generated.
+Explain omissions explicitly, then verify that the recipient can open the
+media and resolve the evidence needed for the handoff.

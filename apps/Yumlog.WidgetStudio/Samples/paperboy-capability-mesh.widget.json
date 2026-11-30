@@ -190,6 +190,21 @@
         }
       },
       {
+        "id": "cap.mcp.yumshot",
+        "kind": "mcpServer",
+        "displayName": "Yumshot window attachments",
+        "description": "Attach a reviewed window image and available text through the optional local Yumshot server.",
+        "contractVersion": "1.0",
+        "provider": "yumlog.yumshot",
+        "inputSchemaUri": "urn:yumlog:yumshot:attach:v1",
+        "outputSchemaUri": "urn:yumlog:yumshot:attachment:v1",
+        "entryPoint": "mcp+stdio://yumshot",
+        "transport": "mcp",
+        "stability": "preview",
+        "permissions": ["read", "invoke"],
+        "activation": { "mode": "manual" }
+      },
+      {
         "id": "cap.mcp.paperboy-bridge",
         "kind": "mcpServer",
         "displayName": "Paperboy MCP bridge",

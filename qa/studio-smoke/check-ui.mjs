@@ -17,7 +17,7 @@ page.on("requestfailed", item => {
   if (detail !== "net::ERR_ABORTED") console.log(item.url(), detail);
 });
 await page.getByRole("heading", { name: "Capture Review", exact: true }).first().waitFor();
-const labels = ["Video", "Screenshot", "Audio", "Transcript", "Agents", "Voices", "Insights", "Library", "Harvest", "Settings"];
+const labels = ["Video", "Screenshot", "Audio", "Transcript", "Agents", "Voices", "Insights", "bitcube", "Library", "Harvest", "Settings"];
 assert.deepEqual((await page.getByRole("tab").locator("span").allTextContents()), labels);
 const go = label => page.getByRole("tab", { name: label, exact: true }).click();
 const video = page.locator("#player");
@@ -31,6 +31,26 @@ await video.evaluate(player => player.pause());
 console.log("Native video playback and decode passed");
 
 await go("Screenshot");
+await page.getByRole("region", { name: "Screenshot photo gallery" }).waitFor();
+assert.equal(await page.locator(".photo-tile").count(), 48);
+await page.getByRole("button", { name: "Next photos", exact: true }).click();
+assert.equal(await page.locator(".photo-tile").count(), 3);
+await page.getByRole("button", { name: "Previous photos", exact: true }).click();
+const photoSearch = page.getByRole("searchbox", { name: "Find a photo" });
+await photoSearch.fill("photo & quoted");
+assert.equal(await page.locator(".photo-tile").count(), 1);
+await page.locator(".photo-tile").click();
+await page.waitForFunction(() => {
+  const image = document.querySelector(".photo-preview img");
+  return image?.complete && image.naturalWidth > 0;
+});
+assert.equal(await page.locator(".photo-preview img").getAttribute("alt"), "photo & quoted.PNG");
+await page.getByRole("button", { name: "Close photo preview", exact: true }).click();
+await photoSearch.fill("no-such-photo");
+await page.getByText("No matching photos.", { exact: true }).waitFor();
+await photoSearch.fill("");
+await page.getByRole("button", { name: "Refresh photos", exact: true }).click();
+await page.waitForFunction(() => document.querySelector("#workspace").getAttribute("aria-busy") === "false");
 assert.equal(await page.locator(".frame-tile").count(), 4);
 await page.waitForFunction(() => [...document.querySelectorAll(".frame-tile img")].every(img => img.complete && img.naturalWidth > 0));
 await page.locator(".frame-tile").first().click();
@@ -64,6 +84,7 @@ await go("Settings");
 await page.getByText("Workspace settings", { exact: true }).waitFor();
 await page.locator("#flip").click();
 await page.getByLabel("Output directory").waitFor();
+await page.getByLabel("Screenshot photo directory").waitFor();
 const size = page.getByLabel("Card size");
 await size.selectOption("compact");
 await page.locator("#card[data-size=compact]").waitFor();
@@ -82,6 +103,9 @@ await page.screenshot({ path: process.argv[2], fullPage: true, animations: "disa
 
 await page.setViewportSize({ width: 480, height: 760 });
 await page.getByRole("button", { name: "Toggle library", exact: true }).click();
+await page.getByText("Project / Workspace", { exact: false }).waitFor();
+await page.getByRole("button", { name: "New project", exact: true }).waitFor();
+await page.getByRole("button", { name: "Refresh context", exact: true }).waitFor();
 await page.getByLabel("Find a recording").fill("nonsense");
 await page.getByText("No matching recordings.", { exact: true }).waitFor();
 await page.getByRole("button", { name: "Toggle library", exact: true }).click();
@@ -93,6 +117,12 @@ const geometry = await page.locator("#card").evaluate(node => ({
 }));
 assert.ok(geometry.width <= geometry.screen && geometry.overflow === geometry.screen);
 assert.equal(geometry.layout, "block");
+await go("Screenshot");
+await page.getByRole("searchbox", { name: "Find a photo" }).fill("photo-00");
+await page.locator(".photo-tile").click();
+await page.waitForFunction(() => document.querySelector(".photo-preview img")?.naturalWidth > 0);
+assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+await page.screenshot({ path: process.argv[2].replace(/\.png$/, "-gallery.png"), fullPage: true, animations: "disabled" });
 assert.deepEqual(errors, []);
 console.log("All Studio tabs, keyboard navigation, Paperboy flip, native media, and adaptive layout passed");
 await browser.close();

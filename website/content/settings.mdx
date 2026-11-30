@@ -1,0 +1,172 @@
+import ReleaseInstall from '../src/components/ReleaseInstall';
+
+## Settings: install, configure, keep control
+
+#### What Settings is
+
+Settings defines the local workspace and toolchain that Studio operations
+depend on: where outputs are written, which screenshot directory is
+browsed, how the native card is presented, and which media, speech and
+model components are selected. It is the operational foundation for the
+other modes, not merely a visual-preferences page.
+
+The public website also has an Agent Card Size control for its reading
+surface. That browser preference is separate from the native application's
+workspace settings; changing it does not reconfigure Studio, FFmpeg,
+Whisper or a model provider.
+
+#### The problem it solves
+
+Media workflows become unreliable when executables are found accidentally,
+models live at stale paths, or outputs are scattered across directories.
+One machine may appear to work because an old tool remains on PATH while
+another fails with the same visible task.
+
+Explicit configuration makes the intended environment inspectable.
+An operator can check which executable and model a workflow will use,
+choose an appropriate output location, and resolve missing prerequisites
+before capturing or processing private material.
+
+#### How it works
+
+The native save operation requires absolute output and screenshot
+directories. Explicit tool files must exist at fully qualified paths, and
+configured model/source directories must exist. Saving creates the output
+directory and refreshes the gallery using the chosen screenshot location.
+
+Native recording configuration and Studio workspace/provider settings
+have related but distinct responsibilities. The native configuration
+contains capture/encoding defaults; Studio can supply selected tool paths
+and Gen-Audio/Whisper settings to operations. Command-line options and
+documented environment variables can also affect automation. Inspect the
+effective configuration instead of assuming the UI is the only source.
+
+#### Installation choices and value
+
+The full Windows suite ZIP and Native MSIX are different distributions.
+The suite includes separate Studio, CLI, Paperboy, MCP, APIM and Widget
+Studio components. Native MSIX packages Studio as a Windows application;
+it is not a promise that every sibling executable or optional model is
+installed.
+
+Matching package versions, checksums and configuration helps preserve a
+repeatable environment across upgrades. It does not eliminate hardware,
+driver, package-identity or external model requirements. A downloaded
+package is not automatically a fully ready speech/OCR workstation.
+
+#### Privacy and control
+
+Choose directories deliberately and avoid placing credentials, personal
+configuration or private model state in published artifacts. Local-first
+does not mean network-isolated: dependency downloads and configured
+connectors may use the network. Review provider endpoints and extension
+trust separately from filesystem paths.
+
+### Instructions
+
+#### Configure before running work
+
+1. Choose an absolute output directory with enough free space for source
+   copies, PCM audio and derived artifacts.
+2. Select the actual screenshot directory, not a directory link that the
+   gallery refuses to enumerate.
+3. Configure FFmpeg and, when needed, the Whisper executable and model.
+4. For Gen-Audio, confirm the Python environment, source root, engine,
+   selected voice and VibeVoice model directory.
+5. Save settings and inspect any validation error instead of accepting a
+   silently different path.
+6. Check capability/model readiness before launching a costly operation.
+
+#### Upgrade deliberately
+
+Choose the distribution that contains the required components. Verify
+downloads before extraction or installation, review the installer and
+retain valid existing configuration. Do not disable Windows signature
+checks to force MSIX installation. A certificate should be trusted only
+after its publisher and purpose are reviewed.
+
+If a model-dependent operation fails after installation, diagnose its
+runtime and model prerequisites separately from the application package.
+Repeatedly reinstalling Studio does not necessarily fix a missing Python
+environment or an unsupported OCR capability.
+
+<ReleaseInstall />
+
+### Tools and workspace configuration
+
+#### Settings and their effects
+
+| Setting area | Purpose | What to verify |
+|---|---|---|
+| Output directory | Storage for generated work | Absolute path, free space and access |
+| Screenshot directory | Local gallery source | Actual readable folder and expected image set |
+| FFmpeg path | Native media processing | Existing executable and decoder/encoder support |
+| Whisper executable/model | Local transcription | Compatible executable and actual model file |
+| Gen-Audio Python/root | External speech/bitcube environment | Existing runtime, packages and source location |
+| Engine, voice and VibeVoice model | Provider selection | Provider-specific availability and requirements |
+| Native card size | Studio presentation | Independent of the website's Agent Card Size |
+
+The `saveSettings`, `setSize` and `openOutput` actions have different
+effects. Opening a directory is not validation that a future model run
+will succeed. A saved path can become unavailable after a drive, folder
+or environment changes.
+
+#### Configuration portability
+
+Absolute local paths are useful for explicit execution but are not portable
+installation contracts. Do not publish one machine's private configuration
+as a universal default. A deployment guide should explain which files,
+directories and optional components the next operator must supply.
+
+### Agents, SDK and privacy
+
+#### Separate discovery from permission
+
+An agent can help inspect configuration and explain missing prerequisites,
+but reading settings does not authorize capture, model downloads, service
+restarts or installation. Changes to shared endpoints and running services
+need their own approval and should not be disguised as troubleshooting.
+
+Grant the smallest needed filesystem scope and use actual transport
+permissions. A read-only HTTP client should not be treated like a trusted
+local subprocess. Keep environment secrets and signing material out of
+card exports, logs intended for publication and release packages.
+
+#### Reproducible handoff
+
+Record application version, selected provider/backend and relevant tool
+versions with a result, while excluding unnecessary private paths.
+Document whether configuration came from Studio, native config, environment
+variables or CLI overrides. This makes a later failure diagnosable without
+copying the entire original workstation.
+
+Read [Agent Plugin boundaries](/yumlog/docs/AGENT-PLUGIN/),
+[SDK/framework prerequisites](/yumlog/docs/SDK-FRAMEWORK/) and
+[media presets](/yumlog/docs/MEDIA-PRESETS/).
+
+### Example: inspect configuration before processing
+
+#### Read the native configuration
+
+```powershell
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
+$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+& $cli config show
+```
+
+Build the CLI first if necessary. This reads native configuration; it is
+not a capture, a model readiness check or a complete dump of every Studio
+workspace setting. Do not use `config init --force` as a substitute: that
+is a write operation and can replace configuration.
+
+#### Validate a planned workflow
+
+For local transcription, verify the audio source, selected tool executable
+and model, then review the provider-specific instructions on Transcript.
+For recording, inspect backend and output settings on Video. For OCR,
+inspect Agents readiness and the Windows/package prerequisites.
+
+The generated installation example on this card uses the currently
+verified release version and checksum. Run it only after reviewing the
+package and destination. Keep installation success distinct from the
+readiness of optional models and external integrations.

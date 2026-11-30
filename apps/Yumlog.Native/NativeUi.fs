@@ -25,6 +25,9 @@ module NativeUi =
         | ".wav" -> "audio/wav"
         | ".jpg" | ".jpeg" -> "image/jpeg"
         | ".png" -> "image/png"
+        | ".webp" -> "image/webp"
+        | ".gif" -> "image/gif"
+        | ".bmp" -> "image/bmp"
         | _ -> "application/octet-stream"
 
     // WebView2 can seek within a stream. For a partial response, expose only the
@@ -125,7 +128,8 @@ module NativeUi =
         Application.EnableVisualStyles()
         Application.SetCompatibleTextRenderingDefault(false)
         let workspace = DesktopLibrary.Workspace(appRoot)
-        use form = new Form(Text = "Yumlog Studio", StartPosition = FormStartPosition.CenterScreen,
+        use studioIcon = new Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "Yumlog.ico"))
+        use form = new Form(Text = "Yumlog Studio", Icon = studioIcon, StartPosition = FormStartPosition.CenterScreen,
                             MinimumSize = Size(460, 600), Size = Size(1350, 900), BackColor = Color.FromArgb(17, 20, 25))
         use browser = new WebView2(Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(17, 20, 25))
         form.Controls.Add(browser)
@@ -146,6 +150,10 @@ module NativeUi =
         let choose command payload =
             let artifactId = DesktopLibrary.field "artifactId" payload
             match command with
+            | "chooseScreenshotsDirectory" ->
+                use dialog = new FolderBrowserDialog(Description = "Choose a screenshot photo folder", UseDescriptionForTitle = true,
+                                                     ShowNewFolderButton = false)
+                if dialog.ShowDialog(form) = DialogResult.OK then Some [| dialog.SelectedPath |] else None
             | "import" ->
                 let extensions = DesktopMedia.videoExtensions |> Seq.map (fun item -> "*" + item) |> String.concat ";"
                 chooseFiles true $"Video recordings|{extensions}"

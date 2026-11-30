@@ -32,6 +32,8 @@ ffmpeg_error.log
 ffmpeg_output.log
 .tools/ffmpeg/bin/ffmpeg-*-essentials_build/
 .tools/ffmpeg/bin/*.zip
+# ffmpeg.exe and ffprobe.exe are auto-installed by launchers; never commit binaries
+.tools/ffmpeg/bin/*.exe
 
 # snap binary output (build from snap/ source with: dotnet publish)
 .tools/snap/
@@ -87,5 +89,11 @@ clippyclaw-validation-*/
 
 # Studio smoke harness manifest (other package.json files stay ignored)
 !qa/studio-smoke/package.json
+!website/package.json
+!website/package-lock.json
+/website/build/
+/website/.docusaurus/
 # Python bytecode (gen-audio stub, tools/review)/
 *.pyc
+/plugins/yumshot/*.egg-info/
+/plugins/yumshot/build/

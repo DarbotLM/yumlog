@@ -1,0 +1,160 @@
+## Insights: distinguish measurement from inference
+
+#### What Insights is
+
+Insights is the analysis and evidence-preparation surface for a selected
+recording and its artifacts. It refreshes measured media properties,
+analyzes an approved image, builds a runbook from retained MDKG metadata,
+imports source-matched analysis, and initiates semantic decimation for
+Library. These are different analysis paths, not one undifferentiated
+"AI understands the recording" operation.
+
+#### The problem it solves
+
+Useful findings need a traceable basis. Without one, duration and codec
+information, recognized text, model interpretation and a person's summary
+can become mixed together. A recipient cannot tell which statements were
+measured, which were inferred, and which have no supporting observation.
+
+Insights helps establish that separation before information is presented
+as an answer or handed to an agent. It is useful for building technical
+runbooks, reviewing a recorded procedure, examining a source frame, or
+preparing an evidence-linked library for later retrieval.
+
+#### How it works
+
+Media probing reads container/stream metadata through FFprobe. Image
+analysis operates on a selected screenshot or frame and writes a separate
+analysis artifact. The Studio OCR action uses a non-provisioning analysis
+path; preparing a model is a separate readiness operation.
+
+Runbook generation reads a matching MDKG sidecar, builds steps and verifies
+their proofs before exporting Markdown. Importing previous analysis checks
+the selected recording's SHA-256 against `source-sha256.json`, then brings
+forward recognized artifact types. Full decimation creates source-linked
+atomic cards from the available recording, transcript and attached
+documents.
+
+These paths share source context but not evidentiary strength. A matching
+hash establishes file identity, not the accuracy or trustworthiness of an
+external annotation. A proof that resolves to a stored value establishes
+that citation relationship, not an unrestricted claim about the real world.
+
+#### Value and limitations
+
+The value is an inspectable chain from finding to source. A runbook step
+can point to retained metadata; a frame analysis can keep the original
+pixels; a Library card can state which attributes are measured or unknown.
+This is stronger than delivering a summary with no way to check it.
+
+Insights does not automatically infer human intent, identify every visual
+object, or fill gaps in missing recordings. OCR may be unavailable or
+incorrect. Scene sampling may miss brief changes. Missing metadata is not
+permission to regenerate evidence and pretend it was captured originally.
+
+### Instructions
+
+#### Select the analysis path deliberately
+
+1. Select the correct source and refresh media information.
+2. For image analysis, choose a retained screenshot/frame artifact rather
+   than asking the operation to capture a new screen implicitly.
+3. Check OCR readiness in Agents if text recognition is required.
+4. For a runbook, locate the matching MDKG sidecar before proceeding.
+5. For imported analysis, select its `source-sha256.json` and confirm
+   that the source recording has not changed.
+6. For Library output, attach approved supporting documents and a suitable
+   transcript, then run full decimation.
+
+#### Review results before delivery
+
+Inspect measured fields, provider statuses and errors separately. Compare
+critical OCR values with the source frame. For a runbook, retain the
+sidecar used by proof verification. For imported analysis, review the
+origin and meaning of the annotations even when the hash matches.
+
+If an operation lacks an MDKG sidecar, a selected image, a readable source
+or a suitable runtime, fix that prerequisite instead of changing the claim
+to make the operation appear successful. A partial artifact set should be
+described as partial.
+
+### Tools and outputs
+
+#### Analysis products
+
+| Action | Output | Interpretation |
+|---|---|---|
+| `probe` | Refreshed media information | Measured properties of the selected file |
+| `ocr` | `frame-analysis.json` | Image analysis and available OCR, not a new capture |
+| `runbook` | `runbook.md` | Steps whose MDKG proofs were checked |
+| `importAnalysis` | Recognized prior-analysis artifacts | Reused results for a hash-matched source |
+| `decimate` | Atomic library and related artifacts | Structured evidence with explicit limitations |
+
+Supported imported analysis names include transcript, chapter/graph,
+synthesis, semantic timeline and validation artifacts. An arbitrary JSON
+file is not automatically treated as valid analysis.
+
+#### Citation semantics
+
+MDKG citations identify a layer, timestamp and JSON pointer. A runbook
+proof associates a claim with a path and value that can be resolved against
+the original sidecar. Preserve that file and its association with the
+recording. A Markdown copy without the underlying sidecar may be readable
+but cannot support the same independent verification.
+
+Library attributes distinguish measured, inferred and unknown values.
+Unknown does not mean zero confidence, false, or absent in the real world;
+it means the implementation did not establish the value.
+
+### Agents, SDK and Paperboy
+
+#### Ground an answer in the right evidence
+
+An agent should cite the artifact and time range relevant to its statement,
+state whether it is reporting a measurement or interpretation, and retain
+the limitations supplied by the producing operation. Do not claim that
+imported annotations were observed by the current session.
+
+Local reasoning is a separate feature with its own model and grounding
+path. A model can only reason over the material actually supplied to it;
+the existence of runbook proofs does not mean those proofs were passed to
+the model. Read the [reasoning guide](/yumlog/docs/ON-DEVICE-REASONING/)
+before making claims about an answer's grounding.
+
+#### Package an auditable handoff
+
+For a review, include the recording, relevant frame/analysis pair, sidecar,
+runbook and source hashes as appropriate. Use Library for granular evidence
+cards and Harvest for packaging. Keep private paths and incidental screen
+content out of externally shared artifacts.
+
+The website's History tab describes documentation revisions, not the
+recording's activity history. The native MDKG timeline is a separate
+evidence source and should be labelled accordingly.
+
+### Example: cited runbook from existing evidence
+
+#### Read rather than recapture
+
+```powershell
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
+$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+& $cli runbook --input .\session.mdkg `
+  --json-out .\runbook.json --markdown-out .\runbook.md
+```
+
+This consumes an existing sidecar; it does not record the desktop. Confirm
+that `session.mdkg` belongs to the recording under review and retain both.
+Inspect the generated steps and their claim/path/value proofs before
+embedding the runbook in another document.
+
+#### What to verify
+
+A useful check is whether a cited value resolves against the retained
+sidecar, not whether the prose sounds plausible. If a sidecar is missing
+or incompatible, report that limitation. If a frame's OCR is uncertain,
+retain the pixels and avoid upgrading the text to a verified fact.
+
+See [MDKG integration](/yumlog/docs/SDK-FRAMEWORK/),
+[CLI runbook options](/yumlog/docs/NATIVE-CLI/), and
+[semantic analysis source](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/StudioSemantic.fs).
