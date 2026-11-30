@@ -35,6 +35,7 @@
     <Compile Include="$(YumlogNativeDir)Json.fs" Link="Json.fs" />
     <Compile Include="$(YumlogNativeDir)AgentCard31.fs" Link="AgentCard31.fs" />
     <Compile Include="$(YumlogNativeDir)UpdateCheck.fs" Link="UpdateCheck.fs" />
+    <Compile Include="$(YumlogNativeDir)StudioProfile.fs" Link="StudioProfile.fs" />
     <Compile Include="$(YumlogNativeDir)SystemSpecs.fs" Link="SystemSpecs.fs" />
     <Compile Include="$(YumlogNativeDir)Mdkg.fs" Link="Mdkg.fs" />
     <Compile Include="$(YumlogNativeDir)MdkgIntel.fs" Link="MdkgIntel.fs" />

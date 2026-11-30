@@ -10,6 +10,16 @@ stdio for a trusted local subprocess, stateless Streamable HTTP for a new
 HTTP client, and legacy SSE only for a client that needs it. The public
 GitHub Pages URL is **not** a host for any of these interfaces.
 
+The .NET Windows **Yumlog APIM Service** additionally hosts `yumlog_apim`,
+`yumlog_acp` and `yumlog_plugin` on `http://127.0.0.1:5118`. It exposes
+`POST /mcp` for stateless JSON/SSE, `/sse` for connection-routed SSE, and the
+same v1-compatible plugin/OpenAPI discovery paths. Its operation registry and
+authentication are independent of Paperboy's port 5117 host. `GET /mcp` returns
+405 because the service does not maintain an MCP notification session.
+Use `/protocols` and the [service guide](../apps/Yumlog.APIM.Service/README.md)
+for the ACP stdio bridge, runtime allowlists, API key and Windows installation.
+The following Paperboy examples and capabilities remain unchanged.
+
 | Interface | Discovery / endpoint | Lifetime |
 |---|---|---|
 | Agent Plugin 1.0 | `GET /.well-known/ai-plugin.json` or `GET /agent-plugin/v1`, then follow `api.url` to `/openapi.json` | Local v1 manifest and OpenAPI 3.1; not a remote plugin marketplace |

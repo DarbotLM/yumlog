@@ -619,8 +619,128 @@ module NativeSelfTest =
            check "studio.bitcube-layers" layersOk "signal, tonality, confidence and quality layers"
            check "studio.cube-ihdr-fields" requiredOk "cube_ihdr required identity fields" |]
 
+    let private studioProfile () =
+        let results = ResizeArray<SelfTestCase>()
+        let verify name test =
+            try
+                let passed, detail = test ()
+                results.Add(check ("profile." + name) passed detail)
+            with error -> results.Add(check ("profile." + name) false error.Message)
+        let root = Path.Combine(Environment.CurrentDirectory, "dist", "ProfileSelfTest-" + Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(root) |> ignore
+        try
+            let local = Path.Combine(root, "current-user")
+            let commercial, consumer = Path.Combine(local, "OneDrive - Work"), Path.Combine(local, "OneDrive")
+            let documents, pictures, videos = Path.Combine(local, "Documents"), Path.Combine(local, "Pictures"), Path.Combine(local, "Videos")
+            let screenshots = Path.Combine(pictures, "Screenshots")
+            verify "folders.onedrive" (fun () ->
+                let value = StudioProfile.resolveFolders [| commercial; consumer |] documents pictures videos screenshots
+                value.Documents = Path.Combine(commercial, "Documents", "Yumlog")
+                && value.Pictures = Path.Combine(commercial, "Pictures", "Yumlog")
+                && value.Videos = Path.Combine(commercial, "Videos", "Yumlog") && value.Screenshots = screenshots,
+                "OneDrive output folders stay separate from the current user's local screenshot gallery")
+            verify "folders.redirected" (fun () ->
+                let redirectedDocs = Path.Combine(consumer, "Personal Documents")
+                let redirectedPics = Path.Combine(commercial, "Images")
+                let value = StudioProfile.resolveFolders [| commercial; consumer |] redirectedDocs redirectedPics videos screenshots
+                value.Documents = Path.Combine(redirectedDocs, "Yumlog")
+                && value.Pictures = Path.Combine(redirectedPics, "Yumlog")
+                && value.Videos = Path.Combine(consumer, "Videos", "Yumlog") && value.OneDriveRoot = consumer,
+                "KnownFolder redirections win over constructing paths under a different account")
+            verify "folders.windows" (fun () ->
+                let value = StudioProfile.resolveFolders [||] documents pictures videos screenshots
+                value.Documents = Path.Combine(documents, "Yumlog") && value.Pictures = Path.Combine(pictures, "Yumlog")
+                && value.Videos = Path.Combine(videos, "Yumlog") && value.Mode = "windows",
+                "Without OneDrive, outputs use the Windows KnownFolders")
+            verify "migration.defaultsOnly" (fun () ->
+                let custom = Path.Combine(root, "custom")
+                StudioProfile.migrateScreenshotDirectory screenshots @"C:\Users\darbot\Pictures\Screenshots\" = screenshots
+                && StudioProfile.migrateScreenshotDirectory screenshots "" = screenshots
+                && StudioProfile.migrateScreenshotDirectory screenshots custom = custom
+                && StudioProfile.migrateOutputDirectory root documents (Path.Combine(root, "Exports")) = documents
+                && StudioProfile.migrateOutputDirectory root documents custom = custom,
+                "Only blank settings and exact obsolete app defaults migrate; custom paths survive")
+            let folders = StudioProfile.workspaceFolders root
+            verify "folders.isolated" (fun () ->
+                folders.Mode = "isolated" && folders.OneDriveRoot = ""
+                && [| folders.Documents; folders.Pictures; folders.Videos |] |> Array.forall (fun path -> path.StartsWith(root, StringComparison.OrdinalIgnoreCase)),
+                "Alternate workspace roots cannot write output to production OneDrive")
+            let manager = StudioProfile.Manager(root, folders)
+            verify "snapshot.cached" (fun () ->
+                let before = ChildProcesses.count ()
+                let one, two = manager.Snapshot(screenshots), manager.Snapshot(screenshots)
+                one = two && one.UserProfile = StudioProfile.userProfile ()
+                && one.Connections.Length = 3 && one.Folders.Length = 4
+                && one.Connections |> Array.forall (fun item -> item.Status <> "connected" && not item.Enabled)
+                && ChildProcesses.count () = before && not (File.Exists(Path.Combine(root, "profile.json")))
+                && not (Directory.Exists folders.Documents),
+                "Snapshot is cached, does not create output folders, probe processes or claim authentication")
+            verify "wsl.validation" (fun () ->
+                let installed = StudioProfile.parseDistributions "\uFEFFU\u0000b\u0000u\u0000n\u0000t\u0000u\u0000\r\nUbuntu\r\nDebian\n"
+                let rejected =
+                    try StudioProfile.selectDistribution installed "Ubuntu; touch /tmp/no" "" |> ignore; false
+                    with :? ArgumentException -> true
+                installed = [| "Ubuntu"; "Debian" |]
+                && StudioProfile.selectDistribution installed "" "Debian" = "Debian" && rejected,
+                "WSL names are parsed from quiet output and selection must exactly match an installed distribution")
+            verify "folder.allowlist" (fun () ->
+                let rejected =
+                    try manager.Folder("..\\secrets", screenshots) |> ignore; false
+                    with :? ArgumentException -> true
+                manager.Folder("pictures", screenshots) = folders.Pictures && rejected, "Folder commands reject arbitrary paths")
+            verify "preferences.local" (fun () ->
+                let prefs: StudioProfile.Preferences = { EnabledConnections = [| "copilot" |]; SelectedWslDistribution = "Debian" }
+                NativeJson.write (Path.Combine(root, "profile.json")) prefs
+                let restored = StudioProfile.Manager(root, folders)
+                let initial = restored.Snapshot(screenshots)
+                restored.Disconnect("copilot") |> ignore
+                let reread = StudioProfile.Manager(root, folders).Snapshot(screenshots)
+                initial.SelectedWslDistribution = "Debian"
+                && (initial.Connections |> Array.find (fun item -> item.Id = "copilot")).Enabled
+                && not ((reread.Connections |> Array.find (fun item -> item.Id = "copilot")).Enabled)
+                && reread.SelectedWslDistribution = "Debian",
+                "Adapter preferences persist under local workspace state; disconnect only changes Yumlog preferences")
+            verify "probe.shimQuoting" (fun () ->
+                let folder = Directory.CreateDirectory(Path.Combine(root, "quoted ' & %PATH% ! (shim)")).FullName
+                let shim = Path.Combine(folder, "copilot.cmd")
+                File.WriteAllText(shim, "@echo off\r\necho fixture-version-1.0\r\n")
+                let info = StudioProfile.probeStartInfo shim [| "--version" |]
+                let result = StudioProfile.runProbe 5000 info
+                result = "fixture-version-1.0" && not (info.Arguments.Contains(folder)),
+                "CMD shim paths with spaces/metacharacters are passed as data, not interpolated shell text")
+            verify "probe.failure" (fun () ->
+                let shim = Path.Combine(root, "failing.cmd")
+                File.WriteAllText(shim, "@echo off\r\necho fixture-probe-failed 1>&2\r\nexit /b 17\r\n")
+                let failure =
+                    try StudioProfile.runProbe 5000 (StudioProfile.probeStartInfo shim [| "--version" |]) |> ignore; ""
+                    with :? InvalidOperationException as error -> error.Message
+                failure.Contains("17") && failure.Contains("fixture-probe-failed") && ChildProcesses.count () = 0,
+                "Nonzero exit and stderr propagate; no success fallback and no tracked child remains")
+            verify "probe.timeout" (fun () ->
+                let shim = Path.Combine(root, "timeout.cmd")
+                File.WriteAllText(shim, "@echo off\r\n\"%SystemRoot%\\System32\\ping.exe\" -n 30 127.0.0.1 >nul\r\n")
+                let watch = Diagnostics.Stopwatch.StartNew()
+                let timedOut =
+                    try StudioProfile.runProbe 300 (StudioProfile.probeStartInfo shim [| "--version" |]) |> ignore; false
+                    with :? TimeoutException -> true
+                timedOut && watch.ElapsedMilliseconds < 5000L && ChildProcesses.count () = 0,
+                $"Probe deadline and child-tree cleanup completed in {watch.ElapsedMilliseconds} ms")
+            verify "probe.orphanCleanup" (fun () ->
+                let shim = Path.Combine(root, "spawn-child.cmd")
+                File.WriteAllText(shim, "@echo off\r\nstart \"\" /b \"%SystemRoot%\\System32\\ping.exe\" -n 30 127.0.0.1 >nul\r\necho fixture-descendant-started\r\nexit /b 0\r\n")
+                let info = StudioProfile.probeStartInfo shim [| "--version" |]
+                let watch = Diagnostics.Stopwatch.StartNew()
+                let bounded =
+                    try StudioProfile.runProbe 300 info = "fixture-descendant-started"
+                    with :? TimeoutException -> true
+                bounded && watch.ElapsedMilliseconds < 4000L && ChildProcesses.count () = 0,
+                "The probe job waits for zero active descendants even after the command-shim parent exits")
+        finally
+            Directory.Delete(root, true)
+        results.ToArray()
+
     let run (sampleOut: string) =
-        let cases = Array.concat [ mdkgRoundTrip sampleOut; agentCard31 (); encoderProbe (); childCleanup (); updateCheck (); specsCollect (); studioContracts () ]
+        let cases = Array.concat [ mdkgRoundTrip sampleOut; agentCard31 (); encoderProbe (); childCleanup (); updateCheck (); specsCollect (); studioContracts (); studioProfile () ]
         let failed = cases |> Array.filter (fun case -> not case.Passed)
 
         { Passed = failed.Length = 0

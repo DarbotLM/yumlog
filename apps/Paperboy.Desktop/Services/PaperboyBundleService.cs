@@ -17,6 +17,7 @@ public sealed record BundleResult(
     string? TossedTo);
 
 public sealed record ExtractResult(string Destination, int TotalFiles);
+public sealed record BundleVerification(bool Verified, int TotalFiles, long VerifiedBytes, string[] Errors);
 
 public sealed class PaperboyManifest
 {
@@ -169,7 +170,9 @@ public sealed class PaperboyBundleService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
 
-        var manifest = await ReadManifestAsync(bundlePath, cancellationToken);
+        var verification = await VerifyBundleAsync(bundlePath, cancellationToken);
+        if (!verification.Verified)
+            throw new InvalidDataException("Bundle integrity verification failed: " + string.Join("; ", verification.Errors));
         Directory.CreateDirectory(destination);
 
         if (!overwrite && Directory.EnumerateFileSystemEntries(destination).Any())
@@ -178,7 +181,64 @@ public sealed class PaperboyBundleService
         }
 
         ZipFile.ExtractToDirectory(bundlePath, destination, overwriteFiles: overwrite);
-        return new ExtractResult(Path.GetFullPath(destination), manifest.TotalFiles);
+        return new ExtractResult(Path.GetFullPath(destination), verification.TotalFiles);
+    }
+
+    public async Task<BundleVerification> VerifyBundleAsync(string bundlePath, CancellationToken cancellationToken = default)
+    {
+        await using var stream = new FileStream(bundlePath, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, useAsync: true);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        var errors = new List<string>();
+        var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in archive.Entries)
+        {
+            if (!entries.TryAdd(entry.FullName, entry)) errors.Add("Duplicate archive entry: " + entry.FullName);
+            if (entry.FullName.Contains('\\') || entry.FullName.StartsWith('/') || entry.FullName.Contains(':') ||
+                entry.FullName.Split('/').Any(segment => segment is "." or ".."))
+                errors.Add("Invalid archive entry path: " + entry.FullName);
+        }
+        if (!entries.TryGetValue("paperboy-manifest.json", out var manifestEntry))
+            throw new InvalidDataException("Bundle does not contain paperboy-manifest.json.");
+        if (manifestEntry.Length > 16 * 1024 * 1024)
+            throw new InvalidDataException("Bundle manifest exceeds the 16 MiB limit.");
+        await using var manifestStream = manifestEntry.Open();
+        var manifest = await JsonSerializer.DeserializeAsync<PaperboyManifest>(manifestStream, JsonOptions, cancellationToken)
+            ?? throw new InvalidDataException("Bundle manifest could not be parsed.");
+        if (manifest.Entries is null || manifest.Entries.Count > 100000)
+            throw new InvalidDataException("Bundle manifest must contain at most 100,000 entries.");
+        var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        long verifiedBytes = 0;
+        var verifiedFiles = 0;
+        foreach (var item in manifest.Entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (item is null || string.IsNullOrWhiteSpace(item.BundlePath))
+            {
+                errors.Add("Manifest contains an unnamed entry.");
+                continue;
+            }
+            if (!expected.Add(item.BundlePath)) errors.Add("Duplicate manifest entry: " + item.BundlePath);
+            if (!item.BundlePath.StartsWith("payload/", StringComparison.Ordinal) || !entries.TryGetValue(item.BundlePath, out var entry))
+            {
+                errors.Add("Missing or invalid payload entry: " + item.BundlePath);
+                continue;
+            }
+            await using var input = entry.Open();
+            var actual = Convert.ToHexString(await SHA256.HashDataAsync(input, cancellationToken));
+            if (!actual.Equals(item.Sha256, StringComparison.OrdinalIgnoreCase) || entry.Length != item.Length)
+                errors.Add("SHA-256 or length mismatch: " + item.BundlePath);
+            else
+            {
+                verifiedFiles++;
+                verifiedBytes = checked(verifiedBytes + entry.Length);
+            }
+        }
+        foreach (var entry in archive.Entries)
+            if (entry.FullName != "paperboy-manifest.json" && !expected.Contains(entry.FullName))
+                errors.Add("Unlisted archive entry: " + entry.FullName);
+        if (manifest.TotalFiles != manifest.Entries.Count || manifest.TotalBytes != verifiedBytes)
+            errors.Add("Manifest totals do not match verified payloads.");
+        return new BundleVerification(errors.Count == 0, verifiedFiles, verifiedBytes, errors.ToArray());
     }
 
     public async Task<string> TossBundleAsync(string bundlePath, string destination, bool overwrite, CancellationToken cancellationToken = default)

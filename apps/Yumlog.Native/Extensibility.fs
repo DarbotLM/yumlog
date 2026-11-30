@@ -315,23 +315,64 @@ module NativeExtensibility =
                (identifier Kind.Connector "apim-service")
                Kind.Connector
                "Yumlog APIM service"
-               "Loopback APIM/ACP service that brokers routes, tools, prompts, and resources for agents."
+               "Windows service with executable local APIM routes, MCP transports and an allowlisted Agent Client Protocol bridge. Probe /health before connecting."
                "yumlog.apim.service"
-               Status.Preview
+               Status.Available
                (invocation Transport.Http "http://127.0.0.1:5118" Array.empty (schema "apim-request") (schema "apim-trace"))
                [| "apim"; "acp"; "loopback" |]
-               [| declaredAttribute "capabilitiesPath" "/capabilities" |]
+               [| declaredAttribute "capabilitiesPath" "/capabilities"
+                  declaredAttribute "protocolsPath" "/protocols"
+                  declaredAttribute "requiresService" "true" |]
 
            capability
                (identifier Kind.Api "acp-http")
                Kind.Api
-               "ACP HTTP surface"
-               "ACP resource, tool, and prompt endpoints exposed by the local APIM service."
+               "Yumlog Agent Client Protocol bridge"
+               "Agent Client Protocol v1 initialization, sessions, streaming updates and cancellation through a configured runtime; /acp is Yumlog's HTTP bridge to ACP stdio."
                "yumlog.apim.service"
-               Status.Preview
+               Status.Available
                (invocation Transport.Http "http://127.0.0.1:5118/acp" Array.empty (schema "acp-request") (schema "acp-context"))
                [| "acp"; "api" |]
-               Array.empty
+               [| declaredAttribute "protocolVersion" "1"
+                  declaredAttribute "requiresConfiguredRuntime" "true"
+                  declaredAttribute "eventsPath" "/acp/events" |]
+
+           capability
+               (identifier Kind.McpServer "yumlog-mcp")
+               Kind.McpServer
+               "Yumlog service MCP"
+               "Stateless Streamable HTTP MCP with JSON or SSE responses and a separate connection-routed SSE transport. The Windows service must be running."
+               "yumlog.apim.service"
+               Status.Available
+               (invocation Transport.Http "http://127.0.0.1:5118/mcp" Array.empty (schema "mcp-request") (schema "mcp-response"))
+               [| "mcp"; "streamable-http"; "stateless"; "sse" |]
+               [| declaredAttribute "protocolVersion" "2025-06-18"
+                  declaredAttribute "ssePath" "/sse"
+                  declaredAttribute "requiresService" "true" |]
+
+           capability
+               (identifier Kind.Plugin "yumlog-plugin")
+               Kind.Plugin
+               "Yumlog Agent Plugin 1.0"
+               "Local v1-compatible plugin manifest and OpenAPI 3.1 operations, sharing the service's validated operation registry."
+               "yumlog.apim.service"
+               Status.Available
+               (invocation Transport.Http "http://127.0.0.1:5118/agent-plugin/v1" Array.empty (schema "plugin-request") (schema "plugin-manifest"))
+               [| "agent-plugin"; "openapi"; "apim" |]
+               [| declaredAttribute "openApiPath" "/openapi.json"
+                  declaredAttribute "requiresService" "true" |]
+
+           cliCapability
+               "wingen-image"
+               Kind.Tool
+               "wingen.image native vision runtime"
+               "Shared Windows AI OCR/image-description, explicit CPU OCR, OmniParser observations, local-model confidence review and bitdot atlas. Inspect provider readiness; Windows model eligibility is not implied by this catalog."
+               Status.Available
+               "wingen.image.exe"
+               [| "analyze" |]
+               "urn:wingen.image:request:v1"
+               "urn:wingen.image:analysis:v1"
+               [| "vision"; "windows-ai"; "ocr"; "omniparser"; "local-model-review"; "bitdot"; "confidence-provenance" |]
 
            capability
                (identifier Kind.McpServer "paperboy-mcp")

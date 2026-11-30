@@ -16,6 +16,19 @@ module NativeUi =
     let private studioPage = $"https://{studioHost}/index.html"
     let private mediaHost = "https://yumlog-media.local/"
 
+    let internal windowsTaskTarget taskId =
+        match taskId with
+        | "remoteDesktop" ->
+            "ms-settings:remotedesktop",
+            "Opened Remote Desktop settings. Review Windows edition, network access and allowed users before enabling it; Yumlog has not changed remote access."
+        | "windowsUpdate" ->
+            "ms-settings:windowsupdate-action",
+            "Opened Windows Update to check for updates. Windows manages the scan and your configured update policy; Yumlog does not approve installation or restart."
+        | "copilotStudio" ->
+            "https://copilotstudio.microsoft.com/",
+            "Opened Copilot Studio in your default browser. Choose your account and environment there; no sign-in or tenant changes were performed by Yumlog."
+        | _ -> invalidArg "taskId" "Unknown Windows task."
+
     let private contentType path =
         match DesktopMedia.extension path with
         | ".mp4" | ".m4v" -> "video/mp4"
@@ -190,13 +203,23 @@ module NativeUi =
                         let capture = command = "capture" || command = "record" || command = "systemSpecs"
                         try
                             try
-                                if command = "copyCard" || command = "copySchema" then
+                                if command = "windowsTask" then
+                                    let target, message = windowsTaskTarget (DesktopLibrary.field "taskId" payload)
+                                    Diagnostics.Process.Start(Diagnostics.ProcessStartInfo(target, UseShellExecute = true)) |> ignore
+                                    post {| requestId = requestId; message = message; state = workspace.Snapshot() |}
+                                elif command = "copyCard" || command = "copySchema" then
                                     let text =
                                         if command = "copyCard" then
                                             workspace.Snapshot().paperboy
                                             |> Option.map NativeJson.serialize
                                             |> Option.defaultWith (fun () -> invalidOp "Open a recording first.")
-                                        else File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Studio", "paperboy-video-card.schema.json"))
+                                        else
+                                            let source = workspace.Snapshot().selectedSource
+                                            let schema =
+                                                match source with
+                                                | Some value when value.kind <> "video" -> "paperboy-source-card.schema.json"
+                                                | _ -> "paperboy-video-card.schema.json"
+                                            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Studio", schema))
                                     Clipboard.SetText(text)
                                     post {| requestId = requestId; message = "Copied to clipboard." |}
                                 else
@@ -212,7 +235,9 @@ module NativeUi =
                                                 result, workspace.Snapshot())
                                         post {| requestId = requestId; message = result.message; data = result.data; state = state |}
                             with error ->
-                                post {| requestId = requestId; error = error.Message |}
+                                // Connection probes cache their failure state as well as returning an error.
+                                // Include it so the profile does not continue to display an earlier success.
+                                post {| requestId = requestId; error = error.Message; state = workspace.Snapshot() |}
                         finally
                             if capture then form.WindowState <- previous
                             busy <- false

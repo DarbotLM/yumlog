@@ -81,6 +81,7 @@ public static class PaperboyMcpServer
     private static readonly HashSet<string> ReadOnlyHttpTools = new(StringComparer.Ordinal)
     {
         "paperboy.bundle.inspect",
+        "paperboy.bundle.verify",
         "paperboy.foundryLocal.analyze",
         "paperboy.foundryLocal.modelCards",
         "paperboy.cards.list",
@@ -257,6 +258,7 @@ public static class PaperboyMcpServer
         {
             "paperboy.bundle.pack" => ContentResponse(id, await PackAsync(args, service, cancellationToken)),
             "paperboy.bundle.inspect" => ContentResponse(id, await InspectAsync(args, service, cancellationToken)),
+            "paperboy.bundle.verify" => ContentResponse(id, await VerifyAsync(args, service, cancellationToken)),
             "paperboy.bundle.unpack" => ContentResponse(id, await UnpackAsync(args, service, cancellationToken)),
             "paperboy.bundle.toss" => ContentResponse(id, await TossAsync(args, service, cancellationToken)),
             "paperboy.foundryLocal.analyze" => ContentResponse(id, await AnalyzeFoundryAsync(args, foundry, cancellationToken)),
@@ -417,6 +419,13 @@ public static class PaperboyMcpServer
         var bundlePath = ValidatePath(Required(args, "bundlePath"), "bundlePath");
         var manifest = await service.ReadManifestAsync(bundlePath, cancellationToken);
         return JsonSerializer.Serialize(manifest, JsonOptions);
+    }
+
+    private static async Task<string> VerifyAsync(JsonObject args, PaperboyBundleService service, CancellationToken cancellationToken)
+    {
+        var bundlePath = ValidatePath(Required(args, "bundlePath"), "bundlePath");
+        var verification = await service.VerifyBundleAsync(bundlePath, cancellationToken);
+        return JsonSerializer.Serialize(verification, JsonOptions);
     }
 
     private static async Task<string> UnpackAsync(JsonObject args, PaperboyBundleService service, CancellationToken cancellationToken)
@@ -613,6 +622,10 @@ public static class PaperboyMcpServer
                 ["tossTo"] = StringSchema("Optional destination folder to copy the bundle after packing.")
             }),
         Tool("paperboy.bundle.inspect", "Read a Paperboy bundle manifest. Required: bundlePath.", ["bundlePath"], new JsonObject
+        {
+            ["bundlePath"] = StringSchema("Path to a .paperboy.zip bundle.")
+        }),
+        Tool("paperboy.bundle.verify", "Recompute all payload SHA-256 hashes and lengths against the manifest; check verified and errors. Required: bundlePath.", ["bundlePath"], new JsonObject
         {
             ["bundlePath"] = StringSchema("Path to a .paperboy.zip bundle.")
         }),

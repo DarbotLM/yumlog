@@ -103,6 +103,49 @@ module StudioBitCube =
             invalidOp $"Bitcube is missing required schema fields: {missing}"
         document.RootElement.Clone()
 
+    let visualSchema = """{
+      "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"urn:yumlog:visual-pixel-cube:v1",
+      "type":"object","required":["schema","modality","source_sha256","width","height","axes","layers","points_preview","provenance"],
+      "properties":{"schema":{"const":"urn:yumlog:visual-pixel-cube:v1"},"modality":{"const":"visual"},
+      "source_sha256":{"type":"string","pattern":"^[a-fA-F0-9]{64}$"},"width":{"type":"integer","minimum":1},
+      "height":{"type":"integer","minimum":1},"axes":{"type":"object"},"layers":{"type":"object"},
+      "points_preview":{"type":"array","minItems":1,"items":{"type":"object","required":["x","y","r","g","b","luminance","edge","saturation"],
+      "properties":{"x":{"type":"integer","minimum":0},"y":{"type":"integer","minimum":0},
+      "r":{"type":"number","minimum":0,"maximum":1},"g":{"type":"number","minimum":0,"maximum":1},"b":{"type":"number","minimum":0,"maximum":1},
+      "luminance":{"type":"number","minimum":0,"maximum":1},"edge":{"type":"number","minimum":0,"maximum":1},"saturation":{"type":"number","minimum":0,"maximum":1}}}},
+      "provenance":{"type":"object","required":["method","sourcePath","limitations"]}}}"""
+
+    /// Spatial pixel measurements, deliberately distinct from the gen-audio signal cube.
+    let buildVisual (path: string) (sha256: string) (output: string) =
+        let features = StudioLibraries.measureImage path
+        let points =
+            features.Pixels |> Array.map (fun p ->
+                {| x = p.X; y = p.Y; r = float p.R / 255.; g = float p.G / 255.; b = float p.B / 255.
+                   luminance = p.Luminance; saturation = p.Saturation; edge = p.Edge
+                   t = float p.X / float (max 1 (features.Width - 1)); f = 1. - float p.Y / float (max 1 (features.Height - 1))
+                   z = p.Luminance; a = 0.85 |})
+        let cube =
+            {| schema = "urn:yumlog:visual-pixel-cube:v1"; modality = "visual"; source_sha256 = sha256
+               engine = "native-system-drawing"; title = Path.GetFileName(path); cube_revision = 1
+               width = features.Width; height = features.Height; n_points = points.Length
+               axes = {| t = "normalized horizontal position (not time)"; f = "normalized inverted vertical position (not frequency)"; z = "normalized RGB luminance" |}
+               layers = {| rgb = {| status = "measured"; unit = "normalized sRGB channel" |}
+                           luminance = {| status = "measured"; mean = features.MeanLuminance; method = "0.2126 R + 0.7152 G + 0.0722 B on encoded RGB / 255" |}
+                           saturation = {| status = "measured"; mean = features.MeanSaturation; method = "HSV (max-min)/max" |}
+                           edge = {| status = "measured"; mean = features.MeanEdge; density = features.EdgeDensity; method = "Mean absolute right/down one-pixel luminance difference; density threshold 0.1" |} |}
+               points_preview = points
+               provenance = {| method = "Native deterministic spatial sampling, maximum 64x64; original image pixels, no model"
+                               sourcePath = path; sourceSha256 = sha256; pipelineVersion = StudioLibraries.pipelineVersion
+                               sampleColumns = features.SampleColumns; sampleRows = features.SampleRows
+                               limitations = [| "RGB, edges and density do not establish semantic identity."; "Sparse samples can miss small details."; "First decoded frame only for animated/multipage images."; "No audio sample rate, tone or confidence is represented." |] |} |}
+        if FileHash.sha256 path <> sha256 then invalidOp "The source image changed during visual cube generation."
+        Directory.CreateDirectory(output) |> ignore
+        let assetPath = Path.Combine(output, "visual-bitcube.json")
+        NativeJson.write assetPath cube
+        let schemaPath = Path.Combine(output, "visual-bitcube.schema.json")
+        File.WriteAllText(schemaPath, visualSchema)
+        assetPath, schemaPath
+
     let build (appRoot: string) (settings: GenAudio.Settings) (wav: string) (outputDirectory: string) (stem: string) (label: string) =
         if not (File.Exists(wav)) then invalidOp "Extract the audio track before building a bitcube."
         Directory.CreateDirectory(outputDirectory) |> ignore

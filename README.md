@@ -22,11 +22,12 @@ Paperboy is Yumlog's lightweight courier layer: it can sample recordings with
 half-step navigation and can pack files into small manifest-backed bundles that
 are easy to copy, attach, or "toss" to another workspace.
 
-Yumlog also includes a local APIM service foundation under
-`apps\Yumlog.APIM.Service`. The service exposes loopback health endpoints,
-ACP resource/tool/prompt metadata, authenticated local envelope routes, and
-APIM route invocation scaffolding for the Paperboy APIM app, MCP bridge,
-Widget Studio, LiveTile, OCR, and MDKG workflows.
+Yumlog includes a native Windows APIM service under `apps\Yumlog.APIM.Service`
+with protocol implementations in `apps\Yumlog.Protocols`: executable local
+APIM routes, an Agent Client Protocol bridge, Agent Plugin 1.0-compatible
+OpenAPI operations, stateless Streamable HTTP MCP and connection-routed SSE.
+The listener is loopback-only; installed services use an API key and explicit
+file/runtime allowlists.
 
 ### Repository ownership
 
@@ -37,9 +38,9 @@ and widget authoring/runtime development.
 
 The Paperboy-related components in this checkout remain available with the
 behavior documented here. They are not automatically synchronized with the
-standalone application: in particular, this checkout's APIM service is still
-the documented foundation, not a fully connected execution backend. No existing
-commands are removed by this ownership split.
+standalone application. This checkout's service executes its documented local
+operations; OCR and Foundry inference require their separately configured hosts.
+No existing commands are removed by this ownership split.
 
 Integrations should exchange versioned manifests and bundles, not assume a
 shared working directory or copy unreviewed implementation changes between
@@ -55,7 +56,7 @@ Run the examples below from the repository root on Windows.
 | `apps\Yumlog.Native` | F# capture, recording, OCR, MDKG, and extension catalog | [Extension contract](apps/Yumlog.Native/EXTENSIBILITY.md) and [MDKG format](apps/Yumlog.Native/hevc-swarm-out/MDKG-SPEC.md) |
 | `apps\Paperboy.Desktop` | WPF bundle UI, model manager, live tile, tray, and capability catalog | [Paperboy guide](apps/Paperboy.Desktop/README.md) |
 | `apps\Paperboy.Mcp` | Paperboy stdio MCP host | [MCP configuration](apps/Paperboy.Desktop/README.md) |
-| `apps\Yumlog.APIM.Service` | Local HTTP/ACP service foundation | [Service guide](apps/Yumlog.APIM.Service/README.md) |
+| `apps\Yumlog.APIM.Service`, `apps\Yumlog.Protocols` | Windows service with ACP, APIM, plugin and MCP transports | [Service guide](apps/Yumlog.APIM.Service/README.md) |
 | `apps\Yumlog.WidgetStudio` | Widget manifest validation, HTML preview, and package export | [Widget Studio guide](apps/Yumlog.WidgetStudio/README.md) |
 | `Skills`, `launchers`, `snap` | PowerShell utilities, packaging/service launchers, and fast screenshot executable | [Development guide](Tasklist.md) |
 
@@ -134,10 +135,26 @@ FFmpeg and FFprobe enable video inspection and exports. Configure an optional
 `whisper-cli` executable and model under **Settings** for local speech
 transcription. **Voices** uses the installed Windows speech voices.
 
+The bottom-left **user profile** opens local WSL, WorkIQ and GitHub Copilot CLI
+connections. **Refresh connections** probes installed tools without signing in,
+accepting terms, or sending prompts. **Connect** enables a verified local adapter;
+**Open** launches a visible terminal where the user controls authentication.
+WSL connections require selecting an installed distribution. **Disconnect**
+only disables the Studio adapter, leaving external sign-ins and WSL intact.
+Executable availability is not an authenticated cloud session.
+
+New projects/documents, captures and recordings use the current user's
+`Documents\Yumlog`, `Pictures\Yumlog` and `Videos\Yumlog` respectively. Existing
+Windows KnownFolder redirections are honoured; otherwise, a configured OneDrive
+root is used, with Windows user folders used when OneDrive is not configured.
+Profile preferences and WebView data remain in local application storage.
+Existing custom output roots and media/project references are preserved.
+
 The **Screenshot** tab also includes a read-only photo tile gallery. Its default
-folder is `C:\Users\darbot\Pictures\Screenshots`; **Choose screenshot folder** or
-**Settings > Screenshot photo directory** changes the saved location. Existing
-libraries keep their recordings and settings when this default is added.
+is the current user's local `Pictures\Screenshots` when present, otherwise the
+Windows Screenshots KnownFolder. **Choose screenshot folder** or
+**Settings > Screenshot photo directory** changes the saved location. The exact
+obsolete hardcoded default is migrated and saved; other custom paths are retained.
 Yumlog never creates a missing photo folder, substitutes another profile's
 folder, or moves/uploads its images. Missing and unreadable folders have an
 explicit status.
@@ -145,9 +162,53 @@ explicit status.
 The gallery lists top-level PNG, JPEG, WebP, GIF and BMP files newest first,
 with filename search, 48 tiles per page, lazy previews and an **Open photo**
 action. **Refresh photos** discovers changes. Directory links and linked files
-are excluded; the scan stops after 10,000 files and displays at most 2,000
-photos with a visible limit notice. Video frames and desktop capture tools
+are excluded; the scan stops after 10,000 directory entries with a visible
+limit notice. All discovered photos are accessible through paging, rather than
+discarding photos beyond 2,000. Video frames and desktop capture tools
 remain available in the same tab.
+
+Studio opens on the **Screenshot flipcard grid**, using the saved current-user
+Screenshots folder. Folder controls are compact; selecting a tile does not
+replace the landing grid with a large preview. **Flip** reveals saved OCR,
+lexical tags and provenance status; **Preview** explicitly opens a larger image.
+Search combines filenames, OCR and tags using labelled **BM25 lexical relevance**.
+Scores are retrieval relevance, not calibrated confidence or model-based identity.
+
+The **Yumlog Tools** pane retains desktop capture and system-specs capture and
+adds three allowlisted Windows actions: **Enable Remote Desktop** opens the
+Windows settings page for the user to review and enable access; **Check for
+Updates** opens the Windows Update check action; **Open Copilot Studio** opens
+`https://copilotstudio.microsoft.com/` in the default browser. Yumlog does not
+silently change remote-access security, approve installation/restarts, sign in,
+or change a tenant. Windows applies its existing update policy.
+
+Select a gallery photo or **Select image for analysis** on a captured screenshot
+or frame to carry that source across **Insights**, **Library**, **bitcube** and
+**Harvest**. Native image analysis records source SHA-256, dimensions, bounded
+pixel measurements, Windows OCR and lexical tags in evidence-linked atomic cards.
+The visual bitcube maps sampled RGB, position, luminance, saturation and edges;
+it is not the audio Inverse-HDR cube and does not invent speech, confidence,
+identity or object recognition. Existing audio bitcubes remain available for videos.
+The Screenshot pane includes **Extract full text / OCR**, **View extracted text**,
+**Open full text file** and **Save extracted text** for the selected image.
+The saved text is complete OCR output; recognition remains fallible and the
+inline preview may be bounded for responsiveness.
+
+Paperboy now exposes `paperboy.bundle.verify` alongside manifest inspection.
+Verification recomputes archived payload SHA-256 hashes and lengths, detects
+missing/duplicate/unlisted entries and checks totals. Native extraction refuses
+an integrity failure before creating the destination. A successful manifest
+read alone is not a successful integrity check.
+
+**Connected libraries** explicitly scans the configured Screenshots, Yumlog
+Pictures/Videos/Documents, Windows Videos and project roots. Select one source
+or analyze a resumable batch of at most 20 files. Reports preserve per-file
+results and remaining counts; unchanged source hashes and pipeline inputs reuse
+saved analysis. Discovery limits and inaccessible folders are visible, and
+cloud-only files are not hydrated automatically. Sources are not moved or
+modified. Local text formats are supported; Office/PDF documents are listed
+as unsupported rather than parsed. Videos can retain visual analysis when
+transcription is unavailable, with the result explicitly marked partial.
 
 #### Build and install the production package
 
@@ -373,9 +434,21 @@ APIM service endpoints include `/health`, `/ready`, `/version`,
 `/apim/routes/invoke`. If `YUMLOG_APIM_API_KEY` or `Auth:ApiKey` is set,
 protected requests must provide the key in `X-Yumlog-APIM-Key`,
 `Authorization: Bearer <key>`, or `auth.token` in the JSON envelope. The service
-is a foundation: catalog/validation and envelope responses do not imply that
-OCR, bundling, model inference, or arbitrary route backends are executed.
+dispatches schema-validated local operations; check operation results, not just
+HTTP status. OCR and Foundry inference require their separately configured hosts.
 See the service guide for public endpoints and implementation limits.
+
+The default service origin is `http://127.0.0.1:5118`. `/protocols` describes
+`yumlog_acp`, `yumlog_apim` and `yumlog_plugin`. `/mcp` accepts independent
+JSON or SSE requests without an MCP session ID; `/sse` supplies a
+connection-specific message endpoint. `/acp` bridges ACP v1 sessions to an
+operator-configured runtime, while the executable's `--acp --runtime NAME`
+mode exposes ACP stdio. Runtime sign-in is never inferred or started automatically.
+The existing `/acp/resources`, `/acp/tools`, `/acp/prompts` envelopes remain
+available and are distinct from Agent Client Protocol. Plugin discovery is
+available at `/agent-plugin/v1` and `/.well-known/ai-plugin.json`, with
+OpenAPI at `/openapi.json`. The [service guide](apps/Yumlog.APIM.Service/README.md)
+details runtime configuration, permissions and Windows installation.
 
 
 `Mdkg.fs` implements the `.mdkg` binary container format (Magic: `MDKG\r\n\x1A\n`, version 1.0). MDKG carries timestamped metadata alongside recordings as a standalone sidecar. The typed layer contracts cover timing, OCR, change scores, navigation, embeddings, semantic and integration metadata, and the extension catalog. The binary format and its proposed MP4 integration are documented in [MDKG-SPEC.md](apps/Yumlog.Native/hevc-swarm-out/MDKG-SPEC.md); writing a sidecar does not itself mux metadata into an MP4.

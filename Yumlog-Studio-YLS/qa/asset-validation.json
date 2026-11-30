@@ -1,0 +1,718 @@
+{
+  "png_count": 114,
+  "png_assets": [
+    {
+      "path": "png/yls-icon-100.png",
+      "width": 100,
+      "height": 100,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-1024.png",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-110.png",
+      "width": 110,
+      "height": 110,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-125.png",
+      "width": 125,
+      "height": 125,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-128.png",
+      "width": 128,
+      "height": 128,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-132.png",
+      "width": 132,
+      "height": 132,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-150.png",
+      "width": 150,
+      "height": 150,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-16.png",
+      "width": 16,
+      "height": 16,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-176.png",
+      "width": 176,
+      "height": 176,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-188.png",
+      "width": 188,
+      "height": 188,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-192.png",
+      "width": 192,
+      "height": 192,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-20.png",
+      "width": 20,
+      "height": 20,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-200.png",
+      "width": 200,
+      "height": 200,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-225.png",
+      "width": 225,
+      "height": 225,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-24.png",
+      "width": 24,
+      "height": 24,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-256.png",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-30.png",
+      "width": 30,
+      "height": 30,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-300.png",
+      "width": 300,
+      "height": 300,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-32.png",
+      "width": 32,
+      "height": 32,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-36.png",
+      "width": 36,
+      "height": 36,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-375.png",
+      "width": 375,
+      "height": 375,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-40.png",
+      "width": 40,
+      "height": 40,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-44.png",
+      "width": 44,
+      "height": 44,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-450.png",
+      "width": 450,
+      "height": 450,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-48.png",
+      "width": 48,
+      "height": 48,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-50.png",
+      "width": 50,
+      "height": 50,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-512.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-55.png",
+      "width": 55,
+      "height": 55,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-60.png",
+      "width": 60,
+      "height": 60,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-600.png",
+      "width": 600,
+      "height": 600,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-63.png",
+      "width": 63,
+      "height": 63,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-66.png",
+      "width": 66,
+      "height": 66,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-72.png",
+      "width": 72,
+      "height": 72,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-75.png",
+      "width": 75,
+      "height": 75,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-80.png",
+      "width": 80,
+      "height": 80,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-88.png",
+      "width": 88,
+      "height": 88,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-icon-96.png",
+      "width": 96,
+      "height": 96,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-wordmark-1024w.png",
+      "width": 1024,
+      "height": 397,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-wordmark-128w.png",
+      "width": 128,
+      "height": 50,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-wordmark-2048w.png",
+      "width": 2048,
+      "height": 795,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-wordmark-256w.png",
+      "width": 256,
+      "height": 99,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yls-wordmark-512w.png",
+      "width": 512,
+      "height": 199,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yumlog-studio-header-128h.png",
+      "width": 624,
+      "height": 128,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yumlog-studio-header-256h.png",
+      "width": 1248,
+      "height": 256,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yumlog-studio-header-32h.png",
+      "width": 156,
+      "height": 32,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yumlog-studio-header-48h.png",
+      "width": 234,
+      "height": 48,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yumlog-studio-header-64h.png",
+      "width": 312,
+      "height": 64,
+      "mode": "RGBA"
+    },
+    {
+      "path": "png/yumlog-studio-header-80h.png",
+      "width": 390,
+      "height": 80,
+      "mode": "RGBA"
+    },
+    {
+      "path": "qa/brand-preview.png",
+      "width": 1260,
+      "height": 900,
+      "mode": "RGB"
+    },
+    {
+      "path": "qa/shell-light-dark.png",
+      "width": 900,
+      "height": 250,
+      "mode": "RGB"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square150x150Logo.png",
+      "width": 150,
+      "height": 150,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square150x150Logo.scale-125.png",
+      "width": 188,
+      "height": 188,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square150x150Logo.scale-150.png",
+      "width": 225,
+      "height": 225,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square150x150Logo.scale-200.png",
+      "width": 300,
+      "height": 300,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square150x150Logo.scale-250.png",
+      "width": 375,
+      "height": 375,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square150x150Logo.scale-300.png",
+      "width": 450,
+      "height": 450,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square150x150Logo.scale-400.png",
+      "width": 600,
+      "height": 600,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.png",
+      "width": 44,
+      "height": 44,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.scale-125.png",
+      "width": 55,
+      "height": 55,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.scale-150.png",
+      "width": 66,
+      "height": 66,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.scale-200.png",
+      "width": 88,
+      "height": 88,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.scale-250.png",
+      "width": 110,
+      "height": 110,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.scale-300.png",
+      "width": 132,
+      "height": 132,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.scale-400.png",
+      "width": 176,
+      "height": 176,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-16.png",
+      "width": 16,
+      "height": 16,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-16_altform-lightunplated.png",
+      "width": 16,
+      "height": 16,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-16_altform-unplated.png",
+      "width": 16,
+      "height": 16,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-20.png",
+      "width": 20,
+      "height": 20,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-20_altform-lightunplated.png",
+      "width": 20,
+      "height": 20,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-20_altform-unplated.png",
+      "width": 20,
+      "height": 20,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-24.png",
+      "width": 24,
+      "height": 24,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-24_altform-lightunplated.png",
+      "width": 24,
+      "height": 24,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-24_altform-unplated.png",
+      "width": 24,
+      "height": 24,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-256.png",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-256_altform-lightunplated.png",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-256_altform-unplated.png",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-30.png",
+      "width": 30,
+      "height": 30,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-30_altform-lightunplated.png",
+      "width": 30,
+      "height": 30,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-30_altform-unplated.png",
+      "width": 30,
+      "height": 30,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-32.png",
+      "width": 32,
+      "height": 32,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-32_altform-lightunplated.png",
+      "width": 32,
+      "height": 32,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-32_altform-unplated.png",
+      "width": 32,
+      "height": 32,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-36.png",
+      "width": 36,
+      "height": 36,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-36_altform-lightunplated.png",
+      "width": 36,
+      "height": 36,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-36_altform-unplated.png",
+      "width": 36,
+      "height": 36,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-40.png",
+      "width": 40,
+      "height": 40,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-40_altform-lightunplated.png",
+      "width": 40,
+      "height": 40,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-40_altform-unplated.png",
+      "width": 40,
+      "height": 40,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-48.png",
+      "width": 48,
+      "height": 48,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-48_altform-lightunplated.png",
+      "width": 48,
+      "height": 48,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-48_altform-unplated.png",
+      "width": 48,
+      "height": 48,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-60.png",
+      "width": 60,
+      "height": 60,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-60_altform-lightunplated.png",
+      "width": 60,
+      "height": 60,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-60_altform-unplated.png",
+      "width": 60,
+      "height": 60,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-64.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-64_altform-lightunplated.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-64_altform-unplated.png",
+      "width": 64,
+      "height": 64,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-72.png",
+      "width": 72,
+      "height": 72,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-72_altform-lightunplated.png",
+      "width": 72,
+      "height": 72,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-72_altform-unplated.png",
+      "width": 72,
+      "height": 72,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-80.png",
+      "width": 80,
+      "height": 80,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-80_altform-lightunplated.png",
+      "width": 80,
+      "height": 80,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-80_altform-unplated.png",
+      "width": 80,
+      "height": 80,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-96.png",
+      "width": 96,
+      "height": 96,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-96_altform-lightunplated.png",
+      "width": 96,
+      "height": 96,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/Square44x44Logo.targetsize-96_altform-unplated.png",
+      "width": 96,
+      "height": 96,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/StoreLogo.png",
+      "width": 50,
+      "height": 50,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/StoreLogo.scale-125.png",
+      "width": 63,
+      "height": 63,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/StoreLogo.scale-150.png",
+      "width": 75,
+      "height": 75,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/StoreLogo.scale-200.png",
+      "width": 100,
+      "height": 100,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/StoreLogo.scale-250.png",
+      "width": 125,
+      "height": 125,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/StoreLogo.scale-300.png",
+      "width": 150,
+      "height": 150,
+      "mode": "RGBA"
+    },
+    {
+      "path": "repo-overlay/apps/Yumlog.Native/Assets/StoreLogo.scale-400.png",
+      "width": 200,
+      "height": 200,
+      "mode": "RGBA"
+    }
+  ],
+  "ico_sizes": [
+    16,
+    20,
+    24,
+    30,
+    32,
+    36,
+    40,
+    48,
+    60,
+    64,
+    72,
+    80,
+    96,
+    128,
+    256
+  ],
+  "svg_count": 13,
+  "checks": [
+    "SVG XML parse",
+    "PNG decoding and transparent exterior for brand assets",
+    "ICO independent frame pixel equality",
+    "DPI dimensions derived from manifest sizes"
+  ],
+  "not_tested": [
+    "Windows taskbar runtime",
+    "MSIX packing or signing",
+    "Visual review on physical displays"
+  ]
+}

@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="{{ page.description | default: site.description | escape }}">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>{{ page.title | default: site.title | escape }} | Yumlog Wiki</title>
+  <link rel="icon" type="image/svg+xml" href="{{ '/apps/Yumlog.Native/Studio/branding/yls-header-icon.svg' | relative_url }}">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #000; --surface: #11161c; --card: #1b2028; --raised: #20262f;
+      --line: #363e4b; --text: #f0f2f5; --muted: #b2bbc9; --accent: #b8f381;
+      --green: #263d2c; --blue: #102640; --link: #b4d7f5; --negative: #ffadad;
+      --mono: "OCR A Extended", "OCR A", "Cascadia Mono", Consolas, monospace;
+      font: 16px/1.6 "Segoe UI Variable", "Segoe UI", Aptos, sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0; min-width: 320px; background-color: var(--bg);
+      background-image: linear-gradient(#ffffff10 1px, transparent 1px), linear-gradient(90deg, #ffffff10 1px, transparent 1px),
+        linear-gradient(#ffffff07 1px, transparent 1px), linear-gradient(90deg, #ffffff07 1px, transparent 1px);
+      background-size: 160px 160px, 160px 160px, 32px 32px, 32px 32px;
+      background-attachment: fixed;
+    }
+    button, input, select { font: inherit; }
+    button, .button, select {
+      min-height: 38px; border: 1px solid #46515f; border-radius: 8px; padding: 8px 13px;
+      background: #282f39; color: var(--text); font-size: 13px; font-weight: 600;
+    }
+    button, select { cursor: pointer; }
+    button:hover:not(:disabled), .button:hover { background: #333e4c; border-color: #788a7b; }
+    button:disabled { opacity: .42; cursor: default; }
+    .button { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; }
+    .primary { background: var(--accent); color: #172310; border-color: var(--accent); }
+    .primary:hover { background: #c9ffa0; color: #172310; }
+    a { color: var(--link); text-underline-offset: 3px; overflow-wrap: anywhere; }
+    a:hover { color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    .skip { position: absolute; left: 16px; top: -80px; z-index: 20; }
+    .skip:focus { top: 8px; }
+    .app-header {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 16px; min-height: 72px;
+      padding: 14px clamp(18px, 4vw, 56px); background: #080c10f2; border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; gap: 12px; align-items: center; font-size: 23px; font-weight: 700; letter-spacing: -.7px; color: var(--text); text-decoration: none; }
+    .brand small { color: var(--muted); font-size: inherit; font-weight: 400; }
+    .brand img { flex: none; }
+    .wiki-label { font: 11px var(--mono); color: var(--accent); border: 1px solid #4f6846; border-radius: 5px; padding: 4px 7px; }
+    .mode-switch { display: flex; gap: 3px; padding: 4px; background: #10161c; border: 1px solid var(--line); border-radius: 11px; }
+    .mode-switch button { background: transparent; border-color: transparent; }
+    .mode-switch button[aria-pressed="true"] { background: var(--green); color: var(--accent); border-color: #56744e; }
+    .header-links { display: flex; gap: 8px; margin-left: auto; }
+    .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px 0 0; }
+    .search { flex: 1; min-width: 190px; max-width: 420px; }
+    .search input { width: 100%; color: var(--text); background: #10151c; border: 1px solid #46515f; border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+    .density { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: var(--muted); }
+    .shell { max-width: 1440px; margin: auto; padding: 0 clamp(16px, 4vw, 56px) 28px; }
+    .workspace-header { display: flex; justify-content: space-between; gap: 24px; align-items: end; padding: 26px 0 24px; }
+    .eyebrow { font: 10px/1.5 var(--mono); color: var(--accent); letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 7px 0 9px; font-size: clamp(28px, 3.5vw, 44px); letter-spacing: -.045em; line-height: 1.15; }
+    .workspace-description { margin: 0; max-width: 76ch; color: var(--muted); font-size: 14px; }
+    .workspace-meta { flex: none; font: 11px/1.8 var(--mono); color: var(--muted); text-align: right; }
+    .workspace-meta strong { color: var(--accent); font-weight: 400; }
+    .card-shell { border: 1px solid #46515f; border-radius: 16px; background: #11161cf2; overflow: clip; }
+    .card-header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 15px 20px; min-height: 65px; background: var(--card); border-bottom: 1px solid var(--line); }
+    .card-header h2 { margin: 0; font-size: 17px; font-weight: 650; }
+    .card-header .glyph { color: var(--accent); }
+    .card-header .note { margin-left: auto; font: 10px var(--mono); color: var(--muted); }
+    .glyph { width: 22px; height: 22px; flex: none; vertical-align: middle; }
+    .reading { padding: clamp(20px, 3.3vw, 44px); min-width: 0; max-height: max(340px, calc(100dvh - 520px)); overflow: auto; overscroll-behavior: contain; }
+    .section-lead { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 26px; align-items: center; padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+    .section-lead h2 { font-size: clamp(22px, 2.4vw, 31px); line-height: 1.25; letter-spacing: -.025em; margin: 0 0 13px; }
+    .section-lead p { margin: 0; color: var(--muted); font-size: 14px; }
+    .section-mark { aspect-ratio: 1; display: grid; place-items: center; border: 1px solid #4c6854; border-radius: 16px; background-color: #1b302650;
+      background-image: linear-gradient(#b8f3810b 1px, transparent 1px), linear-gradient(90deg, #b8f3810b 1px, transparent 1px); background-size: 24px 24px; color: var(--accent); }
+    .section-mark .glyph { width: 54px; height: 54px; }
+    .guide { max-width: 100%; overflow-wrap: anywhere; }
+    .guide > :first-child { margin-top: 0; }
+    .guide h1 { font-size: 29px; }
+    .guide h2 { margin: 32px 0 12px; font-size: 23px; letter-spacing: -.025em; }
+    .guide h3 { margin-top: 24px; font-size: 18px; }
+    .guide p, .guide li { max-width: 95ch; }
+    .guide h1, .guide h2, .guide h3 { scroll-margin-top: 20px; }
+    .guide pre, .section-code { padding: 18px; background: var(--blue); border: 1px solid #2c4664; border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    code { font: 12px/1.7 "Cascadia Mono", Consolas, monospace; }
+    :not(pre) > code { color: #cae4bd; background: #202b30; border-radius: 4px; padding: 2px 5px; }
+    .guide table { display: block; width: 100%; border-collapse: collapse; overflow-x: auto; font-size: 13px; margin: 20px 0; }
+    .guide th, .guide td { padding: 12px 14px; border: 1px solid var(--line); text-align: left; vertical-align: top; min-width: 125px; }
+    .guide th { background: #24302c; color: #d3ebc8; }
+    .guide blockquote { margin: 22px 0; padding: 4px 18px; border-left: 3px solid #668254; background: #1c292780; color: var(--muted); }
+    .guide img { max-width: 100%; height: auto; }
+    .guide .highlight { background: transparent; }
+    .link-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    .link-row a { font-size: 13px; }
+    .section-tabs { display: flex; gap: 4px; padding: 8px; overflow-x: auto; border-top: 1px solid var(--line); background: #171d24; }
+    .section-tab { display: flex; flex: 1 0 92px; flex-direction: column; align-items: center; gap: 7px; min-height: 65px; justify-content: center;
+      color: var(--muted); font-size: 11px; font-weight: 600; text-decoration: none; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; white-space: nowrap; }
+    .section-tab:hover { background: #26313b; }
+    .section-tab[aria-current="page"] { color: var(--accent); border-color: #557254; background: #2a3a30; }
+    .section-tab .glyph { width: 20px; height: 20px; }
+    .related { background: #11171d; padding: 22px; border-top: 1px solid var(--line); }
+    .related h3 { margin: 0 0 8px; font: 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+    .related .link-row { margin-top: 10px; }
+    .asset-shelf { padding: 24px; }
+    .shelf-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 16px; }
+    .shelf-heading h2 { font-size: 19px; margin: 0; }
+    .shelf-heading p { color: var(--muted); font-size: 12px; margin: 3px 0 0; }
+    .asset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    body[data-density="compact"] .asset-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    body[data-density="wide"] .asset-grid { grid-template-columns: minmax(0, 1fr); max-width: 860px; margin-inline: auto; }
+    .asset-card { position: relative; min-width: 0; aspect-ratio: 4/3; border: 1px solid #46515f; border-radius: 15px; background: #10171df5; perspective: 1300px; }
+    .asset-heading { display: flex; gap: 10px; align-items: center; height: 60px; padding: 10px 16px; border-radius: 15px 15px 0 0; border-bottom: 1px solid var(--line); background: var(--card); }
+    .asset-heading .glyph { color: var(--accent); }
+    .asset-heading h3 { font-size: 16px; margin: 0; }
+    .asset-heading button { margin-left: auto; font-size: 11px; min-height: 32px; padding: 5px 9px; }
+    .asset-rotator { position: absolute; inset: 60px 0 0; transform-style: preserve-3d; transition: transform .38s ease; }
+    .asset-card[data-flipped="true"] .asset-rotator { transform: rotateY(180deg); }
+    .asset-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 0 0 15px 15px; overflow: auto; padding: clamp(15px, 2vw, 25px); background: #11181e; }
+    .asset-front { display: flex; flex-direction: column; gap: 13px; }
+    .asset-back { transform: rotateY(180deg); background: #0c1520; }
+    .asset-face[inert] { pointer-events: none; }
+    .asset-illustration { display: flex; align-items: center; gap: 18px; min-height: 82px; padding: 14px 18px; border: 1px solid #3c5149; border-radius: 10px;
+      background: linear-gradient(#b8f38108 1px, transparent 1px), linear-gradient(90deg, #b8f38108 1px, transparent 1px), #152019; background-size: 22px 22px; }
+    .asset-illustration .glyph { width: 45px; height: 45px; color: var(--accent); }
+    .asset-illustration span { font: 10px/1.8 var(--mono); color: #bdd2c4; overflow-wrap: anywhere; }
+    .asset-face p { margin: 0; font-size: 15px; line-height: 1.5; }
+    .asset-face .link-row { margin-top: auto; }
+    .asset-face .link-row a { font-size: 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { font: 10px/1.6 var(--mono); padding: 3px 7px; border: 1px solid #415246; background: #1a2c2250; border-radius: 5px; color: #c6dcc1; overflow-wrap: anywhere; }
+    .contract { margin: 0; display: grid; gap: 12px; }
+    .contract dt { color: var(--accent); font: 10px var(--mono); text-transform: uppercase; letter-spacing: .09em; }
+    .contract dd { margin: 4px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+    .contract-json { margin-top: 14px; font-size: 12px; }
+    .contract-json summary { cursor: pointer; color: var(--link); }
+    .contract-json pre { font: 11px/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--blue); padding: 12px; border-radius: 8px; }
+    .asset-back .link-row { margin-top: 14px; }
+    body[data-density="compact"] .asset-heading { height: 52px; padding-inline: 12px; }
+    body[data-density="compact"] .asset-rotator { top: 52px; }
+    body[data-density="compact"] .asset-illustration { min-height: 58px; padding: 9px 12px; }
+    body[data-density="compact"] .asset-illustration .glyph { width: 28px; height: 28px; }
+    body[data-density="compact"] .asset-face p { font-size: 13px; }
+    body[data-density="compact"] .asset-heading h3 { font-size: 14px; }
+    .present-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: center; margin-bottom: 18px; }
+    .present-controls output { font: 12px var(--mono); color: var(--muted); min-width: 75px; text-align: center; }
+    body[data-view="present"] .asset-grid { grid-template-columns: minmax(0, 1fr); width: min(100%, 900px); margin-inline: auto; }
+    body[data-view="present"] .asset-card { width: 100%; }
+    .asset-shelf:fullscreen { max-height: none; width: 100%; height: 100%; overflow: auto; background: var(--bg); padding: 25px; }
+    .asset-shelf:fullscreen .asset-grid { max-width: min(100%, calc((100dvh - 150px) * 4 / 3)); }
+    .empty { padding: 28px; border: 1px dashed #54634f; border-radius: 10px; color: var(--muted); background: #121b17; }
+    .workspace-footer { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding: 17px 3px; font-size: 11px; color: var(--muted); }
+    .local-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 6px; }
+    .search-results { padding: 16px 0; }
+    .search-results ol { margin: 0; padding-left: 24px; }
+    .search-results li { padding: 7px; color: var(--muted); font-size: 13px; }
+    .no-script { padding: 15px; border: 1px solid var(--line); border-radius: 8px; }
+    .js-only { display: none; }
+    body[data-enhanced="true"] .js-only { display: flex; }
+    @media (max-width: 940px) {
+      .app-header { gap: 12px; }
+      .header-links { margin-left: 0; }
+      .workspace-meta { display: none; }
+      body[data-density="compact"] .asset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 620px) {
+      .shell { padding-inline: 12px; }
+      .app-header { padding: 12px; }
+      .brand { font-size: 20px; }
+      .mode-switch { order: 3; width: 100%; }
+      .mode-switch button { flex: 1; padding-inline: 6px; }
+      .header-links { margin-left: auto; }
+      .header-links .source-link { display: none; }
+      .toolbar { gap: 8px; }
+      .search { max-width: none; }
+      .density { margin-left: 0; }
+      .workspace-header { padding-top: 20px; }
+      .section-lead { grid-template-columns: minmax(0, 1fr); }
+      .section-mark { display: none; }
+      .reading { padding: 20px 16px; max-height: max(360px, calc(100dvh - 470px)); }
+      .card-header { padding: 14px; }
+      .card-header .note { display: none; }
+      .section-tabs { padding: 6px; }
+      .section-tab { min-width: 85px; }
+      .related { padding: 18px 14px; }
+      .asset-grid, body[data-density="compact"] .asset-grid { grid-template-columns: minmax(0, 1fr); }
+      .asset-card { aspect-ratio: 4/3; min-height: 300px; }
+      body[data-view="present"] .asset-card { min-height: 370px; }
+      .guide table { font-size: 12px; }
+      .workspace-footer { font-size: 10px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+    @media print {
+      body { background: #fff; color: #000; }
+      .app-header, .toolbar, .section-tabs, .asset-shelf, .workspace-footer, .related { display: none !important; }
+      .card-shell, .reading { border: 0; background: transparent; padding: 0; max-height: none; overflow: visible; }
+      #wiki-reading { display: block !important; }
+      a { color: #000; }
+    }
+  </style>
+</head>
+<body data-view="wiki" data-density="studio">
+  <a class="skip button" href="#wiki-content">Skip to content</a>
+  <header class="app-header">
+    <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/apps/Yumlog.Native/Studio/branding/yls-header-icon.svg' | relative_url }}" width="34" height="34" alt="YLS"><span>Yumlog <small>Studio</small></span></a>
+    <span class="wiki-label">WIKI</span>
+    <div class="mode-switch js-only" role="group" aria-label="Documentation view">
+      <button id="wiki-mode" type="button" aria-pressed="true">Wiki</button>
+      <button id="agentcard-mode" type="button" aria-pressed="false">Agent Cards</button>
+      <button id="present-mode" type="button" aria-pressed="false">Present</button>
+    </div>
+    <div class="header-links">
+      <a class="button source-link" href="https://github.com/DarbotLM/yumlog">Source</a>
+      <a class="button primary" href="https://github.com/DarbotLM/yumlog/releases">Get Studio</a>
+    </div>
+  </header>
+  <main class="shell" id="wiki-content" tabindex="-1">
+    <div class="toolbar js-only">
+      <label class="search"><span class="sr-only">Search wiki and UI assets</span><input id="wiki-search" type="search" placeholder="Search guides, capabilities, UI assets..." autocomplete="off"></label>
+      <button id="clear-search" type="button" hidden>Clear search</button>
+      <label class="density">Card size <select id="card-size"><option value="compact">Compact</option><option value="studio" selected>Studio</option><option value="wide">Wide</option></select></label>
+    </div>
+    <header class="workspace-header">
+      <div>
+        <div class="eyebrow" id="view-label">Developer wiki / local-first media</div>
+        <h1 id="workspace-title">{{ page.title | default: site.title | escape }}</h1>
+        <p class="workspace-description" id="workspace-description">A shared shell for the guide, the capability and the source.</p>
+      </div>
+      <div class="workspace-meta"><strong>YLS / documentation</strong><br>Source-linked. No runtime connection.</div>
+    </header>
+    <section class="search-results" id="search-results" aria-label="Wiki search results" hidden></section>
+    <article class="card-shell" aria-label="Yumlog wiki card shell">
+      <header class="card-header">
+        <span id="section-icon" aria-hidden="true"></span>
+        <h2 id="section-title">Wiki</h2>
+        <span class="note">GUIDE / CONTRACT / SOURCE</span>
+        <button id="inspect-section" class="js-only" type="button">View UI cards</button>
+      </header>
+      <div class="reading" id="wiki-reading">
+        <section class="section-lead" id="section-lead" hidden>
+          <div><h2 id="section-summary"></h2><p id="section-detail"></p><pre class="section-code" id="section-code" hidden><code></code></pre></div>
+          <div class="section-mark" id="section-mark" aria-hidden="true"></div>
+        </section>
+        <div class="guide" id="guide-content">{{ content }}</div>
+        <noscript><p class="no-script">The complete guide and section links work without JavaScript. Enable JavaScript for the card, search and presentation views.</p></noscript>
+      </div>
+      <section class="asset-shelf reading" id="asset-shelf" hidden aria-labelledby="asset-shelf-title">
+        <div class="shelf-heading"><div><h2 id="asset-shelf-title">Studio UI assets</h2><p>Capability fronts. Semantic contract backs. The same source in every view.</p></div><button id="all-assets" type="button">All UI assets</button></div>
+        <div class="present-controls" id="present-controls" hidden>
+          <button type="button" id="previous-card" aria-label="Previous asset">Previous</button>
+          <output id="card-position">1 / 11</output>
+          <button type="button" id="next-card" aria-label="Next asset">Next</button>
+          <button type="button" id="fullscreen">Fullscreen</button>
+        </div>
+        <div class="asset-grid" id="asset-grid"></div>
+        <p id="empty-assets" class="empty" hidden>No matching assets. Clear the search or choose another wiki section.</p>
+      </section>
+      <nav class="section-tabs" id="section-tabs" aria-label="Wiki sections">
+        {% for section in site.wiki.sections %}
+        <a class="section-tab" data-section="{{ section.id | escape }}" href="{{ section.url | relative_url }}#view=wiki&amp;section={{ section.id | escape }}"><span>{{ section.title | escape }}</span></a>
+        {% endfor %}
+      </nav>
+      <section class="related" aria-label="Related wiki resources">
+        <h3>Continue in the wiki</h3>
+        <div class="link-row" id="related-links">
+          <a href="{{ '/docs/SDK-FRAMEWORK.html' | relative_url }}">SDK &amp; framework</a>
+          <a href="{{ '/docs/AGENT-PLUGIN.html' | relative_url }}">Agent Plugin &amp; MCP</a>
+          <a href="{{ '/docs/NATIVE-CLI.html' | relative_url }}">Native CLI</a>
+          <a href="{{ '/docs/ON-DEVICE-REASONING.html' | relative_url }}">On-device reasoning</a>
+        </div>
+      </section>
+    </article>
+    <footer class="workspace-footer">
+      <span id="view-status" role="status" aria-live="polite">Documentation only. No capture, local service calls or media upload.</span>
+      <a href="https://github.com/DarbotLM/yumlog/edit/main/{{ page.path | escape }}">Improve this page</a>
+      <span><i class="local-dot" aria-hidden="true"></i>Source-linked wiki</span>
+    </footer>
+  </main>
+  <script type="application/json" id="wiki-model">{{ site.wiki | jsonify | replace: '</', '<\/' }}</script>
+  <script>
+    (() => {
+      "use strict";
+      const model = JSON.parse(document.getElementById("wiki-model").textContent);
+      const base = {{ site.baseurl | jsonify }};
+      const pageUrl = {{ page.url | jsonify }};
+      const home = {{ page.wiki_home | default: false | jsonify }};
+      const $ = id => document.getElementById(id);
+      const icons = {
+        home: ["M3 11 12 3l9 8", "M5 10v11h14V10", "M9 21v-8h6v8"],
+        video: ["M3 6h12v12H3z", "m15 10 6-4v12l-6-4"],
+        image: ["M3 3h18v18H3z", "m3 17 6-6 4 4 3-3 5 5", "M16 7h.01"],
+        download: ["M12 3v12", "m7 10 5 5 5-5", "M4 16v5h16v-5"],
+        code: ["m8 6-6 6 6 6", "m16 6 6 6-6 6", "m14 3-4 18"],
+        nodes: ["M4 4h5v5H4z", "M15 15h5v5h-5z", "M15 4h5v5h-5z", "M6.5 9v8.5H15", "M9 6.5h6"],
+        grid: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M3 14h7v7H3z", "M14 14h7v7h-7z"],
+        layers: ["m12 3 10 5-10 5L2 8z", "m2 12 10 5 10-5", "m2 16 10 5 10-5"],
+        spark: ["m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3z"],
+        card: ["M3 4h18v16H3z", "M3 9h18", "M7 13h5", "M7 16h9"],
+        audio: ["M3 9v6", "M7 5v14", "M12 2v20", "M17 6v12", "M21 10v4"],
+        text: ["M5 2h10l4 4v16H5z", "M9 10h6", "M9 14h6", "M9 18h4"],
+        mic: ["M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z", "M5 10v2a7 7 0 0 0 14 0v-2", "M12 19v3", "M8 22h8"],
+        chart: ["M3 3v18h18", "M7 17v-6", "M12 17V6", "M17 17V9"],
+        cube: ["m12 2 9 5v10l-9 5-9-5V7z", "m3 7 9 5 9-5", "M12 12v10", "m7.5 4.5 9 5"],
+        books: ["M3 3h4v18H3z", "M10 3h4v18h-4z", "m17 3 4-1 4 18-4 1z"],
+        box: ["M3 8h18v13H3z", "M2 3h20v5H2z", "M9 12h6"],
+        sliders: ["M4 3v18", "M12 3v18", "M20 3v18", "M1 8h6", "M9 16h6", "M17 8h6"]
+      };
+      const icon = name => {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 26 24");
+        svg.setAttribute("class", "glyph");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "1.5");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        svg.setAttribute("aria-hidden", "true");
+        for (const data of icons[name] || icons.card) {
+          const path = document.createElementNS(svg.namespaceURI, "path");
+          path.setAttribute("d", data);
+          svg.append(path);
+        }
+        return svg;
+      };
+      const node = (tag, className = "", text = "") => {
+        const value = document.createElement(tag);
+        if (className) value.className = className;
+        if (text) value.textContent = text;
+        return value;
+      };
+      const href = value => {
+        if (value.startsWith("/")) return base + value;
+        const url = new URL(value, location.href);
+        if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Unsupported documentation link");
+        return url.href;
+      };
+      const link = (text, url, className = "") => {
+        const a = node("a", className, text);
+        a.href = href(url);
+        return a;
+      };
+      const button = (text, action, className = "") => {
+        const b = node("button", className, text);
+        b.type = "button";
+        b.addEventListener("click", action);
+        return b;
+      };
+      const sectionForPage = model.sections.find(s => s.url === pageUrl)?.id || "overview";
+      const state = { view: "wiki", section: sectionForPage, density: "studio", index: 0, query: "" };
+      const flipped = new Set();
+      const match = (text, query) => text.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+      const assetText = asset => [asset.title, asset.role, asset.summary, ...asset.inputs, ...asset.outputs, ...asset.actions].join(" ");
+      const selectedSection = () => model.sections.find(s => s.id === state.section) || model.sections[0];
+      const filteredAssets = () => model.assets.filter(asset =>
+        (["overview", "assets"].includes(state.section) || asset.section === state.section || asset.id === state.section ||
+          (selectedSection().assetIds || []).includes(asset.id)) &&
+        match(assetText(asset), state.query));
+      const writeHash = () => {
+        const values = new URLSearchParams({ view: state.view, section: state.section, size: state.density });
+        if (state.view === "present") values.set("card", String(state.index + 1));
+        history.replaceState(null, "", "#" + values);
+      };
+      const readHash = () => {
+        if (!location.hash.startsWith("#view=")) return;
+        const values = new URLSearchParams(location.hash.slice(1));
+        if (["wiki", "agentcard", "present"].includes(values.get("view"))) state.view = values.get("view");
+        if (model.sections.some(s => s.id === values.get("section"))) state.section = values.get("section");
+        if (["compact", "studio", "wide"].includes(values.get("size"))) state.density = values.get("size");
+        const card = Number(values.get("card") || 1);
+        state.index = Number.isSafeInteger(card) && card > 0 ? Math.min(card - 1, model.assets.length - 1) : 0;
+      };
+      function semanticCard(asset) {
+        const card = node("article", "asset-card");
+        card.id = "asset-" + asset.id;
+        card.dataset.asset = asset.id;
+        card.dataset.flipped = String(flipped.has(asset.id));
+        card.setAttribute("aria-label", asset.title + " semantic card");
+        const header = node("header", "asset-heading");
+        const heading = node("h3", "", asset.title);
+        const rotator = node("div", "asset-rotator");
+        const front = node("section", "asset-face asset-front");
+        const back = node("section", "asset-face asset-back");
+        front.id = asset.id + "-front";
+        back.id = asset.id + "-contract";
+        front.setAttribute("aria-label", asset.title + " capability");
+        back.setAttribute("aria-label", asset.title + " contract");
+        const updateFlip = () => {
+          const isFlipped = flipped.has(asset.id);
+          card.dataset.flipped = String(isFlipped);
+          front.inert = isFlipped;
+          back.inert = !isFlipped;
+          flip.setAttribute("aria-expanded", String(isFlipped));
+          flip.textContent = isFlipped ? "Capability" : "Inspect";
+          flip.setAttribute("aria-label", (isFlipped ? "Show " : "Inspect ") + asset.title + (isFlipped ? " capability" : " contract"));
+        };
+        const flip = button("Inspect", () => {
+          if (flipped.has(asset.id)) flipped.delete(asset.id); else flipped.add(asset.id);
+          updateFlip();
+        });
+        flip.setAttribute("aria-controls", back.id);
+        header.append(icon(asset.glyph), heading, flip);
+        const illustration = node("div", "asset-illustration");
+        illustration.append(icon(asset.glyph), node("span", "", asset.role));
+        const chips = node("div", "chips");
+        asset.outputs.slice(0, 3).forEach(output => chips.append(node("span", "chip", output)));
+        const actions = node("div", "link-row");
+        actions.append(link("Read the guide", asset.guide), link("View source", model.sourceBase + asset.source));
+        front.append(illustration, node("p", "", asset.summary), chips, actions);
+        const contract = node("dl", "contract");
+        for (const [label, value] of [["Semantic ID", "yumlog.ui." + asset.id], ["Role", asset.role],
+          ["Inputs", asset.inputs.join(" / ")], ["Outputs", asset.outputs.join(" / ")], ["Actions", asset.actions.join(" / ")]]) {
+          const row = node("div");
+          row.append(node("dt", "", label), node("dd", "", value));
+          contract.append(row);
+        }
+        const payload = {
+          schema: model.schema, id: "yumlog.ui." + asset.id, title: asset.title, role: asset.role,
+          glyph: asset.glyph, colour: "#b8f381", inputs: asset.inputs, outputs: asset.outputs,
+          actions: asset.actions, source: model.sourceBase + asset.source, guide: href(asset.guide),
+          evidence: "Source-linked documentation; not live runtime status."
+        };
+        const details = node("details", "contract-json");
+        details.append(node("summary", "", "Semantic card JSON"), node("pre", "", JSON.stringify(payload, null, 2)));
+        back.append(contract, details, node("p", "eyebrow", "Source-linked, not runtime telemetry"));
+        const backLinks = node("div", "link-row");
+        backLinks.append(link("Implementation", model.sourceBase + asset.source), link("Guide", asset.guide));
+        back.append(backLinks);
+        rotator.append(front, back);
+        card.append(header, rotator);
+        updateFlip();
+        return card;
+      }
+      function renderSearch() {
+        const results = $("search-results");
+        results.replaceChildren();
+        results.hidden = !state.query;
+        $("clear-search").hidden = !state.query;
+        if (!state.query) return;
+        const found = model.sections.filter(s => match([s.title, s.summary, s.detail].join(" "), state.query));
+        const assetMatches = model.assets.filter(a => match(assetText(a), state.query));
+        const title = node("p", "", `${found.length} wiki sections / ${assetMatches.length} UI assets match "${state.query}".`);
+        const list = node("ol");
+        for (const section of found) {
+          const li = node("li");
+          li.append(link(section.title, section.url + "#view=wiki&section=" + section.id), document.createTextNode(" - " + section.summary));
+          list.append(li);
+        }
+        for (const asset of assetMatches) {
+          const li = node("li");
+          const index = model.assets.findIndex(item => item.id === asset.id) + 1;
+          li.append(link(asset.title + " / UI card", "/#view=present&section=assets&card=" + index),
+            document.createTextNode(" - " + asset.summary));
+          list.append(li);
+        }
+        results.append(title, list);
+        if (!found.length && !assetMatches.length) results.append(node("p", "empty", "No matches. Try a capability, output or guide name."));
+      }
+      function render() {
+        const section = selectedSection();
+        document.body.dataset.view = state.view;
+        document.body.dataset.density = state.density;
+        $("card-size").value = state.density;
+        for (const view of ["wiki", "agentcard", "present"]) $(view + "-mode").setAttribute("aria-pressed", String(state.view === view));
+        $("view-label").textContent = state.view === "wiki" ? "Developer wiki / local-first media" : state.view === "present" ? "Present / one capability at a time" : "Agent cards / source-linked UI assets";
+        $("workspace-title").textContent = state.view === "wiki" ? (home ? "The Studio, explained." : {{ page.title | default: site.title | jsonify }}) : "The Studio, in cards.";
+        $("workspace-description").textContent = state.view === "wiki" ? "Read the guide. Follow the evidence. Keep the source." : "One semantic model, from capability front to inspectable contract.";
+        $("section-title").textContent = section.title;
+        $("section-icon").replaceChildren(icon(section.glyph));
+        $("section-mark").replaceChildren(icon(section.glyph));
+        $("section-summary").textContent = section.summary;
+        $("section-detail").textContent = section.detail;
+        $("section-code").hidden = !section.command;
+        $("section-code").firstElementChild.textContent = section.command || "";
+        $("wiki-reading").hidden = state.view !== "wiki";
+        $("section-lead").hidden = !home;
+        $("guide-content").hidden = home && state.section !== "overview";
+        $("asset-shelf").hidden = state.view === "wiki";
+        $("inspect-section").textContent = state.view === "wiki" ? "View UI cards" : "Read wiki";
+        const links = $("related-links");
+        links.replaceChildren();
+        section.links.forEach(item => links.append(link(item.title, item.url)));
+        links.append(link("All developer guides", "/"));
+        for (const a of $("section-tabs").querySelectorAll("[data-section]")) {
+          const item = model.sections.find(s => s.id === a.dataset.section);
+          a.replaceChildren(icon(item.glyph), node("span", "", item.title));
+          a.href = href(item.url) + "#view=" + state.view + "&section=" + item.id + "&size=" + state.density;
+          if (item.id === state.section) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+        }
+        const items = filteredAssets();
+        state.index = Math.min(state.index, Math.max(0, items.length - 1));
+        const visible = state.view === "present" ? items.slice(state.index, state.index + 1) : items;
+        $("asset-grid").replaceChildren(...visible.map(semanticCard));
+        $("empty-assets").hidden = items.length > 0;
+        $("present-controls").hidden = state.view !== "present";
+        $("card-position").textContent = items.length ? `${state.index + 1} / ${items.length}` : "0 / 0";
+        $("previous-card").disabled = state.index === 0;
+        $("next-card").disabled = state.index + 1 >= items.length;
+        $("asset-shelf-title").textContent = ["overview", "assets"].includes(state.section) ? "Studio UI assets" : section.title + " / related UI assets";
+        $("view-status").textContent = state.view === "wiki" ? "Documentation only. No capture, local service calls or media upload." : `${items.length} source-linked cards. No live telemetry or local-service connection.`;
+        renderSearch();
+      }
+      function setView(view) { state.view = view; state.index = 0; render(); writeHash(); }
+      for (const view of ["wiki", "agentcard", "present"]) $(view + "-mode").addEventListener("click", () => setView(view));
+      $("inspect-section").addEventListener("click", () => setView(state.view === "wiki" ? "agentcard" : "wiki"));
+      $("all-assets").addEventListener("click", () => { state.section = "assets"; state.query = ""; $("wiki-search").value = ""; state.index = 0; render(); writeHash(); });
+      $("card-size").addEventListener("change", event => { state.density = event.target.value; render(); writeHash(); });
+      $("wiki-search").addEventListener("input", event => { state.query = event.target.value.trim(); state.index = 0; render(); });
+      $("clear-search").addEventListener("click", () => { state.query = ""; $("wiki-search").value = ""; render(); $("wiki-search").focus(); });
+      const step = delta => {
+        state.index = Math.max(0, Math.min(filteredAssets().length - 1, state.index + delta));
+        render(); writeHash();
+      };
+      $("previous-card").addEventListener("click", () => step(-1));
+      $("next-card").addEventListener("click", () => step(1));
+      $("fullscreen").addEventListener("click", async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else await $("asset-shelf").requestFullscreen();
+        } catch { $("view-status").textContent = "Fullscreen is unavailable in this browser. Presentation controls remain usable."; }
+      });
+      document.addEventListener("fullscreenchange", () => { $("fullscreen").textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen"; });
+      $("section-tabs").addEventListener("click", event => {
+        const a = event.target.closest("a[data-section]");
+        if (!a || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        const target = new URL(a.href);
+        if (target.pathname !== location.pathname) return;
+        event.preventDefault();
+        state.section = a.dataset.section; state.index = 0; state.query = ""; $("wiki-search").value = "";
+        render(); writeHash();
+      });
+      document.addEventListener("keydown", event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest("input,textarea,select") || state.view !== "present") return;
+        if (event.key === "ArrowRight" || event.key === "ArrowLeft") { event.preventDefault(); step(event.key === "ArrowRight" ? 1 : -1); }
+      });
+      window.addEventListener("hashchange", () => {
+        state.query = ""; $("wiki-search").value = "";
+        readHash(); render();
+      });
+      readHash();
+      // Older root section links remain useful without a separate routing layer.
+      const querySection = new URLSearchParams(location.search).get("section");
+      if (home && model.sections.some(s => s.id === querySection) && !location.hash) state.section = querySection;
+      render();
+      document.body.dataset.enhanced = "true";
+    })();
+  </script>
+</body>
+</html>

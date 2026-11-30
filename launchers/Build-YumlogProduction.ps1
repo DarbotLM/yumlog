@@ -64,6 +64,7 @@ Publish-Component -Project (Join-Path $repoRoot 'apps\Paperboy.Desktop\Paperboy.
 Publish-Component -Project (Join-Path $repoRoot 'apps\Paperboy.Mcp\Paperboy.Mcp.csproj') -Name 'Paperboy.Mcp'
 Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj') -Name 'Yumlog.APIM.Service'
 Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj') -Name 'Yumlog.WidgetStudio'
+Publish-Component -Project (Join-Path $repoRoot 'apps\wingen.image\wingen.image.csproj') -Name 'wingen.image'
 
 # The Studio folder must not carry a CLI apphost without its dll (see RemoveCliStub* in Yumlog.Native.fsproj).
 $stub = Join-Path $stage 'Yumlog.Native\Yumlog.Native.Cli.exe'
@@ -112,6 +113,7 @@ $exes = @(
     'Paperboy.Mcp\Paperboy.Mcp.exe'
     'Yumlog.APIM.Service\Yumlog.APIM.Service.exe'
     'Yumlog.WidgetStudio\Yumlog.WidgetStudio.exe'
+    'wingen.image\wingen.image.exe'
 )
 
 $manifest = [ordered]@{

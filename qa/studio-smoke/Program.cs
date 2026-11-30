@@ -21,6 +21,8 @@ internal static class Program
         Directory.CreateDirectory(root);
         var fixture = Path.GetFullPath(args[2]);
         var workspaceType = assembly.GetType("Yumlog.Native.DesktopLibrary+Workspace", true)!;
+        var libraryType = assembly.GetType("Yumlog.Native.DesktopLibrary", true)!;
+        var defaultScreenshotDirectory = (string)libraryType.GetProperty("defaultScreenshotDirectory", flags)!.GetValue(null)!;
         var workspace = Activator.CreateInstance(workspaceType, flags, null, [root], null)!;
         var snapshot = workspaceType.GetMethod("Snapshot", flags)!;
         var run = workspaceType.GetMethod("Run", flags)!;
@@ -39,7 +41,7 @@ internal static class Program
             if (!passed) throw new Exception(detail);
         }
         Require(State().GetProperty("videos").GetArrayLength() == 0, "A new library should be empty");
-        Require(State().GetProperty("settings").GetProperty("screenshotDirectory").GetString() == @"C:\Users\darbot\Pictures\Screenshots",
+        Require(State().GetProperty("settings").GetProperty("screenshotDirectory").GetString() == defaultScreenshotDirectory,
             "The requested default screenshot directory changed");
         Call("import", null, fixture);
         Call("import", null, fixture);
@@ -85,7 +87,7 @@ internal static class Program
         File.WriteAllText(statePath, saved.ToJsonString());
         var migrated = Activator.CreateInstance(workspaceType, flags, null, [root], null)!;
         var migratedState = Serialized(NativeCall(() => snapshot.Invoke(migrated, []))!);
-        Require(migratedState.GetProperty("settings").GetProperty("screenshotDirectory").GetString() == @"C:\Users\darbot\Pictures\Screenshots",
+        Require(migratedState.GetProperty("settings").GetProperty("screenshotDirectory").GetString() == defaultScreenshotDirectory,
             "Existing libraries did not acquire the new screenshot default");
         Require(migratedState.GetProperty("videos").GetArrayLength() == 1, "Gallery migration changed the video library");
         var relativeRejected = false;
@@ -122,8 +124,8 @@ internal static class Program
             File.Copy(framePath, Path.Combine(photosRoot, $"limit-{index:D4}.png"), true);
         Call("refreshScreenshots");
         gallery = State().GetProperty("screenshotGallery");
-        Require(gallery.GetProperty("photos").GetArrayLength() == 2000 && gallery.GetProperty("truncated").GetBoolean(),
-            "Gallery payload must be bounded and disclose truncation");
+        Require(gallery.GetProperty("photos").GetArrayLength() == expectedPhotoCount + 1950 && !gallery.GetProperty("truncated").GetBoolean(),
+            "Gallery must retain more than 2,000 photos inside its 10,000-entry discovery bound");
         foreach (var extra in Directory.EnumerateFiles(photosRoot, "limit-*.png")) File.Delete(extra);
         Call("refreshScreenshots");
         var restored = Activator.CreateInstance(workspaceType, flags, null, [root], null)!;

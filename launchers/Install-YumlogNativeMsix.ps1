@@ -116,7 +116,7 @@ if ($packages.Count -ne 1 -or [version]$packages[0].Version -ne $expectedPackage
 }
 $package = $packages[0]
 Assert-PackageManifest -Manifest (Get-AppxPackageManifest -Package $package.PackageFullName -ErrorAction Stop)
-foreach ($artifact in @("Yumlog.Native.exe", "Yumlog.Native.dll", "Yumlog.Native.Cli.exe", "Yumlog.Native.Cli.dll")) {
+foreach ($artifact in @("Yumlog.Native.exe", "Yumlog.Native.dll", "Yumlog.Native.Cli.exe", "Yumlog.Native.Cli.dll", "Wingen.Image\wingen.image.exe", "Wingen.Image\wingen.image.dll")) {
     $path = Join-Path $package.InstallLocation $artifact
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or [Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion -ne "$expectedProductVersion.0") {
         throw "Installed binary is missing or has the wrong version: $path"

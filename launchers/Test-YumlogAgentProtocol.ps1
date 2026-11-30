@@ -9,10 +9,74 @@ param(
     [string]$TagPath = '',
     [string]$Model = '',
     [string]$ReportPath = '',
-    [string]$DotnetPath = 'dotnet'
+    [string]$DotnetPath = 'dotnet',
+    [switch]$AcpFixture
 )
 
 $ErrorActionPreference = 'Stop'
+if ($AcpFixture) {
+    # Local protocol-only peer used by Test-YumlogAPIMRoundTrip. Never contacts a model.
+    $sessions = @{}
+    $pending = @{}
+    $permissionId = 10000
+    function Send-Fixture($Message) { [Console]::Out.WriteLine(($Message | ConvertTo-Json -Depth 30 -Compress)) }
+    while ($null -ne ($line = [Console]::In.ReadLine())) {
+        $request = $line | ConvertFrom-Json
+        $p = $request.params
+        if (-not $request.method) {
+            $turn = $pending[[string]$request.id]
+            if ($turn) {
+                $pending.Remove([string]$request.id)
+                $choice = $request.result.outcome.optionId
+                Send-Fixture @{ jsonrpc = '2.0'; method = 'session/update'; params = @{
+                    sessionId = $turn.sessionId
+                    update = @{ sessionUpdate = 'agent_message_chunk'; content = @{ type = 'text'; text = "fixture-permission:$choice" } }
+                } }
+                if ($turn.wait) { $sessions[$turn.sessionId].promptId = $turn.id }
+                else { Send-Fixture @{ jsonrpc = '2.0'; id = $turn.id; result = @{ stopReason = 'end_turn' } } }
+            }
+            continue
+        }
+        switch ($request.method) {
+            'initialize' {
+                Send-Fixture @{ jsonrpc = '2.0'; id = $request.id; result = @{
+                    protocolVersion = 1; agentCapabilities = @{ loadSession = $true }; authMethods = @()
+                    agentInfo = @{ name = 'yumlog-local-protocol-fixture'; version = '1.0.0' }
+                } }
+            }
+            'session/new' {
+                $sessionId = "fixture-$([guid]::NewGuid().ToString('N'))"
+                $sessions[$sessionId] = @{ cwd = $p.cwd; promptId = $null }
+                Send-Fixture @{ jsonrpc = '2.0'; id = $request.id; result = @{ sessionId = $sessionId } }
+            }
+            'session/load' {
+                Send-Fixture @{ jsonrpc = '2.0'; method = 'session/update'; params = @{
+                    sessionId = $p.sessionId; update = @{ sessionUpdate = 'user_message_chunk'; content = @{ type = 'text'; text = 'fixture-history' } }
+                } }
+                Send-Fixture @{ jsonrpc = '2.0'; id = $request.id; result = @{} }
+            }
+            'session/prompt' {
+                if ($p.prompt[0].text -eq 'fixture-crash') { exit 17 }
+                if ($p.prompt[0].text -eq 'fixture-malformed') { [Console]::Out.WriteLine('not-json'); continue }
+                $permissionId++
+                $pending[[string]$permissionId] = @{ id = $request.id; sessionId = $p.sessionId; wait = $p.prompt[0].text -eq 'fixture-wait' }
+                Send-Fixture @{ jsonrpc = '2.0'; id = $permissionId; method = 'session/request_permission'; params = @{
+                    sessionId = $p.sessionId; toolCall = @{ toolCallId = 'fixture-tool'; title = 'Protocol assertion only'; kind = 'read' }
+                    options = @(@{ optionId = 'allow'; name = 'Allow once'; kind = 'allow_once' }, @{ optionId = 'deny'; name = 'Reject once'; kind = 'reject_once' })
+                } }
+            }
+            'session/cancel' {
+                $id = $sessions[$p.sessionId].promptId
+                if ($null -ne $id) {
+                    $sessions[$p.sessionId].promptId = $null
+                    Send-Fixture @{ jsonrpc = '2.0'; id = $id; result = @{ stopReason = 'cancelled' } }
+                }
+            }
+            default { Send-Fixture @{ jsonrpc = '2.0'; id = $request.id; error = @{ code = -32601; message = 'Unknown fixture method.' } } }
+        }
+    }
+    exit 0
+}
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = Join-Path $repoRoot 'apps\Paperboy.Mcp\Paperboy.Mcp.csproj'
 & $DotnetPath build $project -c Release --nologo
@@ -102,7 +166,7 @@ try {
     $plugin = Invoke-RestMethod "$BaseUrl/.well-known/ai-plugin.json"
     $openapi = Invoke-RestMethod "$BaseUrl/openapi.json"
     if ($plugin.schema_version -ne 'v1' -or $plugin.api.type -ne 'openapi') {
-        throw 'Agent Plugin 1.0 manifest is invalid.'
+        throw 'OpenAI v1-compatible plugin manifest is invalid.'
     }
     $tagProperties = $openapi.paths.'/api/tag'.post.requestBody.content.'application/json'.schema.properties
     if ($tagProperties.PSObject.Properties.Name -contains 'outputDirectory') {

@@ -6,23 +6,31 @@ const media = id => "https://yumlog-media.local/" + encodeURIComponent(id);
 const tabIcons = { video: "\uE714", screenshot: "\uE722", audio: "\uE767", transcript: "\uE8A5",
   agents: "\uE716", voices: "\uE720", insights: "\uE9D9", bitcube: "\uE9F9", harvest: "\uE7B8", settings: "\uE713", library: "\uE8F1" };
 const outputLabels = { clip: "Clip", screenshot: "Screenshot", frame: "Frame", audio: "Audio", spectrogram: "Spectrogram",
-  transcript: "Transcript", voice: "Narration", ocr: "Frame analysis", runbook: "MDKG runbook", timedMetadata: "Timed metadata", atomicLibrary: "Atomic library", semanticReport: "Semantic report", bitdot: "Bitdot layers", bitcube: "Inverse-HDR cube", bitcubeCube: "Bitcube document", bitcubePng: "Bitcube preview", document: "Source document", schema: "Atomic card schema", agentCard: "AgentCard 3.1",
-  agentVoice: "Speaker excerpts", agentVoices: "Agent Voices timeline", systemSpecs: "System specs tags" };
+  transcript: "Transcript", imageText: "Image text", voice: "Narration", ocr: "Visual analysis", runbook: "MDKG runbook", timedMetadata: "Timed metadata", atomicLibrary: "Atomic library", semanticReport: "Semantic report", bitdot: "Bitdot layers", bitcube: "Bitcube", bitcubeCube: "Bitcube document", bitcubePng: "Bitcube preview", document: "Source document", schema: "Atomic card schema", agentCard: "AgentCard 3.1",
+  agentVoice: "Speaker excerpts", agentVoices: "Agent Voices timeline", systemSpecs: "System specs tags",
+  wingenImage: "wingen.image analysis", visionDescription: "Image description", visionTags: "Vision evidence tags",
+  bitdotAtlas: "Bitdot atlas", atlasOverlay: "Transparent UI atlas", uiContext: "UI reconstruction context", confidenceReview: "Confidence-source review" };
 const backLabels = { video: "Video inputs and clips", screenshot: "Screenshot inputs and frames",
   audio: "Audio outputs", transcript: "Transcript sources", agents: "Agent capabilities", voices: "Agent Voices and narration",
-  insights: "Analysis outputs", bitcube: "Inverse-HDR cube", harvest: "Harvest and delivery", settings: "Workspace settings", library: "Atomic widget schemas" };
+  insights: "Analysis outputs", bitcube: "Source bitcube", harvest: "Harvest and delivery", settings: "Workspace settings", library: "Atomic widget schemas" };
 const busyLabels = { import: "Opening recordings…", record: "Recording the desktop…", clip: "Exporting clip…",
   scenes: "Finding scene changes…", transcribe: "Transcribing audio locally…", bundle: "Building Paperboy bundle…",
-  loadOcr: "Loading the Windows AI OCR model…", spectrogram: "Generating spectrogram…", decimate: "Processing the full recording: transcript, visual changes and semantic layers…", importAnalysis: "Verifying and importing analysis…", library: "Loading atomic library…", attachDocument: "Distilling document fields…",
+  loadOcr: "Loading the Windows AI OCR model…", spectrogram: "Generating spectrogram…", decimate: "Analyzing the selected source locally…", importAnalysis: "Verifying and importing analysis…", library: "Loading atomic library…", attachDocument: "Distilling document fields…",
   detectAgentVoices: "Detecting speaker turns and exporting voice previews…", agentVoices: "Loading Agent Voices…",
   genAudioSpeak: "Rendering narration with gen-audio…", genAudioTranscribe: "Transcribing with gen-audio VibeVoice…",
-  systemSpecs: "Opening Settings > System > About and tagging the system specs…", bitcube: "Building the Inverse-HDR bitcube…" };
+  systemSpecs: "Opening Settings > System > About and tagging the system specs…", bitcube: "Building the selected source’s bitcube…",
+  refreshLibraries: "Scanning connected library folders…", selectLibraryAsset: "Selecting library source…",
+  selectPhoto: "Selecting screenshot source…", selectImageArtifact: "Selecting image output…",
+  decimateLibrary: "Analyzing a bounded library batch locally…", windowsTask: "Opening the requested Windows tool…",
+  visionStatus: "Checking Windows AI and local vision providers…", provisionVision: "Requesting Windows AI model provisioning…",
+  analyzeImage: "Analyzing image, OmniParser observations and local confidence review…" };
 
 let state = { videos: [], selectedId: "", selectedProjectId: "", projects: [], workspacePath: "", tabs: [], artifacts: [], settings: { cardSize: "studio" }, paperboy: null };
-let active = "video";
+let active = "screenshot";
 let flipped = false;
 let request = 0;
 let pending = false;
+let deferredTabLoad = false;
 let selectedOutput = "";
 let clipPreview = "";
 let stageKey = "";
@@ -41,21 +49,49 @@ let bitcubeRevision = 0;
 let photoQuery = "";
 let photoPage = 0;
 let selectedPhoto = "";
+let previewPhoto = "";
+let photoSort = "newest";
+let photoSearchResults = null;
+let photoSearchQuery = "";
+const photoFlips = new Set();
+let profileWslDraft = "";
 let atomicQuery = "";
 let atomicModality = "all";
 let atomicPage = 0;
+let connectedLibraryId = "";
+let assetQuery = "";
+let assetPage = 0;
+let connectedRevision = 0;
+const libraryBatches = new Map();
 const atomicFlips = new Set();
 const responses = new Map();
 const drafts = new Map();
 const cursors = new Map();
 const previews = new Map();
+let imagePreviewSequence = 0;
+let imageVisionStatus = null;
 
-const video = () => state.videos.find(item => item.id === state.selectedId);
+const source = (snapshot = state) => {
+  const recording = (snapshot.videos || []).find(item => item.id === snapshot.selectedId);
+  if (!Object.prototype.hasOwnProperty.call(snapshot, "selectedSource")) return recording;
+  if (!snapshot.selectedSource) return null;
+  return snapshot.selectedSource.kind === "video" ? { ...recording, ...snapshot.selectedSource } : snapshot.selectedSource;
+};
+const sourceKind = (item = source()) => item?.kind || (item ? "video" : "");
+const sourceKey = (snapshot = state) => {
+  const item = source(snapshot);
+  return item ? [sourceKind(item), item.id, item.path || "", item.sha256 || ""].join(":") : "";
+};
+const video = () => sourceKind() === "video" ? state.videos.find(item => item.id === state.selectedId) || source() : null;
 const outputs = (...kinds) => state.artifacts.filter(item => item.exists && (!kinds.length || kinds.includes(item.kind)));
-const draftKey = key => active === "settings" ? "settings:" + key : state.selectedId + ":" + active + ":" + key;
+const draftKey = key => active === "settings" ? "settings:" + key : sourceKey() + ":" + active + ":" + key;
 const status = (text, error = false) => {
   $("status").textContent = text;
   $("status").dataset.error = String(error);
+  if ($("profile-dialog").open) {
+    $("profile-message").textContent = text;
+    $("profile-message").dataset.error = String(error);
+  }
 };
 
 function element(tag, className = "", value = "") {
@@ -84,21 +120,28 @@ function send(command, payload) {
 
 async function run(command, payload = {}) {
   if (pending) return;
+  let loadSaved = false;
   setBusy(true);
   if (command !== "readArtifact") status(busyLabels[command] || "Working…");
   try {
     const reply = await send(command, payload);
-    if (reply.error) throw new Error(reply.error);
     if (reply.cancelled) {
       status("Ready");
       return;
     }
     if (reply.state) {
-      if (state.selectedId !== reply.state.selectedId) {
+      if (sourceKey() !== sourceKey(reply.state)) {
+        pauseMedia();
+        cursors.delete(source()?.id);
         selectedOutput = "";
+        selectedPhoto = "";
         clipPreview = "";
         flipped = false;
-        active = "video";
+        if (["select", "selectVideo", "import", "record"].includes(command)) active = "video";
+        stageKey = "";
+        previews.clear();
+        bitcubeAsset = null;
+        bitcubeRevision++;
         atomicLibrary = null;
         atomicQuery = "";
         atomicModality = "all";
@@ -111,10 +154,19 @@ async function run(command, payload = {}) {
         agentVoicePages.clear();
         agentVoiceRevision++;
         voiceSlice = null;
+        loadSaved = true;
       }
       state = reply.state;
     }
+    if (reply.error) {
+      render();
+      throw new Error(reply.error);
+    }
     if (command === "catalog") capabilities = reply.data || [];
+    if (command === "visionStatus" || command === "provisionVision") {
+      imageVisionStatus = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
+      stageKey = "";
+    }
     if (command === "voices") voices = reply.data || [];
     if (command === "agentVoices" || command === "detectAgentVoices") {
       agentVoiceManifest = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
@@ -133,34 +185,69 @@ async function run(command, payload = {}) {
       bitcubeAsset = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
       bitcubeRevision++;
     }
+    if (command === "selectPhoto") selectedPhoto = payload.photoId;
+    if (command === "refreshLibraries") {
+      assetPage = 0;
+      connectedRevision++;
+    }
+    if (command === "decimateLibrary") {
+      const report = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
+      if (report) libraryBatches.set(payload.libraryId, report);
+      connectedRevision++;
+    }
     if (command === "newProject" || command === "selectProject" || command === "refreshContext") {
       bitcubeAsset = null;
     }
-    if (["decimate", "importAnalysis", "attachDocument"].includes(command)) {
+    if (["decimate", "decimateLibrary", "analyzeImage", "importAnalysis", "attachDocument"].includes(command)) {
       atomicLibrary = null;
+      bitcubeAsset = null;
+      bitcubeRevision++;
+      previews.clear();
       atomicPage = 0;
       libraryRevision++;
+      loadSaved = true;
       if (outputs("atomicLibrary").length) {
         const libraryReply = await send("library", {});
-        if (!libraryReply.error) {
-          atomicLibrary = typeof libraryReply.data === "string" ? JSON.parse(libraryReply.data) : libraryReply.data;
-          libraryRevision++;
-        }
+        if (libraryReply.state) state = libraryReply.state;
+        if (libraryReply.error) throw new Error(libraryReply.error);
+        atomicLibrary = typeof libraryReply.data === "string" ? JSON.parse(libraryReply.data) : libraryReply.data;
+        libraryRevision++;
       }
     }
-    if (command === "readArtifact") previews.set(payload.artifactId, reply.data || "");
+    if (command === "readArtifact") {
+      previews.set(payload.artifactId, reply.data || "");
+      stageKey = "";
+    }
+    if (command === "ocr" && sourceKind() === "image") {
+      const text = outputs("imageText", "ocr").find(item => /\.txt$/i.test(item.name));
+      if (text) {
+        const extracted = await send("readArtifact", { artifactId: text.id });
+        if (extracted.state) state = extracted.state;
+        if (extracted.error) throw new Error(extracted.error);
+        previews.set(text.id, extracted.data || "");
+        selectedOutput = text.id;
+        stageKey = "";
+      }
+    }
     if (command === "saveSettings") {
-      for (const name of ["outputDirectory", "screenshotDirectory", "ffmpegPath", "whisperPath", "whisperModel", "genAudioPython", "genAudioRoot", "genAudioEngine", "genAudioVoice", "vibeVoiceModel"]) drafts.delete("settings:" + name);
+      for (const name of ["outputDirectory", "screenshotDirectory", "ffmpegPath", "whisperPath", "whisperModel", "genAudioPython", "genAudioRoot", "genAudioEngine", "genAudioVoice", "vibeVoiceModel", "imageAnalysisMode", "omniParserEndpoint", "localVisionEndpoint", "visionModel"]) drafts.delete("settings:" + name);
     }
     if (["refreshScreenshots", "chooseScreenshotsDirectory", "setScreenshotDirectory", "saveSettings"].includes(command)) {
       photoPage = 0;
       selectedPhoto = "";
+      previewPhoto = "";
+      photoSearchResults = null;
+      photoSearchQuery = "";
       stageKey = "";
       drafts.delete("settings:screenshotDirectory");
     }
     render();
-    status(reply.message || "Ready");
+    const batch = command === "decimateLibrary" && libraryBatches.get(payload.libraryId);
+    status(batch ? batchSummary(batch) + (reply.message ? " · " + reply.message : "") : reply.message || "Ready");
+    return reply;
   } catch (error) {
+    loadSaved = false;
+    deferredTabLoad = false;
     status(error.message, true);
     if (command === "setSize") $("card-size").value = state.settings.cardSize;
     if (command === "agentVoices" || command === "detectAgentVoices") {
@@ -170,6 +257,10 @@ async function run(command, payload = {}) {
     }
   } finally {
     setBusy(false);
+    if (loadSaved || deferredTabLoad) {
+      deferredTabLoad = false;
+      loadTabAssets();
+    }
   }
 }
 
@@ -199,7 +290,8 @@ bridge?.addEventListener("message", event => {
 function setBusy(value) {
   pending = value;
   $("workspace").setAttribute("aria-busy", String(value));
-  for (const control of document.querySelectorAll("[data-native-action], #import, #card-size, #output-folder")) {
+  $("profile-dialog").setAttribute("aria-busy", String(value));
+  for (const control of document.querySelectorAll("[data-native-action], #import, #card-size, #output-folder, #profile-wsl-distribution")) {
     control.disabled = value || control.dataset.nativeAction === "unavailable";
   }
 }
@@ -209,6 +301,7 @@ function act(title, command, payload = {}, options = {}) {
   const control = button(title, () => run(command, typeof payload === "function" ? payload() : payload),
     { ...options, enabled: available && !pending });
   control.dataset.nativeAction = available ? "available" : "unavailable";
+  control.dataset.command = command;
   return control;
 }
 
@@ -326,7 +419,7 @@ function renderLibrary() {
     const tile = element("button", "recording-tile");
     tile.type = "button";
     tile.title = item.name;
-    tile.setAttribute("aria-current", String(item.id === state.selectedId));
+    tile.setAttribute("aria-current", String(sourceKind() === "video" && item.id === source()?.id));
     const thumbnail = element("span", "tile-preview");
     if (item.hasPoster) {
       const img = element("img");
@@ -380,13 +473,22 @@ function switchTab(key) {
   }
   active = key;
   renderCard();
-  if (changed && key === "library" && !atomicLibrary && outputs("atomicLibrary").length && !pending) run("library");
-  if (changed && key === "bitcube" && outputs("bitcube").length && !pending) run("readArtifact", { artifactId: outputs("bitcube")[0].id });
-  if (changed && ["agents", "voices"].includes(key) && !agentVoiceManifest && outputs("agentVoices").length && !pending) {
-    run("agentVoices");
-  }
+  if (changed) loadTabAssets();
   if (changed && !flipped && matchMedia("(max-width: 820px)").matches) {
     $("card-title").scrollIntoView({ block: "nearest" });
+  }
+}
+
+function loadTabAssets() {
+  if (pending) { deferredTabLoad = true; return; }
+  if (!source()) return;
+  if (active === "library" && !atomicLibrary && outputs("atomicLibrary").length) void run("library");
+  if (active === "bitcube" && !currentBitcube() && outputs("bitcube").length) {
+    // The text preview is bounded; load the typed cube so large point arrays remain intact.
+    void run("bitcube");
+  }
+  if (["agents", "voices"].includes(active) && video() && !agentVoiceManifest && outputs("agentVoices").length) {
+    void run("agentVoices");
   }
 }
 
@@ -441,8 +543,16 @@ function seek(seconds, slice = null) {
 }
 
 function videoSurface(item) {
-  if (!item) return empty("Open a recording", "Review video, pull frames and audio, and package the results with Paperboy.", act("Open video", "import", {}, { primary: true }));
+  if (!item) return empty("Choose a source", "Select a screenshot or connected library asset, open a video, or record the desktop.", act("Open video", "import", {}, { primary: true }));
   if (!item.exists) return empty("Source file unavailable", "Open the file from its new location to add it to the library.", act("Open video", "import"));
+  if (sourceKind(item) !== "video") {
+    const wrap = element("section", "selected-source");
+    wrap.append(element("h3", "", sourceKind(item) === "image" ? "Selected image" : "Selected document"),
+      element("p", "hint", item.name));
+    if (sourceKind(item) === "image") wrap.append(sourceImage(item));
+    wrap.append(button("Open Insights", () => switchTab("insights")));
+    return wrap;
+  }
   const selected = outputs("clip").find(clip => clip.id === clipPreview);
   const wrap = element("div", "stage");
   const player = element("video");
@@ -466,6 +576,179 @@ function videoSurface(item) {
   return wrap;
 }
 
+function imagePreview(src, alt, unavailable = "Image preview unavailable. The source remains selected for local analysis.", overlaySrc = "") {
+  const wrap = element("section", "image-preview");
+  wrap.setAttribute("aria-label", "Image preview: " + alt);
+  const controls = element("div", "image-zoom-controls");
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "Image zoom controls");
+  const viewport = element("div", "image-viewport");
+  viewport.tabIndex = 0;
+  viewport.setAttribute("role", "region");
+  viewport.setAttribute("aria-label", "Scrollable image: " + alt);
+  const surface = element("div", "image-surface");
+  const image = element("img", "image-zoom-image");
+  Object.assign(image, { alt, decoding: "async", draggable: false });
+  const overlay = overlaySrc ? element("img", "image-layer-overlay") : null;
+  if (overlay) Object.assign(overlay, { src: overlaySrc, alt: "", draggable: false, hidden: true });
+  const help = element("p", "hint image-zoom-help",
+    "Scroll or drag the image to pan; touch to scroll. Ctrl + wheel to zoom. Focus the image: +/− zoom, 0 fit, 1 actual size, arrows pan. " +
+    "100% = one image pixel per CSS pixel; Windows display scaling may differ.");
+  help.id = "image-zoom-help-" + (++imagePreviewSequence);
+  viewport.setAttribute("aria-describedby", help.id);
+  viewport.setAttribute("aria-keyshortcuts", "0 1 ArrowLeft ArrowRight ArrowUp ArrowDown Home End");
+  const level = element("output", "image-zoom-level", "Loading image…");
+  level.setAttribute("role", "status");
+  level.setAttribute("aria-live", "polite");
+  level.setAttribute("aria-atomic", "true");
+  let scale = 1, minimum = .1, fitted = true, loaded = false, drag = null;
+  const maximum = 8;
+  const update = () => {
+    wrap.dataset.zoom = String(scale);
+    wrap.dataset.fit = String(fitted);
+    level.textContent = `${Number((scale * 100).toPrecision(3))}%${fitted ? " · Fit" : ""} · ${image.naturalWidth} × ${image.naturalHeight} px`;
+    zoomOut.disabled = !loaded || scale <= minimum;
+    zoomIn.disabled = !loaded || scale >= maximum;
+    fit.disabled = actual.disabled = !loaded;
+    fit.setAttribute("aria-pressed", String(fitted));
+    actual.setAttribute("aria-pressed", String(!fitted && scale === 1));
+    viewport.dataset.pannable = String(viewport.scrollWidth > viewport.clientWidth || viewport.scrollHeight > viewport.clientHeight);
+  };
+  const sizeImage = () => {
+    // Explicit layout pixels, not a transform: the browser's real scroll range follows the image.
+    image.style.width = image.naturalWidth * scale + "px";
+    image.style.height = image.naturalHeight * scale + "px";
+    if (overlay) { overlay.style.width = image.style.width; overlay.style.height = image.style.height; }
+  };
+  const fitImage = () => {
+    if (!loaded || !viewport.clientWidth || !viewport.clientHeight) return;
+    fitted = true;
+    // Remove the previous zoom's horizontal scrollbar before measuring the fit area.
+    image.style.width = image.style.height = "0px";
+    if (overlay) overlay.style.width = overlay.style.height = "0px";
+    scale = Math.min(1, viewport.clientWidth / image.naturalWidth, viewport.clientHeight / image.naturalHeight);
+    minimum = Math.min(.1, scale);
+    sizeImage();
+    viewport.scrollLeft = viewport.scrollTop = 0;
+    update();
+  };
+  const zoomTo = (value, point, fromStart = false) => {
+    if (!loaded || !viewport.clientWidth || !viewport.clientHeight) return;
+    const bounds = viewport.getBoundingClientRect();
+    const x = point?.x ?? bounds.left + viewport.clientLeft + viewport.clientWidth / 2;
+    const y = point?.y ?? bounds.top + viewport.clientTop + viewport.clientHeight / 2;
+    const before = image.getBoundingClientRect();
+    const imageX = Math.max(0, Math.min(image.naturalWidth, (x - before.left) / scale));
+    const imageY = Math.max(0, Math.min(image.naturalHeight, (y - before.top) / scale));
+    scale = Math.max(minimum, Math.min(maximum, value));
+    fitted = false;
+    sizeImage();
+    const after = image.getBoundingClientRect();
+    viewport.scrollLeft = fromStart ? 0 : viewport.scrollLeft + after.left + imageX * scale - x;
+    viewport.scrollTop = fromStart ? 0 : viewport.scrollTop + after.top + imageY * scale - y;
+    update();
+  };
+  const zoomOut = button("−", () => zoomTo(scale / 1.25), { enabled: false });
+  zoomOut.setAttribute("aria-label", "Zoom out");
+  const zoomIn = button("+", () => zoomTo(scale * 1.25), { enabled: false });
+  zoomIn.setAttribute("aria-label", "Zoom in");
+  const fit = button("Fit", fitImage, { enabled: false });
+  fit.setAttribute("aria-label", "Fit image");
+  const actual = button("100%", () => zoomTo(1, null, true), { enabled: false });
+  actual.setAttribute("aria-label", "100% — natural image pixels");
+  actual.title = "One image pixel per CSS pixel, starting at the top. Windows display scaling may differ.";
+  controls.append(zoomOut, zoomIn, fit, actual, level);
+  if (overlay) {
+    const toggle = button("Bitdot overlay", () => {
+      overlay.hidden = !overlay.hidden;
+      toggle.setAttribute("aria-pressed", String(!overlay.hidden));
+    }, { enabled: false });
+    toggle.setAttribute("aria-pressed", "false");
+    const validate = () => {
+      if (!loaded || !overlay.complete || !overlay.naturalWidth) return;
+      toggle.disabled = overlay.naturalWidth !== image.naturalWidth || overlay.naturalHeight !== image.naturalHeight;
+      if (toggle.disabled) help.textContent += " Overlay dimensions do not match this source.";
+      sizeImage();
+    };
+    image.addEventListener("load", () => queueMicrotask(validate));
+    overlay.addEventListener("load", validate);
+    overlay.addEventListener("error", () => { toggle.disabled = true; help.textContent += " The atlas overlay is unavailable."; });
+    controls.append(toggle);
+  }
+  surface.append(image);
+  if (overlay) surface.append(overlay);
+  viewport.append(surface);
+  wrap.append(controls, viewport, help);
+  const resize = new ResizeObserver(() => {
+    if (!wrap.isConnected) { resize.disconnect(); return; }
+    if (!loaded) return;
+    if (fitted) fitImage(); else update();
+  });
+  resize.observe(viewport);
+  image.addEventListener("load", () => {
+    loaded = image.naturalWidth > 0 && image.naturalHeight > 0;
+    fitImage();
+  });
+  image.addEventListener("error", () => {
+    loaded = false;
+    resize.disconnect();
+    for (const control of [zoomOut, zoomIn, fit, actual]) control.disabled = true;
+    level.textContent = "Image unavailable";
+    viewport.replaceChildren(element("p", "hint image-preview-error", unavailable));
+  });
+  viewport.addEventListener("wheel", event => {
+    if (!(event.ctrlKey || event.metaKey) || !loaded) return;
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
+    zoomTo(scale * Math.exp(-Math.max(-240, Math.min(240, delta)) * .002), { x: event.clientX, y: event.clientY });
+  }, { passive: false });
+  viewport.addEventListener("keydown", event => {
+    if (event.target !== viewport || event.ctrlKey || event.metaKey || event.altKey || !loaded) return;
+    if (event.key === "+" || event.key === "=") zoomTo(scale * 1.25);
+    else if (event.key === "-") zoomTo(scale / 1.25);
+    else if (event.key === "0") fitImage();
+    else if (event.key === "1") zoomTo(1, null, true);
+    else if (event.key === "ArrowLeft") viewport.scrollLeft -= 40;
+    else if (event.key === "ArrowRight") viewport.scrollLeft += 40;
+    else if (event.key === "ArrowUp") viewport.scrollTop -= 40;
+    else if (event.key === "ArrowDown") viewport.scrollTop += 40;
+    else if (event.key === "Home") viewport.scrollLeft = viewport.scrollTop = 0;
+    else if (event.key === "End") viewport.scrollTop = viewport.scrollHeight;
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  image.addEventListener("pointerdown", event => {
+    // Leave touch scrolling native and capture only image drags, never text or toolbar controls.
+    if (event.pointerType === "touch" || event.button !== 0 || !event.isPrimary ||
+      event.ctrlKey || event.metaKey || event.altKey || viewport.dataset.pannable !== "true") return;
+    event.preventDefault();
+    viewport.focus({ preventScroll: true });
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
+    image.setPointerCapture(event.pointerId);
+    viewport.dataset.dragging = "true";
+  });
+  image.addEventListener("pointermove", event => {
+    if (drag?.id !== event.pointerId) return;
+    viewport.scrollLeft = drag.left - (event.clientX - drag.x);
+    viewport.scrollTop = drag.top - (event.clientY - drag.y);
+  });
+  const stopDrag = event => {
+    if (drag?.id !== event.pointerId) return;
+    drag = null;
+    viewport.dataset.dragging = "false";
+    if (image.hasPointerCapture(event.pointerId)) image.releasePointerCapture(event.pointerId);
+  };
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) image.addEventListener(type, stopDrag);
+  image.src = src;
+  return wrap;
+}
+
+function sourceImage(item) {
+  const overlay = outputs("atlasOverlay")[0];
+  return imagePreview(media(item.id), item.name, undefined, overlay ? media(overlay.id) : "");
+}
+
 function outputList(items, { frames = false } = {}) {
   const list = element("div", frames ? "frame-grid" : "item-list");
   for (const item of items) {
@@ -486,7 +769,7 @@ function outputList(items, { frames = false } = {}) {
       selectedOutput = item.id;
       list.querySelectorAll("button").forEach(row => row.setAttribute("aria-pressed", String(row === control)));
       if (["transcript", "insights", "voices"].includes(active)) {
-        renderFront(video());
+        renderFront(source());
         Array.from($("tool-face").querySelectorAll("[data-output]")).find(row => row.dataset.output === item.id)?.focus();
       }
       renderPane();
@@ -500,45 +783,78 @@ function photoGallery() {
   const gallery = state.screenshotGallery;
   const wrap = element("section", "photo-gallery");
   wrap.setAttribute("aria-label", "Screenshot photo gallery");
-  wrap.append(element("h3", "", "Screenshot photo gallery"));
-  const folder = element("p", "photo-directory", gallery?.directory || state.settings.screenshotDirectory || "");
+  const header = element("div", "photo-gallery-header");
+  header.append(element("h3", "", "Screenshot flipcards"), act("Refresh photos", "refreshScreenshots"));
+  wrap.append(header);
+  const options = element("details", "photo-options");
+  options.append(element("summary", "", "Library folder and options"),
+    element("p", "photo-directory", gallery?.directory || state.settings.screenshotDirectory || ""),
+    act("Choose screenshot folder", "chooseScreenshotsDirectory"));
   const summary = element("p", "hint", gallery?.message || "Loading the screenshot folder...");
   summary.setAttribute("role", "status");
-  wrap.append(folder, summary, stack(
-    act("Refresh photos", "refreshScreenshots"),
-    act("Choose screenshot folder", "chooseScreenshotsDirectory")));
   const photos = gallery?.photos || [];
-  if (!photos.length) return wrap;
+  if (!photos.length) { wrap.append(summary, options); return wrap; }
+  const analysis = new Map((state.photoAnalysis || []).map(item => [item.id, item]));
   const search = element("input", "photo-search");
-  Object.assign(search, { type: "search", placeholder: "Find a photo", value: photoQuery });
+  Object.assign(search, { type: "search", placeholder: "Search filename, OCR text or tags", value: photoQuery });
   search.setAttribute("aria-label", "Find a photo");
+  const sort = element("select", "photo-sort");
+  sort.setAttribute("aria-label", "Sort screenshots");
+  for (const [value, label] of [["newest", "Newest first"], ["relevance", "OCR / tag relevance"], ["analyzed", "Analyzed first"]]) {
+    const option = element("option", "", label);
+    option.value = value;
+    sort.append(option);
+  }
+  sort.value = photoSort;
+  const toolbar = element("div", "photo-toolbar");
+  toolbar.append(search, sort);
   const preview = element("div", "photo-preview");
   const grid = element("div", "photo-grid");
   const pager = element("div", "surface-toolbar");
-  const updatePreview = () => {
+  let previewTrigger = null;
+  const updatePreview = (reset = false) => {
+    if (!reset && preview.dataset.photo === previewPhoto && preview.firstChild) return;
     preview.replaceChildren();
-    const photo = photos.find(item => item.id === selectedPhoto);
+    preview.dataset.photo = previewPhoto;
+    const photo = photos.find(item => item.id === previewPhoto);
     if (!photo) return;
-    const image = element("img", "art-preview");
-    Object.assign(image, { src: media(photo.id), alt: photo.name, decoding: "async" });
-    image.addEventListener("error", () => {
-      image.replaceWith(element("p", "hint", "This photo cannot be decoded or is no longer available. Refresh the gallery."));
-    });
+    const image = imagePreview(media(photo.id), photo.name, "This photo cannot be decoded or is no longer available. Refresh the gallery.");
     preview.append(element("h4", "", photo.name), image,
       act("Open photo", "openScreenshot", { photoId: photo.id }),
-      button("Close photo preview", () => { selectedPhoto = ""; updateTiles(); }));
+      button("Close photo preview", () => {
+        previewPhoto = "";
+        updatePreview();
+        const trigger = previewTrigger?.isConnected ? previewTrigger : Array.from(grid.querySelectorAll("[data-preview-photo]"))
+          .find(control => control.dataset.previewPhoto === photo.id);
+        (trigger || search).focus({ preventScroll: true });
+      }));
   };
   const updateTiles = () => {
-    const filtered = photos.filter(item => item.name.toLocaleLowerCase().includes(photoQuery.toLocaleLowerCase()));
+    const query = photoQuery.trim().toLocaleLowerCase();
+    const ranked = photoSearchQuery === photoQuery && photoSearchResults ? new Map(photoSearchResults.map(item => [item.id, item])) : null;
+    const filtered = photos.filter(item => !query || (ranked ? ranked.has(item.id) :
+      [item.name, ...(analysis.get(item.id)?.tags || []), analysis.get(item.id)?.preview || ""].join(" ").toLocaleLowerCase().includes(query)));
+    filtered.sort((a, b) => {
+      if (photoSort === "relevance" && ranked) return (ranked.get(b.id)?.score || 0) - (ranked.get(a.id)?.score || 0) || new Date(b.modifiedAt) - new Date(a.modifiedAt);
+      if (photoSort === "analyzed") return Number(!!analysis.get(b.id)) - Number(!!analysis.get(a.id)) || new Date(b.modifiedAt) - new Date(a.modifiedAt);
+      return new Date(b.modifiedAt) - new Date(a.modifiedAt);
+    });
     const pages = Math.max(1, Math.ceil(filtered.length / 48));
     photoPage = Math.min(photoPage, pages - 1);
     grid.replaceChildren();
     for (const photo of filtered.slice(photoPage * 48, (photoPage + 1) * 48)) {
-      const tile = button("", () => {
-        selectedPhoto = photo.id;
-        updateTiles();
-        Array.from(grid.children).find(item => item.dataset.photo === photo.id)?.focus();
-      }, { className: "photo-tile" });
+      const card = element("article", "photo-card");
+      card.dataset.flipped = String(photoFlips.has(photo.id));
+      const evidence = analysis.get(photo.id);
+      const tile = button("", async () => {
+        if (pending) return;
+        const reply = await run("selectPhoto", { photoId: photo.id });
+        if (!reply) return;
+        stageKey = "";
+        renderCard();
+        Array.from($("tool-face").querySelectorAll("[data-photo]")).find(item => item.dataset.photo === photo.id)?.focus({ preventScroll: true });
+      }, { className: "photo-tile", enabled: !pending });
+      tile.dataset.nativeAction = "available";
       tile.dataset.photo = photo.id;
       tile.title = photo.name;
       tile.setAttribute("aria-label", photo.name);
@@ -550,7 +866,36 @@ function photoGallery() {
       });
       tile.append(image, element("span", "photo-name", photo.name),
         element("small", "", new Date(photo.modifiedAt).toLocaleString()));
-      grid.append(tile);
+      tile.hidden = photoFlips.has(photo.id);
+      const back = element("div", "photo-card-back");
+      back.hidden = !photoFlips.has(photo.id);
+      back.append(element("strong", "photo-name", photo.name),
+        element("p", "hint", evidence ? `${evidence.status} · ${evidence.ocrCharacters || 0} OCR characters` : "Not analyzed yet"),
+        element("p", "photo-tags", evidence?.tags?.length ? evidence.tags.join(" · ") : "No inferred tags saved"),
+        element("p", "photo-excerpt", evidence?.preview || "Select this screenshot and use Extract full text / OCR to build its evidence."),
+        element("small", "hint", evidence?.vision
+          ? "Search uses lexical relevance. Vision support scores retain their own source below."
+          : "These tags are lexical evidence, not identity or model confidence."));
+      if (evidence?.vision) back.append(visionLayers(evidence.vision, true));
+      else back.append(element("small", "hint", "Vision confidence review has not run for this image."));
+      const rankedItem = ranked?.get(photo.id);
+      if (rankedItem) back.append(element("small", "hint", `${rankedItem.method}: ${Number(rankedItem.score).toFixed(3)}`));
+      back.append(act("Select screenshot", "selectPhoto", { photoId: photo.id }));
+      const controls = element("div", "photo-card-actions");
+      const previewButton = button("Preview", event => {
+        previewTrigger = event.currentTarget;
+        previewPhoto = photo.id;
+        updatePreview(true);
+        preview.querySelector(".image-viewport")?.focus({ preventScroll: true });
+        preview.scrollIntoView({ block: "start" });
+      });
+      previewButton.dataset.previewPhoto = photo.id;
+      controls.append(button(photoFlips.has(photo.id) ? "Image" : "Flip", () => {
+        if (photoFlips.has(photo.id)) photoFlips.delete(photo.id); else photoFlips.add(photo.id);
+        updateTiles();
+      }, { className: "photo-flip" }), previewButton);
+      card.append(tile, back, controls);
+      grid.append(card);
     }
     if (!filtered.length) grid.append(element("p", "hint", "No matching photos."));
     pager.replaceChildren(element("span", "", `${filtered.length} photos - page ${photoPage + 1} of ${pages}`),
@@ -558,8 +903,30 @@ function photoGallery() {
       button("Next photos", () => { photoPage++; updateTiles(); }, { enabled: photoPage + 1 < pages }));
     updatePreview();
   };
-  search.addEventListener("input", () => { photoQuery = search.value; photoPage = 0; updateTiles(); });
-  wrap.append(search, preview, grid, pager);
+  let searchTimer;
+  search.addEventListener("input", () => {
+    photoQuery = search.value;
+    photoPage = 0;
+    photoSearchResults = null;
+    updateTiles();
+    clearTimeout(searchTimer);
+    if (!photoQuery.trim()) return;
+    const query = photoQuery;
+    searchTimer = setTimeout(async () => {
+      try {
+        const reply = await send("searchScreenshots", { query });
+        if (photoQuery !== query || !search.isConnected) return;
+        if (reply.error) throw new Error(reply.error);
+        photoSearchQuery = query;
+        photoSearchResults = reply.data || [];
+        photoSort = "relevance";
+        sort.value = photoSort;
+        updateTiles();
+      } catch (error) { summary.textContent = "OCR search unavailable: " + error.message; }
+    }, 250);
+  });
+  sort.addEventListener("change", () => { photoSort = sort.value; photoPage = 0; updateTiles(); });
+  wrap.append(toolbar, summary, grid, pager, options, preview);
   updateTiles();
   return wrap;
 }
@@ -596,6 +963,90 @@ function transcript(raw) {
 }
 
 
+function batchSummary(report) {
+  return `${report.completed ?? 0} completed · ${report.failed ?? 0} failed · ${report.skipped ?? 0} skipped · ${report.remaining ?? 0} remaining · ${report.total ?? 0} total`;
+}
+
+function connectedLibrariesSurface() {
+  const libraries = state.connectedLibraries || [];
+  const assets = state.libraryAssets || [];
+  const wrap = element("section", "connected-libraries");
+  wrap.setAttribute("aria-label", "Connected libraries");
+  const header = element("div", "surface-toolbar");
+  header.append(element("h3", "", "Connected libraries"), act("Scan connected libraries", "refreshLibraries"));
+  wrap.append(header, element("p", "hint", "Screenshots, Videos and other connected folders share one source across Insights, Library, bitcube and Harvest. Scanning lists files; analysis runs only when requested."));
+  if (state.settings.imageAnalysisMode === "vision") wrap.append(element("p", "hint", "Vision mode reviews one image per resumable batch. Local image/tag review can take several minutes; choose ocr mode in Settings for fast OCR-only batches."));
+  const toolbar = element("div", "connected-toolbar");
+  const chooser = element("select");
+  chooser.setAttribute("aria-label", "Connected library");
+  const all = element("option", "", "All connected libraries");
+  all.value = "";
+  chooser.append(all);
+  for (const library of libraries) {
+    const option = element("option", "", library.name);
+    option.value = library.id;
+    chooser.append(option);
+  }
+  if (!libraries.some(library => library.id === connectedLibraryId)) connectedLibraryId = "";
+  chooser.value = connectedLibraryId;
+  const search = element("input");
+  Object.assign(search, { type: "search", placeholder: "Find a library asset", value: assetQuery });
+  search.setAttribute("aria-label", "Find a library asset");
+  toolbar.append(chooser, search);
+  const details = element("div", "connected-details");
+  const count = element("p", "hint");
+  count.setAttribute("role", "status");
+  const grid = element("div", "library-asset-grid");
+  const pager = element("div", "surface-toolbar");
+  function update() {
+    details.replaceChildren();
+    const visibleLibraries = libraries.filter(library => !connectedLibraryId || library.id === connectedLibraryId);
+    for (const library of visibleLibraries) {
+      const row = element("article", "connected-library");
+      row.append(element("h4", "", library.name), element("code", "profile-path", library.path),
+        element("p", "hint", [library.status, library.message, library.total != null ? library.total + " indexed files" : "",
+          library.truncated ? "Listing truncated; not all files are shown." : ""].filter(Boolean).join(" · ")));
+      const report = libraryBatches.get(library.id);
+      if (report) {
+        row.append(element("p", "library-batch", "Last batch · " + batchSummary(report)));
+        if (report.reportPath) row.append(element("code", "profile-path", report.reportPath));
+        if (Number(report.remaining) > 0) row.append(element("p", "hint", "This batch is partial. Files remain; choose Analyze next batch to continue."));
+      }
+      if (connectedLibraryId) row.append(act(Number(report?.remaining) > 0 ? "Analyze next batch" : "Analyze library batch", "decimateLibrary",
+        { libraryId: library.id }, { enabled: assets.some(asset => asset.libraryId === library.id && asset.exists) }));
+      details.append(row);
+    }
+    if (!libraries.length) details.append(element("p", "hint", "No connected library folders have been listed. Scan to discover the configured folders; no files are analyzed automatically."));
+    if (!connectedLibraryId && libraries.length) details.append(element("p", "hint", "Choose one library above to analyze a bounded batch. Individual sources can be selected below."));
+    const query = assetQuery.trim().toLocaleLowerCase();
+    const matches = assets.filter(asset => (!connectedLibraryId || asset.libraryId === connectedLibraryId) &&
+      (!query || `${asset.name} ${asset.path} ${asset.kind}`.toLocaleLowerCase().includes(query)));
+    const pages = Math.max(1, Math.ceil(matches.length / 48));
+    assetPage = Math.min(assetPage, pages - 1);
+    count.textContent = `${matches.length} indexed assets · page ${assetPage + 1} of ${pages}`;
+    grid.replaceChildren();
+    for (const asset of matches.slice(assetPage * 48, (assetPage + 1) * 48)) {
+      const tile = act("", "selectLibraryAsset", { assetId: asset.id }, { className: "library-asset", enabled: !!asset.exists });
+      tile.dataset.asset = asset.id;
+      tile.dataset.kind = asset.kind;
+      tile.title = asset.path;
+      tile.setAttribute("aria-label", "Select " + asset.name);
+      tile.setAttribute("aria-pressed", String(source()?.id === asset.id || (!!asset.path && source()?.path === asset.path)));
+      tile.append(element("span", "atomic-modality", asset.kind), element("strong", "", asset.name),
+        element("small", "", asset.exists ? `${bytes(asset.bytes || 0)} · ${asset.analyzed ? "Analysis saved" : "Not analyzed"}` : "Source unavailable"));
+      grid.append(tile);
+    }
+    if (!matches.length) grid.append(element("p", "hint", assets.length ? "No matching library assets." : "Scan connected libraries to list local sources, or choose a photo in Screenshot."));
+    pager.replaceChildren(button("Previous assets", () => { assetPage--; update(); }, { enabled: assetPage > 0 }),
+      button("Next assets", () => { assetPage++; update(); }, { enabled: assetPage + 1 < pages }));
+  }
+  chooser.addEventListener("change", () => { connectedLibraryId = chooser.value; assetPage = 0; update(); });
+  search.addEventListener("input", () => { assetQuery = search.value; assetPage = 0; update(); });
+  wrap.append(toolbar, details, count, grid, pager);
+  update();
+  return wrap;
+}
+
 function currentBitcube() {
   if (bitcubeAsset) return bitcubeAsset;
   const artifact = outputs("bitcube")[0];
@@ -607,6 +1058,9 @@ function currentBitcube() {
 }
 
 function bitcubeSurface(item) {
+  if (sourceKind(item) === "image") return visualBitcubeSurface(item);
+  if (sourceKind(item) === "document") return empty("Document bitcube", "This source has no audio or image plane to map. Inspect its evidence-linked fields in Library.",
+    button("Open Library", () => switchTab("library")));
   const hasAudio = !!(item?.media?.audioCodec);
   const asset = currentBitcube();
   if (!item?.exists) return empty("Inverse-HDR cube", "Open a recording and extract its audio track to build a bitcube.");
@@ -673,6 +1127,73 @@ function bitcubeSurface(item) {
   return wrap;
 }
 
+function visualBitcubeSurface(item) {
+  const asset = currentBitcube();
+  if (!item.exists) return empty("Visual bitcube", "The selected image is unavailable.");
+  if (!asset) return empty("Visual bitcube", "Measure the selected image’s RGB, x/y position and luminance locally. A still image has no voice or audio tonality.",
+    act("Build visual bitcube", "bitcube", {}, { primary: true }));
+  const cube = asset.cube || asset;
+  const wrap = element("section", "bitcube-panel visual-bitcube");
+  wrap.setAttribute("aria-label", "Measured image bitcube");
+  const points = asset.pointsPreview || cube.points_preview || cube.pointsPreview || [];
+  const axes = asset.axes || cube.axes;
+  wrap.append(element("h3", "", "Visual bitcube"),
+    element("p", "hint", "Measured image features: RGB color, x/y pixel position and luminance. Not voice, tonality or confidence."),
+    facts([["Modality", "Image"], ["Dimensions", `${asset.width || cube.width || item.width || "?"} × ${asset.height || cube.height || item.height || "?"}`],
+      ["Preview points", Array.isArray(points) ? points.length : 0]]));
+  const meta = element("dl", "bitcube-meta");
+  meta.append(element("dt", "", "Source SHA-256"), element("dd", "", asset.sourceSha256 || cube.sourceSha256 || cube.source_sha256 || cube.provenance?.sourceSha256 || item.sha256 || "Not supplied"),
+    element("dt", "", "Measured axes"), element("dd", "", axes ? (typeof axes === "string" ? axes : JSON.stringify(axes)) : "x / y / luminance · RGB"));
+  wrap.append(meta);
+  const layers = element("div", "bitcube-layers");
+  for (const name of ["rgb", "luminance", "saturation", "edge"]) {
+    const measured = cube.layers?.[name];
+    if (!measured) continue;
+    const row = element("article", "bitcube-layer");
+    row.append(element("h3", "", name), element("p", "hint", [measured.status, measured.unit, measured.method,
+      measured.mean != null ? "mean " + Number(measured.mean).toFixed(4) : ""].filter(Boolean).join(" · ")));
+    layers.append(row);
+  }
+  if (layers.childElementCount) wrap.append(layers);
+  if (Array.isArray(points) && points.length) {
+    const canvas = element("canvas", "bitcube-canvas");
+    canvas.width = 720;
+    canvas.height = 280;
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", "Measured RGB points projected by image x, y and luminance");
+    wrap.append(canvas);
+    requestAnimationFrame(() => drawVisualBitcube(canvas, points, { width: cube.width || asset.width || item.width, height: cube.height || asset.height || item.height }));
+  } else wrap.append(element("p", "hint", "No visual preview points were supplied. Inspect the saved cube JSON for the available measurements."));
+  const details = element("details");
+  details.append(element("summary", "", "Measured cube JSON"), element("pre", "code", JSON.stringify(asset, null, 2)));
+  wrap.append(details);
+  return wrap;
+}
+
+function drawVisualBitcube(canvas, points, item) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = "#0b0d11";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const channel = (point, key, index) => Number(point[key] ?? point.rgb?.[index]);
+  const rgbScale = points.some(point => ["r", "g", "b"].some((key, index) => channel(point, key, index) > 1)) ? 255 : 1;
+  const pixelCoordinates = points.some(point => Number(point.x) > 1 || Number(point.y) > 1);
+  const clamp = value => Math.min(1, Math.max(0, value));
+  for (const point of points) {
+    const x = Number(point.x), y = Number(point.y);
+    const rgb = ["r", "g", "b"].map((key, index) => channel(point, key, index));
+    if (![x, y, ...rgb].every(Number.isFinite)) continue;
+    const luminance = Number(point.luminance ?? point.luma ?? point.z);
+    const depth = Number.isFinite(luminance) ? clamp(luminance > 1 ? luminance / 255 : luminance) : 0;
+    const px = clamp(pixelCoordinates ? x / Math.max(1, (item.width || 1) - 1) : x);
+    const py = clamp(pixelCoordinates ? y / Math.max(1, (item.height || 1) - 1) : y);
+    ctx.fillStyle = `rgb(${rgb.map(value => Math.round(clamp(value / rgbScale) * 255)).join(",")})`;
+    ctx.beginPath();
+    ctx.arc(24 + px * (canvas.width - 80) + depth * 25, 24 + py * (canvas.height - 65) - depth * 15, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function drawBitcube(canvas, points) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -704,7 +1225,7 @@ function atomicLibrarySurface() {
   search.setAttribute("aria-label", "Search atomic library");
   const modality = element("select");
   modality.setAttribute("aria-label", "Filter card modality");
-  for (const value of ["all", "video", "audio", "document"]) {
+  for (const value of ["all", "image", "video", "audio", "document"]) {
     const option = element("option", "", value === "all" ? "All modalities" : value[0].toUpperCase() + value.slice(1));
     option.value = value;
     modality.append(option);
@@ -745,7 +1266,8 @@ function atomicCard(card) {
   const actions = element("div", "atomic-actions");
   actions.append(toggle);
   const seconds = Number(card.startSeconds ?? card.evidence?.startSeconds);
-  if (Number.isFinite(seconds) && card.modality !== "document") actions.append(button("Source " + clock(seconds), () => seek(seconds), { enabled: !!video()?.exists }));
+  if (Number.isFinite(seconds) && !["document", "image"].includes(card.modality)) actions.append(button("Source " + clock(seconds), () => seek(seconds), { enabled: !!video()?.exists }));
+  if (card.modality === "image") actions.append(act("Open source image", "openSource", {}, { enabled: !!source()?.exists }));
   const formatValue = value => value == null ? "Unknown" : typeof value === "object" ? JSON.stringify(value) : String(value);
   function show() {
     const back = atomicFlips.has(card.id);
@@ -763,10 +1285,11 @@ function atomicCard(card) {
     const exact = evidencePath && state.artifactPaths
       ? images.find(image => normalizePath(state.artifactPaths[image.id]) === normalizePath(evidencePath)) : null;
     const basenameMatches = images.filter(image => image.name === evidencePath.split(/[\\/]/).pop());
-    const preview = exact || (!state.artifactPaths && basenameMatches.length === 1 ? basenameMatches[0] : null);
+    const preview = exact || (!state.artifactPaths && basenameMatches.length === 1 ? basenameMatches[0] : null) ||
+      (sourceKind() === "image" && evidencePath && normalizePath(source()?.path) === normalizePath(evidencePath) ? source() : null);
     if (preview) {
       const image = element("img", "atomic-preview");
-      Object.assign(image, { src: media(preview.id), alt: "Source frame for " + (card.title || "this card"), loading: "lazy" });
+      Object.assign(image, { src: media(preview.id), alt: "Source image for " + (card.title || "this card"), loading: "lazy" });
       nodes.push(image);
     }
     const tags = element("div", "atomic-tags");
@@ -985,11 +1508,14 @@ function agentVoicesSurface(item) {
 
 function renderFront(item) {
   const face = $("tool-face");
-  const key = [active, item?.id, item?.exists, clipPreview, ...state.artifacts.map(output => output.id),
+  const kind = sourceKind(item);
+  const key = [active, sourceKey(), item?.exists, item?.width, item?.height, item?.bytes, item?.sha256, clipPreview, ...state.artifacts.map(output => output.id),
     capabilities.length, voices.length, previews.size, libraryRevision, bitcubeRevision, JSON.stringify(item?.media),
     active === "settings" ? JSON.stringify(state.settings) : "", active === "screenshot" ? JSON.stringify(state.screenshotGallery) : "",
     ["transcript", "insights", "voices"].includes(active) ? selectedOutput : "",
-    ["agents", "voices"].includes(active) ? agentVoiceRevision : "", voiceSlice?.voice.id, voiceSlice?.index].join(":");
+    ["agents", "voices"].includes(active) ? agentVoiceRevision : "", voiceSlice?.voice.id, voiceSlice?.index,
+    active === "library" || !item ? JSON.stringify([state.connectedLibraries, state.libraryAssets, connectedRevision]) : "",
+    active === "screenshot" ? selectedPhoto : ""].join(":");
   // Keep the native media element stable when a command returns the same view.
   if (key === stageKey) return;
   stageKey = key;
@@ -1010,12 +1536,24 @@ function renderFront(item) {
     }
     case "screenshot": {
       const images = outputs("frame", "screenshot");
-      contents = images.length ? [outputList(images, { frames: true })] :
-        [empty("Screenshots and frames", "Capture the desktop or pick a timestamp or scene from the recording.")];
+      contents = images.length ? [outputList(images, { frames: true })] : [];
       contents.unshift(photoGallery());
+      const text = kind === "image" && outputs("imageText", "ocr").find(output => /\.txt$/i.test(output.name));
+      if (text && previews.has(text.id)) {
+        const extracted = element("section", "screenshot-text");
+        extracted.setAttribute("aria-label", "Extracted screenshot text");
+        extracted.append(element("h3", "", "Extracted screenshot text"),
+          element("p", "hint", "Local OCR output; review recognition accuracy. Open or save the text file for the complete extraction."),
+          element("pre", "code", previews.get(text.id) || "No text was recognised. See the analysis report for OCR availability."));
+        contents.unshift(extracted);
+      }
       break;
     }
     case "audio": {
+      if (kind && kind !== "video") {
+        contents = [empty("Audio track", kind === "image" ? "No audio track in a still image" : "No audio track in a document")];
+        break;
+      }
       const wave = outputs("audio")[0];
       const spectrum = outputs("spectrogram")[0];
       contents = [];
@@ -1030,17 +1568,29 @@ function renderFront(item) {
       break;
     }
     case "transcript": {
-      const captions = outputs("transcript");
+      const textual = kind === "image" || kind === "document";
+      const kinds = textual ? ["imageText", "ocr", "documentText"] : ["transcript"];
+      const captions = outputs(...kinds);
       const chosen = captions.find(value => value.id === selectedOutput) || captions[0];
-      contents = chosen ? [list("transcript")] : [empty("Transcript", "Attach captions, extract an embedded subtitle track, or transcribe locally.")];
+      contents = chosen ? [list(...kinds)] : [empty(textual ? "Source text" : "Transcript",
+        textual ? "Run local source analysis to extract available text. OCR availability and empty results are reported explicitly." : "Attach captions, extract an embedded subtitle track, or transcribe locally.")];
       if (chosen) {
-        if (previews.has(chosen.id)) contents.push(transcript(previews.get(chosen.id)));
-        else contents.push(act("View transcript", "readArtifact", { artifactId: chosen.id }));
+        if (previews.has(chosen.id)) contents.push(textual ? element("pre", "code", previews.get(chosen.id)) : transcript(previews.get(chosen.id)));
+        else contents.push(act(textual ? "View source text" : "View transcript", "readArtifact", { artifactId: chosen.id }));
       }
       break;
     }
     case "agents": {
-      const stages = [
+      const stages = kind === "image" ? [
+        ["Image inspector", !!(item?.width && item?.height), "Measured dimensions, byte size and source hash"],
+        ["Image text worker", !!outputs("imageText", "ocr").length, "Local OCR; unavailable or empty text is not invented"],
+        ["Visual indexer", !!outputs("atomicLibrary").length, "Evidence-linked image cards and measured colors"],
+        ["Visual cube worker", !!outputs("bitcube").length, "Measured RGB, x/y position and luminance; no audio layers"],
+        ["Harvest packager", !!outputs().length, "Original image and generated reports available to bundle"]
+      ] : kind === "document" ? [
+        ["Document worker", !!outputs("atomicLibrary").length, "Extracted document fields with explicit unknowns"],
+        ["Harvest packager", !!outputs().length, "Original document and generated reports available to bundle"]
+      ] : [
         ["Media inspector", !!item?.media, "Track metadata and source duration"],
         ["Transcript worker", !!outputs("transcript").length, "Local Whisper or attached captions; no speaker identity inference"],
         ["Visual sampler", !!outputs("frame", "screenshot").length, "Source-time scene frames and measured colors"],
@@ -1053,7 +1603,8 @@ function renderFront(item) {
         row.append(element("strong", "", name), element("small", ready ? "stage-ready" : "", ready ? "Output available" : "Not produced yet"), element("p", "hint", description));
         pipeline.append(row);
       }
-      contents = [element("h3", "", "Local processing pipeline"), pipeline, agentVoicesSurface(item)];
+      contents = [element("h3", "", "Local processing pipeline"), pipeline];
+      if (kind === "video" || !item) contents.push(agentVoicesSurface(item));
       if (capabilities.length) {
         const catalog = element("div", "item-list");
         for (const capability of capabilities) {
@@ -1070,10 +1621,17 @@ function renderFront(item) {
       break;
     }
     case "library": {
-      contents = [atomicLibrarySurface()];
+      const heading = element("h3", "", "Selected source · atomic cards");
+      heading.id = "atomic-cards-heading";
+      heading.tabIndex = -1;
+      contents = [connectedLibrariesSurface(), heading, atomicLibrarySurface()];
       break;
     }
     case "voices": {
+      if (kind && kind !== "video") {
+        contents = [empty("Agent Voices", kind === "image" ? "No audio track in a still image" : "No audio track in a document")];
+        break;
+      }
       const narration = outputs("voice")[0];
       contents = [agentVoicesSurface(item)];
       if (narration) {
@@ -1084,18 +1642,27 @@ function renderFront(item) {
     }
     case "insights": {
       const info = item?.media;
-      contents = !info ? [empty("Recording insights", "Inspect track metadata, analyze a frame, or build a runbook from MDKG.")] :
-        [facts([["Duration", clock(info.duration)], ["Video", info.videoCodec.toUpperCase()], ["Frame size", info.width + " × " + info.height],
+      contents = !info ? [empty("Source insights", "Select a screenshot, video or document to inspect metadata and generate local evidence-linked reports.")] :
+        [facts([["Duration", clock(info.duration)], ["Video", (info.videoCodec || "").toUpperCase()], ["Frame size", info.width + " × " + info.height],
           ["Audio", info.audioCodec || "No audio track"], ["Subtitles", info.subtitleStreams], ["Size", bytes(info.bytes)]])];
-      if (outputs("ocr", "runbook", "semanticReport", "bitdot", "atomicLibrary").length) {
-        contents.push(list("ocr", "runbook", "semanticReport", "bitdot", "atomicLibrary"));
+      if (kind === "image" || kind === "document") {
+        const rows = [["Source type", kind], ["Size", bytes(item.bytes || 0)], ["Availability", item.exists ? "Available" : "Unavailable"]];
+        if (kind === "image") rows.push(["Dimensions", item.width && item.height ? `${item.width} × ${item.height}` : "Not measured"]);
+        rows.push(["SHA-256", item.sha256 || "Not measured"], ["Source path", item.path || "Not supplied"]);
+        contents = [facts(rows)];
+        if (kind === "image" && item.exists) contents.push(sourceImage(item));
+        if (kind === "image") contents.push(visionLayers(item.vision));
+      }
+      if (outputs("ocr", "imageText", "runbook", "semanticReport", "bitdot", "atomicLibrary", "systemSpecs").length) {
+        contents.push(list("ocr", "imageText", "runbook", "semanticReport", "bitdot", "atomicLibrary", "systemSpecs"));
         if (previews.has(selectedOutput)) contents.push(element("pre", "code", previews.get(selectedOutput)));
       }
       break;
     }
     case "harvest":
       contents = outputs().length ? [list()] :
-        [empty("Harvest outputs", "Frames, clips, transcripts, and other outputs are collected here for export.")];
+        [empty("Harvest outputs", "Original sources and generated local artifacts can be packaged with Paperboy. Run analysis to create evidence-linked outputs.")];
+      if (item) contents.unshift(facts([["Selected source", item.name], ["Type", kind], ["Path", item.path || "See source card"]]));
       break;
     case "settings":
       contents = [facts([["Card size", state.settings.cardSize], ["Storage", "Local"],
@@ -1104,6 +1671,7 @@ function renderFront(item) {
       element("h3", "", "Output directory"), element("p", "hint", state.settings.outputDirectory || "Loading…")];
       break;
   }
+  if (!item && !["library", "screenshot", "settings"].includes(active)) contents.unshift(connectedLibrariesSurface());
   face.replaceChildren(...contents);
 }
 
@@ -1119,30 +1687,98 @@ function renderBack() {
   const details = element("details");
   details.append(element("summary", "", "Full card JSON"), code);
   face.replaceChildren(element("h3", "", card.title),
-    facts([["State", card.liveTileState === "ready" ? "Ready" : "Source unavailable"],
+    facts([["State", ({ ready: "Ready", completed: "Analysis saved", partial: "Partial analysis",
+      "not-analyzed": "Not analyzed", "not-supported": "Unsupported source", failed: "Analysis failed" })[card.liveTileState] || "Source unavailable"],
       ["Outputs", card.artifacts.filter(item => item.exists).length], ["Size", card.flipcard.size]]),
     element("h3", "", backLabels[active]),
     facts([["Role", layer.role], ["Inputs", layer.inputs.join(", ")], ["Outputs", layer.outputs.join(", ")]]),
     details);
+  if (card.vision || source()?.vision) face.insertBefore(visionLayers(card.vision || source().vision), details);
+}
+
+function visionLayers(vision, compact = false) {
+  const section = element("section", "vision-layers" + (compact ? " compact" : ""));
+  section.setAttribute("aria-label", "Image confidence and provenance");
+  section.append(element(compact ? "h5" : "h3", "", "Vision confidence layers"));
+  if (!vision) {
+    section.append(element("p", "hint", "No model review is saved. OCR word-match confidence, parser detection scores and local-model support ratings are separate."));
+    return section;
+  }
+  section.append(element("p", "hint", "Analysis: " + (vision.status || "unknown")));
+  const tags = Array.isArray(vision.tags) ? vision.tags : [];
+  const reviewed = tags.filter(tag => Number.isFinite(tag.confidence?.score));
+  section.append(element("p", "hint", `${reviewed.length} of ${tags.length} observed tags have review scores. Unscored is unknown, not zero.`));
+  const displayed = compact ? reviewed.slice(0, 3) : reviewed;
+  const list = element("div", "vision-tag-list");
+  for (const tag of displayed) {
+    const row = element("article", "vision-tag");
+    const confidence = tag.confidence;
+    row.append(element("strong", "", tag.label || tag.id),
+      element("span", "vision-score", `Support ${confidence.score.toFixed(3)}`),
+      element("small", "", [confidence.source, confidence.model, confidence.calibrated ? "Calibrated" : "Not a calibrated probability"].filter(Boolean).join(" · ")));
+    if (!compact) {
+      row.append(element("code", "profile-path", (confidence.evidenceIds || []).join(", ")));
+      const observation = tag.observations?.findLast(item => item.source === "local-model-review");
+      if (observation?.reason) row.append(element("p", "hint", observation.reason));
+    }
+    list.append(row);
+  }
+  section.append(list);
+  if (!compact) {
+    const nativeDescription = vision.description?.status === "completed" && vision.description?.text;
+    const description = nativeDescription || vision.review?.description;
+    if (description) section.append(
+      element("h4", "", "Image description · " + (nativeDescription ? vision.description.provider : vision.review?.model || "local-model-review")),
+      element("p", "hint", description));
+    for (const provider of vision.providers || []) {
+      const row = element("p", "provider-state", `${provider.id}: ${provider.status}${provider.hresult ? " · " + provider.hresult : ""}`);
+      row.dataset.state = provider.status;
+      section.append(row, element("p", "hint", provider.message || ""));
+    }
+    const details = element("details");
+    details.append(element("summary", "", "Full confidence, evidence and reflection metadata"),
+      element("pre", "code", JSON.stringify(vision, null, 2)));
+    section.append(details);
+  } else if (reviewed.length > displayed.length) {
+    section.append(element("small", "hint", `${reviewed.length - displayed.length} more scored tags in image Insights.`));
+  }
+  return section;
+}
+
+function visionStatusView() {
+  const details = element("details", "vision-provider-details");
+  details.append(element("summary", "", "Windows AI and local provider status"));
+  if (imageVisionStatus) {
+    for (const provider of imageVisionStatus.providers || []) {
+      details.append(element("p", "hint", `${provider.id}: ${provider.status} — ${provider.message || ""}`));
+    }
+    details.append(element("pre", "code", JSON.stringify(imageVisionStatus, null, 2)));
+    details.open = true;
+  } else details.append(element("p", "hint", "Check providers to read readiness without downloading models."));
+  return details;
 }
 
 function renderPane() {
   const pane = $("tools");
-  const item = video();
+  const item = source();
+  const kind = sourceKind(item);
   const hasSource = !!item?.exists;
-  const hasAudio = hasSource && (item.media == null || !!item.media.audioCodec);
+  const hasVideo = hasSource && kind === "video";
+  const hasAudio = hasVideo && (item.media == null || !!item.media.audioCodec);
+  const audioHint = kind === "image" ? "No audio track in a still image" : kind === "document" ? "No audio track in a document" :
+    !hasSource ? "Open a recording to use its audio track." : !hasAudio ? "This recording has no audio track." : "Use the recording’s first audio track.";
   const playback = () => (cursors.get(state.selectedId) || 0).toFixed(2);
   const usePlayhead = (input, title = "Use playhead") => button(title, () => {
     input.value = playback();
     input.dispatchEvent(new Event("input"));
-  }, { enabled: hasSource });
+  }, { enabled: hasVideo });
   const section = title => element("h4", "section-title", title);
   const label = title => element("h3", "", title);
   const hint = text => element("p", "hint", text);
   const current = outputs().find(output => output.id === selectedOutput);
   const actions = [];
   if (flipped) {
-    pane.replaceChildren(label("Paperboy card"), hint("Export this recording’s AgentCard manifest or bundle its source and outputs."),
+    pane.replaceChildren(label("Paperboy card"), hint("Export the selected source’s AgentCard manifest or bundle its source and outputs."),
       stack(act("Save card JSON", "exportCard", {}, { primary: true }),
         act("Copy card JSON", "copyCard"), act("Copy JSON Schema", "copySchema"),
         act("Build Paperboy bundle", "bundle", {}, { enabled: hasSource })));
@@ -1156,8 +1792,8 @@ function renderPane() {
       const end = numberField("End (s)", "end", String(Math.min(limit, 10)), 0, limit);
       const row = element("div", "input-row");
       row.append(start.wrapper, end.wrapper);
-      actions.push(label(item ? "Clip tools" : "Video tools"));
-      if (hasSource) {
+      actions.push(label(hasVideo ? "Clip tools" : "Video tools"));
+      if (hasVideo) {
         const mark = element("div", "input-row");
         mark.append(usePlayhead(start.input, "Set start"), usePlayhead(end.input, "Set end"));
         for (const control of mark.children) control.title = "Use the current playhead";
@@ -1177,26 +1813,59 @@ function renderPane() {
       const timestamp = numberField("Timestamp (s)", "timestamp", playback(), 0, item?.media?.duration || 604800);
       const threshold = numberField("Sensitivity threshold", "threshold", "0.04", 0.01, 0.95);
       const limit = numberField("Maximum frames", "limit", "100", 1, 300, "1");
-      actions.push(label("Screenshot tools"), stack(act("Capture desktop screenshot", "capture", {}, { primary: !hasSource }),
+      actions.push(label("Yumlog Tools"), stack(act("Capture desktop screenshot", "capture", {}, { primary: !hasSource }),
         act("Capture system specs", "systemSpecs")));
-      if (hasSource) {
+      const selectedImage = kind === "image" && hasSource;
+      actions.push(section("Screenshot text and OCR"),
+        hint(selectedImage ? `Selected screenshot: ${item.name}` : "Select a gallery photo, or select a captured image for analysis, to extract its text."),
+        stack(act("Extract full text / OCR", "ocr", { force: true }, { primary: selectedImage, enabled: selectedImage }),
+          act("Run full decimation", "decimate", {}, { enabled: selectedImage }),
+          button("View image Insights", () => switchTab("insights"), { enabled: selectedImage })));
+      const extractedText = selectedImage && outputs("imageText", "ocr").find(output => /\.txt$/i.test(output.name));
+      if (extractedText) {
+        const textPayload = { artifactId: extractedText.id };
+        actions.push(stack(act("View extracted text", "readArtifact", textPayload),
+          act("Open full text file", "openArtifact", textPayload),
+          act("Save extracted text", "exportArtifact", textPayload)),
+          hint("OCR reads the selected image locally. The saved text file contains the full extraction; recognition can miss or misread text."));
+      }
+      actions.push(section("Vision and confidence"),
+        stack(act("Analyze image + confidence tags", "analyzeImage", {}, { enabled: selectedImage }),
+          act("Check vision providers", "visionStatus"),
+          act("Provision Windows AI models", "provisionVision", { feature: "all" })),
+        hint("Provisioning may download Windows models. OS eligibility failures remain visible; local providers never impersonate native Windows AI."),
+        visionStatusView());
+      actions.push(section("Windows tools"), stack(
+          act("Enable Remote Desktop", "windowsTask", { taskId: "remoteDesktop" }),
+          act("Check for Updates", "windowsTask", { taskId: "windowsUpdate" }),
+          act("Open Copilot Studio", "windowsTask", { taskId: "copilotStudio" })),
+        hint("Remote Desktop opens Settings for your approval; Yumlog does not enable it. The update scan does not install updates automatically under Yumlog control."),
+        hint("Copilot Studio opens https://copilotstudio.microsoft.com/ in your default browser. Sign-in remains yours."),
+        button("Browse connected libraries", () => switchTab("library")));
+      if (hasVideo) {
         actions.push(section("Video frame"), timestamp.wrapper, stack(usePlayhead(timestamp.input),
           act("Save frame", "frame", () => ({ timestamp: timestamp.value() }), { primary: true })),
         section("Scene changes"), threshold.wrapper, limit.wrapper, hint("Lower thresholds pick up smaller changes."),
         stack(act("Export scene frames", "scenes", () => ({ threshold: threshold.value(), limit: limit.value() }))));
       }
-      if (current?.start != null) actions.push(button("Jump to " + clock(current.start), () => seek(current.start), { enabled: hasSource }));
+      if (current?.start != null) actions.push(button("Jump to " + clock(current.start), () => seek(current.start), { enabled: hasVideo }));
       break;
     }
     case "audio":
-      actions.push(label("Audio tools"), hint(!hasSource ? "Open a recording to use its audio track." : !hasAudio ? "This recording has no audio track." : "Use the recording’s first audio track."),
+      actions.push(label("Audio tools"), hint(audioHint),
         stack(act("Extract WAV", "wave", {}, { primary: true, enabled: hasAudio }), act("Generate spectrogram", "spectrogram", {}, { enabled: hasAudio })));
       break;
     case "transcript": {
+      if (kind === "image" || kind === "document") {
+        actions.push(label("Source text"), hint(kind === "image" ? "Extract available image text with local OCR. No audio track in a still image." : "Extract local document fields without an audio transcript."),
+          stack(act(kind === "image" ? "Read image text" : "Analyze document", kind === "image" ? "ocr" : "decimate", {}, { primary: true, enabled: hasSource }),
+            act("Transcribe with Whisper", "transcribe", {}, { enabled: false })));
+        break;
+      }
       const configured = !!(state.settings.whisperPath && state.settings.whisperModel);
       actions.push(label("Transcript tools"),
         stack(act("Attach transcript", "attachTranscript", {}, { primary: true, enabled: !!item }),
-          act("Extract embedded subtitles", "subtitles", {}, { enabled: hasSource && (item.media == null || item.media.subtitleStreams > 0) }),
+          act("Extract embedded subtitles", "subtitles", {}, { enabled: hasVideo && (item.media == null || item.media.subtitleStreams > 0) }),
           act("Transcribe with Whisper", "transcribe", {}, { enabled: hasAudio && configured }),
           act("Transcribe with gen-audio VibeVoice", "genAudioTranscribe", {}, { enabled: hasAudio && !!state.settings.vibeVoiceModel })));
       if (!configured) actions.push(hint("Add a whisper.cpp executable and model in Settings."));
@@ -1204,10 +1873,12 @@ function renderPane() {
       break;
     }
     case "agents":
-      actions.push(label("Local workers"), hint("Run the full recording pipeline from here or Insights. Use Library to inspect the resulting evidence and schemas."),
+      actions.push(label("Local workers"), hint("Run the selected source’s local pipeline from here or Insights. Use Library to inspect evidence and schemas. Missing capabilities are reported, not substituted."),
         stack(act("Run full decimation", "decimate", {}, { primary: true, enabled: hasSource }), act("Load capability catalog", "catalog")),
-        section("Agent Voices"), button("Browse detected voices", () => $("agent-voices")?.scrollIntoView({ block: "start" })),
         section("Windows AI OCR"), stack(act("Check OCR readiness", "ocrStatus"), act("Load OCR model", "loadOcr")));
+      if (kind === "video") actions.push(section("Agent Voices"), button("Browse detected voices", () => $("agent-voices")?.scrollIntoView({ block: "start" })));
+      actions.push(section("wingen.image"), stack(act("Check vision providers", "visionStatus"),
+        act("Analyze image + confidence tags", "analyzeImage", {}, { enabled: kind === "image" && hasSource })), visionStatusView());
       break;
     case "voices": {
       const voice = field("Installed Windows voice", "voice", voices[0]?.name, { options: voices.map(item => item.name) });
@@ -1219,35 +1890,49 @@ function renderPane() {
       actions.push(script.wrapper);
       const renders = [];
       if (voices.length) renders.push(act("Render WAV narration", "speak",
-        () => ({ voice: voice.value(), script: script.value() }), { primary: true, enabled: !!item }));
+        () => ({ voice: voice.value(), script: script.value() }), { primary: true, enabled: !!video() }));
       renders.push(act("Render with gen-audio", "genAudioSpeak", () => ({ script: script.value() }),
-        { primary: !voices.length, enabled: !!item && genAudioReady }));
+        { primary: !voices.length, enabled: !!video() && genAudioReady }));
       actions.push(stack(...renders));
       if (!genAudioReady) actions.push(hint("Set a gen-audio voice in Settings to narrate with gen-audio engines such as Kokoro."));
       if (!item) actions.push(hint("Open a recording to save narration to its card."));
+      if (kind && kind !== "video") actions.push(hint(audioHint));
       break;
     }
     case "insights": {
       const frames = outputs("frame", "screenshot");
+      if (kind === "image") actions.push(section("wingen.image"), stack(
+        act("Analyze image + confidence tags", "analyzeImage", {}, { enabled: hasSource }),
+        act("Check vision providers", "visionStatus")), visionStatusView());
       const frame = field("Frame for OCR", "ocrFrame", frames[0]?.name, { options: frames.map((image, index) => (index + 1) + ". " + image.name) });
-      actions.push(label("Semantic layers"), hint("Process the full original recording. Existing attached captions are reused; otherwise configure local Whisper in Settings. Inferred fields are labeled and unsupported attributes stay unknown."),
+      actions.push(label("Semantic layers"), hint(kind === "image"
+        ? "Analyze the selected original image: dimensions, hash, measured colors, available OCR and evidence-linked cards. No voice or audio attributes are invented."
+        : kind === "document" ? "Distill local document fields into source-linked cards. Unsupported or unavailable fields stay unknown."
+        : "Process the full original recording. Existing attached captions are reused; otherwise configure local Whisper in Settings. Inferred fields are labeled and unsupported attributes stay unknown."),
         stack(act("Run full decimation", "decimate", {}, { primary: true, enabled: hasSource }),
-          act("Import verified analysis", "importAnalysis", {}, { enabled: hasSource }),
-          button("Browse atomic Library", () => switchTab("library"), { enabled: !!item })),
-        section("Analysis tools"), stack(act("Refresh media metadata", "probe", {}, { enabled: hasSource }),
-        act("Export MDKG runbook", "runbook", {}, { enabled: state.hasTimedMetadata })));
-      if (!state.hasTimedMetadata) actions.push(hint("Runbook export needs a matching .mdkg sidecar."));
-      if (frames.length) actions.push(section("Frame OCR"), frame.wrapper, stack(act("Analyze selected frame", "ocr",
+          act("Import verified analysis", "importAnalysis", {}, { enabled: hasVideo }),
+          button("Browse atomic Library", () => switchTab("library"))),
+        section("Analysis tools"), stack(act(kind === "image" ? "Refresh image metadata" : "Refresh media metadata", "probe", {}, { enabled: hasSource }),
+        act("Open source file", "openSource", {}, { enabled: hasSource })));
+      if (kind === "image") actions.push(act("Read image text", "ocr", {}, { enabled: hasSource }));
+      if (kind === "video") {
+        actions.push(act("Export MDKG runbook", "runbook", {}, { enabled: !!state.hasTimedMetadata }));
+        if (!state.hasTimedMetadata) actions.push(hint("Runbook export needs a matching .mdkg sidecar."));
+      }
+      if (frames.length && kind !== "image") actions.push(section("Frame OCR"), frame.wrapper, stack(act("Analyze selected frame", "ocr",
         () => ({ artifactId: frames[frame.input.selectedIndex].id }))));
-      if (current && ["ocr", "runbook", "semanticReport", "bitdot", "atomicLibrary"].includes(current.kind)) actions.push(act("View analysis", "readArtifact", { artifactId: current.id }));
+      if (current && ["ocr", "imageText", "runbook", "semanticReport", "bitdot", "atomicLibrary", "systemSpecs"].includes(current.kind)) actions.push(act("View analysis", "readArtifact", { artifactId: current.id }));
       break;
     }
     case "bitcube": {
-      const hasAudio = !!(item?.media?.audioCodec);
       const cube = outputs("bitcube")[0];
-      actions.push(label("Inverse-HDR bitcube"), hint("Port of the gen-audio library_r3 cube: signal, tonality, confidence and quality layers, plus cube uid, revision and covered range."),
-        stack(act("Build / refresh bitcube", "bitcube", {}, { primary: true, enabled: hasAudio && !!item }),
-          act("Extract WAV", "wave", {}, { enabled: hasAudio && !!item })));
+      actions.push(label(kind === "image" ? "Visual bitcube" : "Inverse-HDR bitcube"),
+        hint(kind === "image" ? "Native measured RGB, x/y and luminance cube for the selected image. This is not the gen-audio library_r3 audio cube."
+          : kind === "document" ? "Documents do not have an image plane or audio track. Inspect extracted fields in Library."
+          : "Port of the gen-audio library_r3 cube: signal, tonality, confidence and quality layers, plus cube uid, revision and covered range."),
+        stack(act("Build / refresh bitcube", "bitcube", {}, { primary: true, enabled: hasSource && (kind === "image" || hasAudio) }),
+          act("Extract WAV", "wave", {}, { enabled: hasAudio })));
+      if (kind === "image") actions.push(hint("No audio track in a still image"));
       if (cube) actions.push(section("Cube files"), stack(act("Open cube JSON", "openArtifact", { artifactId: cube.id }), act("Save cube JSON", "exportArtifact", { artifactId: cube.id })));
       const png = outputs("bitcubePng")[0];
       if (png) actions.push(act("Open cube preview", "openArtifact", { artifactId: png.id }));
@@ -1255,10 +1940,15 @@ function renderPane() {
     }
     case "library": {
       const libraryOutput = outputs("atomicLibrary")[0];
-      actions.push(label("Atomic schema library"), hint("Video, audio and document cards retain source evidence. Flip a card to inspect its JSON, provenance and unknown attributes."),
+      actions.push(label("Atomic schema library"), hint("Image, video, audio and document cards retain source evidence. Flip a card to inspect its JSON, provenance and unknown attributes."),
+        hint(item ? "Selected source: " + item.name : "Choose an asset for source analysis, or choose a connected library to analyze a bounded batch."),
         stack(act("Load / refresh library", "library", {}, { primary: true, enabled: !!libraryOutput }),
           act("Run full decimation", "decimate", {}, { enabled: hasSource }),
-          act("Attach source document", "attachDocument", {}, { enabled: !!item })));
+          act("Attach source document", "attachDocument", {}, { enabled: !!video() })));
+      actions.push(button("View selected source cards", () => {
+        $("atomic-cards-heading")?.scrollIntoView({ block: "start" });
+        $("atomic-cards-heading")?.focus({ preventScroll: true });
+      }, { enabled: !!libraryOutput }));
       if (libraryOutput) actions.push(section("Export"), stack(act("Save library JSON", "exportArtifact", { artifactId: libraryOutput.id }), act("Open library file", "openArtifact", { artifactId: libraryOutput.id })));
       const schemaOutput = outputs("schema")[0];
       if (schemaOutput) actions.push(act("Save atomic JSON Schema", "exportArtifact", { artifactId: schemaOutput.id }));
@@ -1269,6 +1959,7 @@ function renderPane() {
       actions.push(label("Paperboy delivery"),
         stack(act("Build Paperboy bundle", "bundle", {}, { primary: true, enabled: hasSource }),
           act("Save card JSON", "exportCard", {}, { enabled: !!item }),
+          act("Open source file", "openSource", {}, { enabled: hasSource }),
           act("Open output folder", "openOutput")));
       break;
     case "settings": {
@@ -1276,11 +1967,14 @@ function renderPane() {
         whisperPath: "whisper.cpp executable", whisperModel: "Whisper model file",
         genAudioPython: "gen-audio Python executable", genAudioRoot: "gen-audio checkout folder (optional)",
         genAudioEngine: "gen-audio engine (default kokoro_onnx)", genAudioVoice: "gen-audio voice",
-        vibeVoiceModel: "VibeVoice ASR checkpoint folder" };
+        vibeVoiceModel: "VibeVoice ASR checkpoint folder", omniParserEndpoint: "OmniParser loopback endpoint",
+        localVisionEndpoint: "Local vision-model endpoint", visionModel: "Local vision model" };
       const fields = Object.entries(labels).map(([key, title]) => [key, field(title, key, state.settings[key] || "")]);
+      fields.push(["imageAnalysisMode", field("Image analysis mode", "imageAnalysisMode", state.settings.imageAnalysisMode || "ocr", { options: ["ocr", "vision"] })]);
       actions.push(label("Local tools"), ...fields.map(([, value]) => value.wrapper),
         hint("The photo gallery reads this folder without moving, editing or uploading its images. Missing folders are shown as unavailable, not created."),
         hint("Leave FFmpeg blank to use Yumlog’s existing configuration or PATH. Leave gen-audio fields blank to use GEN_AUDIO_PYTHON, GEN_AUDIO_ROOT, GEN_AUDIO_VIBEVOICE_ASR_MODEL and the YUMLOG_GEN_AUDIO_* variables."),
+        hint("vision mode adds Windows image description, OmniParser observations and local-model review. Endpoints must remain loopback-only. Review scores are sourced model judgments, not calibrated probabilities."),
         stack(act("Save settings", "saveSettings", () => Object.fromEntries(fields.map(([key, value]) => [key, value.value()])), { primary: true })));
       break;
     }
@@ -1288,14 +1982,16 @@ function renderPane() {
   if (current) {
     const payload = { artifactId: current.id };
     actions.push(section("Selected output"), hint(current.name), stack(act("Open file", "openArtifact", payload), act("Save a copy", "exportArtifact", payload)));
+    if (["frame", "screenshot"].includes(current.kind)) actions.push(act("Select image for analysis", "selectImageArtifact", payload, { primary: true }));
   }
   pane.replaceChildren(...actions);
 }
 
 function renderCard() {
-  const current = video();
+  const current = source();
   const tab = state.tabs.find(tab => tab.key === active);
   $("card").dataset.size = state.settings.cardSize;
+  $("card").dataset.tab = active;
   $("card-size").value = state.settings.cardSize;
   $("card-title").textContent = tab?.label || "Video";
   $("flip").disabled = !state.paperboy;
@@ -1306,18 +2002,103 @@ function renderCard() {
 }
 
 function render() {
-  const item = video();
+  const item = source();
   const selectedProject = (state.projects || []).find(project => project.id === state.selectedProjectId);
-  $("workspace-title").textContent = item?.title || selectedProject?.name || "Capture workspace";
+  $("workspace-title").textContent = active === "screenshot" ? "Screenshots" : item?.title || item?.name || selectedProject?.name || "Capture workspace";
   $("workspace-title").title = $("workspace-title").textContent;
-  $("workspace-meta").textContent = item?.media
+  $("workspace-meta").textContent = active === "screenshot" ? state.screenshotGallery?.directory || "Current-user screenshot library" : item?.media
     ? [item.name, clock(item.media.duration), item.media.width + " × " + item.media.height].join("  ·  ")
-    : selectedProject ? selectedProject.path : (item?.name || "Local recording library");
+    : item ? [item.name, sourceKind(item), item.width && item.height ? `${item.width} × ${item.height}` : "", item.path || ""].filter(Boolean).join("  ·  ")
+      : selectedProject ? selectedProject.path : "Screenshots, recordings and connected libraries";
   $("workspace-meta").title = $("workspace-meta").textContent;
   renderLibrary();
   renderCard();
+  renderProfile();
 }
 
+function renderProfile() {
+  const profile = state.profile;
+  const connections = profile?.connections || [];
+  const name = profile?.displayName || profile?.userName || "User profile";
+  $("profile-user").textContent = name;
+  $("profile-avatar").textContent = Array.from(name)[0]?.toUpperCase() || "Y";
+  const enabled = connections.filter(connection => connection.enabled).length;
+  $("profile-status").textContent = enabled ? `${enabled} local adapter${enabled === 1 ? "" : "s"} enabled` : "Connections and folders";
+  $("profile-identity").textContent = profile ? `${profile.userName} - ${profile.userProfile}` : "Waiting for the native user profile.";
+  if (!$("profile-dialog").open) return;
+  const focusId = document.activeElement?.id;
+  const statuses = { "not-checked": "Not checked", available: "Available", connected: "Connected", unavailable: "Unavailable", error: "Connection error" };
+  const rows = connections.map(connection => {
+    const row = element("article", "profile-connection");
+    row.setAttribute("aria-label", connection.name);
+    const header = element("div", "profile-connection-header");
+    const badge = element("span", "profile-badge", statuses[connection.status] || "Not checked");
+    badge.dataset.status = connection.status;
+    header.append(element("h4", "", connection.name), badge);
+    row.append(header, element("p", "hint", connection.detail));
+    if (connection.executable) row.append(element("code", "profile-path", connection.executable));
+    const distributions = profile.wslDistributions || [];
+    if (connection.id === "wsl" && distributions.length) {
+      const wrapper = element("label", "field", "WSL distribution");
+      const select = element("select");
+      select.id = "profile-wsl-distribution";
+      select.disabled = pending;
+      const selected = profileWslDraft || profile.selectedWslDistribution;
+      for (const distribution of distributions) {
+        const option = element("option", "", distribution);
+        option.value = distribution;
+        select.append(option);
+      }
+      if (distributions.includes(selected)) select.value = selected;
+      profileWslDraft = select.value;
+      select.addEventListener("change", () => { profileWslDraft = select.value; });
+      wrapper.append(select);
+      row.append(wrapper);
+    }
+    const payload = () => ({ connectionId: connection.id, wslDistribution: profileWslDraft || profile.selectedWslDistribution || "" });
+    const canOpen = !!connection.executable && (connection.id !== "wsl" || distributions.length > 0);
+    const connect = act(connection.enabled ? "Reconnect" : "Connect", "connectProfile", payload, { primary: true, enabled: canOpen });
+    connect.id = "profile-connect-" + connection.id;
+    connect.setAttribute("aria-label", `${connection.enabled ? "Reconnect" : "Connect"} ${connection.name}`);
+    const open = act("Open " + connection.name, "openProfileConnection", payload, { enabled: canOpen });
+    open.id = "profile-open-" + connection.id;
+    const actions = element("div", "profile-actions");
+    actions.append(connect, open);
+    if (connection.enabled) {
+      const disconnect = act("Disconnect", "disconnectProfile", { connectionId: connection.id });
+      disconnect.id = "profile-disconnect-" + connection.id;
+      disconnect.setAttribute("aria-label", "Disconnect " + connection.name);
+      disconnect.title = "Disable this Studio adapter; leave the tool and its account signed in.";
+      actions.append(disconnect);
+    }
+    row.append(actions);
+    return row;
+  });
+  $("profile-connections").replaceChildren(...(rows.length ? rows : [element("p", "hint", "Local tool discovery is not available yet.")]));
+  $("profile-folder-mode").textContent = profile?.oneDriveRoot
+    ? `OneDrive-aware storage: ${profile.oneDriveRoot}. ${profile.folderMode || ""}`
+    : "Local Windows folders. Configure OneDrive to use cloud-backed user folders.";
+  const folders = (profile?.folders || []).map(folder => {
+    const row = element("div", "profile-folder");
+    const text = element("div");
+    text.append(element("h4", "", folder.label), element("code", "profile-path", folder.path));
+    const open = act("Open", "openProfileFolder", { folderKey: folder.key });
+    open.setAttribute("aria-label", "Open " + folder.label + " folder");
+    row.append(text, open);
+    return row;
+  });
+  $("profile-folders").replaceChildren(...folders);
+  if (focusId && $(focusId)) $(focusId).focus({ preventScroll: true });
+}
+
+$("profile-button").addEventListener("click", () => {
+  $("profile-dialog").showModal();
+  renderProfile();
+  $("profile-close").focus();
+});
+$("profile-close").addEventListener("click", () => $("profile-dialog").close());
+$("profile-dialog").addEventListener("close", () => $("profile-button").focus());
+$("profile-refresh").addEventListener("click", () => run("refreshProfile"));
 $("library-toggle").addEventListener("click", () => setLibrary(document.body.dataset.libraryOpen !== "true"));
 $("search").addEventListener("input", renderLibrary);
 $("import").addEventListener("click", () => run("import"));
@@ -1330,6 +2111,7 @@ $("card-size").addEventListener("change", event => run("setSize", { cardSize: ev
 $("output-folder").addEventListener("click", () => run("openOutput"));
 $("workspace-card")?.addEventListener("click", () => { setFlip(false); switchTab("settings"); });
 $("refresh-context")?.addEventListener("click", () => run("refreshContext"));
+$("connected-libraries").addEventListener("click", () => { setFlip(false); switchTab("library"); });
 $("new-project")?.addEventListener("click", () => {
   const dialog = $("project-dialog");
   const input = $("project-name");

@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:yumlog:paperboy-source-card:v1",
+  "title": "Yumlog Paperboy Source AgentCard",
+  "description": "Original image or text source with evidence-linked native derivations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "version", "id", "title", "role", "description", "inputs", "outputs", "actions", "liveTileState", "asset", "artifacts", "flipcard"],
+  "properties": {
+    "schema": { "const": "urn:yumlog:paperboy-source-card:v1" },
+    "version": { "const": "1.0" },
+    "id": { "type": "string", "pattern": "^paperboy\\.asset-[a-f0-9]{64}$" },
+    "title": { "type": "string", "minLength": 1 },
+    "role": { "enum": ["image-workspace", "document-workspace"] },
+    "description": { "type": "string" },
+    "inputs": { "$ref": "#/$defs/names" },
+    "outputs": { "$ref": "#/$defs/names" },
+    "actions": { "$ref": "#/$defs/names" },
+    "liveTileState": { "enum": ["ready", "missing", "not-analyzed", "completed", "partial", "unavailable", "not-supported", "failed"] },
+    "vision": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/vision" }] },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "path", "sha256", "bytes", "width", "height", "libraryId"],
+      "properties": {
+        "kind": { "enum": ["image", "document"] },
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^(?:[a-fA-F0-9]{64})?$" },
+        "bytes": { "$ref": "#/$defs/nonnegativeInteger" },
+        "width": { "$ref": "#/$defs/nonnegativeInteger" },
+        "height": { "$ref": "#/$defs/nonnegativeInteger" },
+        "libraryId": { "type": "string" }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "name", "start", "duration", "exists"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "kind": { "type": "string", "minLength": 1 },
+          "name": { "type": "string" },
+          "start": { "type": ["number", "null"], "minimum": 0 },
+          "duration": { "type": ["number", "null"], "minimum": 0 },
+          "exists": { "type": "boolean" }
+        }
+      }
+    },
+    "flipcard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size", "sizes", "front", "back", "tabs"],
+      "properties": {
+        "size": { "enum": ["compact", "studio", "wide"] },
+        "sizes": { "const": ["compact", "studio", "wide"] },
+        "front": {
+          "type": "object",
+          "required": ["title", "defaultTab"],
+          "properties": {
+            "title": { "type": "string" },
+            "defaultTab": { "enum": ["screenshot", "library"] }
+          }
+        },
+        "back": {
+          "type": "object",
+          "required": ["title", "schema"],
+          "properties": {
+            "title": { "const": "Paperboy" },
+            "schema": { "const": "urn:yumlog:paperboy-source-card:v1" }
+          }
+        },
+        "tabs": {
+          "type": "array",
+          "minItems": 11,
+          "items": {
+            "type": "object",
+            "required": ["key", "label", "role", "inputs", "outputs", "actions"],
+            "properties": {
+              "key": { "type": "string" },
+              "label": { "type": "string" },
+              "role": { "type": "string" },
+              "inputs": { "$ref": "#/$defs/names" },
+              "outputs": { "$ref": "#/$defs/names" },
+              "actions": { "$ref": "#/$defs/names" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "names": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "nonnegativeInteger": { "type": "integer", "minimum": 0 },
+    "vision": {
+      "description": "Cached wingen.image provider receipt summary. Model review scores are uncalibrated; lexical relevance and pixel measurements are not confidence.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "status", "source", "providers", "description", "tags", "review", "atlas", "limitations", "reflection", "analysisPath"],
+      "properties": {
+        "schema": { "const": "urn:wingen.image:analysis:v1" },
+        "status": { "enum": ["completed", "partial", "failed"] },
+        "source": {
+          "type": ["object", "null"],
+          "required": ["path", "sha256", "width", "height"],
+          "properties": {
+            "path": { "type": "string" },
+            "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+            "width": { "$ref": "#/$defs/nonnegativeInteger" },
+            "height": { "$ref": "#/$defs/nonnegativeInteger" }
+          }
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "status", "model", "message", "durationMs", "confidenceKind"],
+            "properties": {
+              "id": { "type": "string" },
+              "status": { "type": "string" },
+              "model": { "type": ["string", "null"] },
+              "message": { "type": "string" },
+              "hresult": { "type": ["string", "null"] },
+              "durationMs": { "type": "number", "minimum": 0 },
+              "confidenceKind": { "type": "string" }
+            }
+          }
+        },
+        "description": { "type": "object" },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "role", "bounds", "confidence", "observations"],
+            "properties": {
+              "id": { "type": "string" },
+              "label": { "type": "string" },
+              "role": { "type": "string" },
+              "bounds": {
+                "type": "object",
+                "required": ["x", "y", "width", "height"],
+                "properties": {
+                  "x": { "type": "number", "minimum": 0 },
+                  "y": { "type": "number", "minimum": 0 },
+                  "width": { "type": "number", "exclusiveMinimum": 0 },
+                  "height": { "type": "number", "exclusiveMinimum": 0 }
+                }
+              },
+              "confidence": {
+                "type": "object",
+                "required": ["score", "source", "model", "evidenceIds", "calibrated"],
+                "properties": {
+                  "score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+                  "source": { "type": "string" },
+                  "model": { "type": ["string", "null"] },
+                  "evidenceIds": { "type": "array", "items": { "type": "string" } },
+                  "calibrated": { "const": false }
+                }
+              },
+              "observations": { "type": "array", "items": { "type": "object" } }
+            }
+          }
+        },
+        "review": { "type": "object" },
+        "atlas": { "type": ["object", "null"], "description": "Measured grid summary and artifact references; full cells remain in the bitdotAtlas artifact." },
+        "limitations": { "type": "array", "items": { "type": "string" } },
+        "reflection": { "type": ["object", "null"] },
+        "analysisPath": { "type": "string" }
+      }
+    }
+  }
+}

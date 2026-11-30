@@ -17,7 +17,8 @@ function Assert-ReleasePayload {
     $requiredComponents = @(
         'Yumlog.Native\Yumlog.Native.exe', 'Yumlog.Native.Cli\Yumlog.Native.Cli.exe',
         'Paperboy\Paperboy.exe', 'Paperboy.Mcp\Paperboy.Mcp.exe',
-        'Yumlog.APIM.Service\Yumlog.APIM.Service.exe', 'Yumlog.WidgetStudio\Yumlog.WidgetStudio.exe'
+        'Yumlog.APIM.Service\Yumlog.APIM.Service.exe', 'Yumlog.WidgetStudio\Yumlog.WidgetStudio.exe',
+        'wingen.image\wingen.image.exe'
     )
     $componentPaths = @($release.components | ForEach-Object { $_.path })
     if ($componentPaths.Count -ne $requiredComponents.Count -or @(Compare-Object $requiredComponents $componentPaths).Count -ne 0) {

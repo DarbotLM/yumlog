@@ -3,15 +3,19 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>$(YumlogDotnetTfm)-windows</TargetFramework>
+    <TargetFramework>$(YumlogDotnetTfm)-windows10.0.26100.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>Yumlog.APIM.Service</AssemblyName>
     <RootNamespace>Yumlog.APIM.Service</RootNamespace>
-    <Version>0.7.1</Version>
-    <AssemblyVersion>0.7.1.0</AssemblyVersion>
-    <FileVersion>0.7.1.0</FileVersion>
+    <Version>0.10.0</Version>
+    <AssemblyVersion>0.10.0.0</AssemblyVersion>
+    <FileVersion>0.10.0.0</FileVersion>
     <Authors>Darbot Labs</Authors>
-    <Description>Windows Service foundation for Yumlog APIM orchestration.</Description>
+    <Description>Windows service for Yumlog APIM, Agent Client Protocol, plugin operations, and MCP transports.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Yumlog.Protocols\Yumlog.Protocols.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="$(YumlogExtensionsVersion)" />
   </ItemGroup>
 

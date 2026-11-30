@@ -18,6 +18,7 @@ open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.Hosting.WindowsServices
 open Microsoft.Extensions.Logging
 open Microsoft.Extensions.Logging.Console
+open Yumlog.Protocols
 
 type ServiceRuntimeState() =
     let gate = obj()
@@ -131,15 +132,24 @@ module private Responses =
             endpoint "GET" "/readiness" "Readiness probe for background worker startup."
             endpoint "GET" "/ready" "Alias for /readiness."
             endpoint "GET" "/version" "Build, runtime, and process version metadata."
-            endpoint "GET" "/capabilities" "Phase 1 service capabilities and integration contracts."
-            endpoint "GET" "/acp/resources" "Lists ACP resources exposed by the local APIM service."
-            endpoint "POST" "/acp/resources/read" "Reads an ACP resource by URI using the local auth envelope."
-            endpoint "GET" "/acp/tools" "Lists ACP tools exposed by the local APIM service."
-            endpoint "POST" "/acp/tools/call" "Invokes an ACP tool envelope."
-            endpoint "GET" "/acp/prompts" "Lists ACP prompts exposed by the local APIM service."
-            endpoint "POST" "/acp/prompts/get" "Gets an ACP prompt envelope."
+            endpoint "GET" "/capabilities" "Service capabilities and integration contracts."
+            endpoint "GET" "/acp/resources" "Lists legacy Adaptive Context resources (not Agent Client Protocol)."
+            endpoint "POST" "/acp/resources/read" "Reads a legacy resource using the local auth envelope."
+            endpoint "GET" "/acp/tools" "Lists local tools with validated input schemas."
+            endpoint "POST" "/acp/tools/call" "Executes a registered local tool."
+            endpoint "GET" "/acp/prompts" "Lists legacy prompt templates."
+            endpoint "POST" "/acp/prompts/get" "Gets a legacy prompt template."
             endpoint "GET" "/apim/routes" "Lists local APIM route metadata."
             endpoint "POST" "/apim/routes/invoke" "Invokes a local APIM route envelope."
+            endpoint "GET" "/protocols" "Discovers yumlog_acp, yumlog_apim, yumlog_plugin and MCP transport contracts."
+            endpoint "POST" "/mcp" "Stateless MCP JSON-RPC with JSON or SSE responses; no session header required."
+            endpoint "GET" "/sse" "Legacy MCP per-connection event stream."
+            endpoint "POST" "/message" "Posts to the connection-specific legacy MCP endpoint."
+            endpoint "POST" "/acp" "Agent Client Protocol v1 connection bridge to an allowlisted stdio runtime."
+            endpoint "GET" "/acp/events" "ACP session/update notifications for one connection."
+            endpoint "DELETE" "/acp" "Closes an ACP connection and its runtime process tree."
+            endpoint "GET" "/.well-known/ai-plugin.json" "OpenAI v1-compatible local plugin manifest."
+            endpoint "GET" "/openapi.json" "Executable plugin operation schemas."
         |]
 
     let private capability name status description =
@@ -152,8 +162,11 @@ module private Responses =
             capability "structured-logging" "implemented" "Console logging is configured with JSON records."
             capability "local-http-probes" "implemented" "Kestrel exposes health, readiness, version, and capabilities endpoints."
             capability "local-auth-envelope" "implemented" "Loopback-first API-key capable ACP/APIM envelope validation is available."
-            capability "acp-contracts" "implemented" "ACP resource, tool, and prompt metadata is available over local endpoints."
-            capability "apim-orchestration" "foundation" "Local APIM route metadata and safe route invocation envelopes are available; production backends remain explicit future bindings."
+            capability "legacy-context-contracts" "implemented" "Legacy Adaptive Context resources and prompts remain available; these are not Agent Client Protocol."
+            capability "agent-client-protocol" "implemented" "ACP v1 stdio/HTTP bridge; execution requires an explicitly configured runtime. Permissions default to deny."
+            capability "apim-orchestration" "implemented" "Validated local registry dispatch; unavailable OCR/Foundry backends return explicit errors, never accepted placeholders."
+            capability "mcp-transports" "implemented" "Stateless Streamable HTTP (JSON/SSE) and legacy connection-routed SSE."
+            capability "agent-plugin" "implemented" "OpenAI plugin manifest v1 compatibility and executable OpenAPI operations; not a claim of universal plugin certification."
         |]
 
     let private acpResource uri name mime description =
@@ -269,6 +282,10 @@ module Program =
         logging.AddJsonConsole(fun options ->
             options.IncludeScopes <- true
             options.TimestampFormat <- "yyyy-MM-ddTHH:mm:ss.fffZ") |> ignore
+        if WindowsServiceHelpers.IsWindowsService() then
+            logging.AddEventLog(fun options ->
+                options.SourceName <- Metadata.serviceName
+                options.LogName <- "Application") |> ignore
 
     let private readinessResult (state: ServiceRuntimeState) =
         let now = DateTimeOffset.UtcNow
@@ -348,9 +365,9 @@ module Program =
             if String.IsNullOrWhiteSpace(text) then
                 return JsonObject()
             else
-                match JsonNode.Parse(text) with
+                match JsonNode.Parse(text, documentOptions = JsonDocumentOptions(AllowDuplicateProperties = false)) with
                 | :? JsonObject as json -> return json
-                | _ -> return JsonObject()
+                | _ -> return raise (ArgumentException("Expected a JSON object envelope."))
         }
 
     let private okEnvelope kind payload =
@@ -390,8 +407,7 @@ module Program =
                 return unauthorized()
             else
                 let uri = envelopeString "uri" "acp://capabilities" envelope
-                let root = Paths.yumlogRoot configuration
-                return okEnvelope "acp.resource.read.result" (resourcePayload root uri)
+                return okEnvelope "acp.resource.read.result" (ctx.RequestServices.GetRequiredService<OperationRegistry>().ReadResource(uri))
         }
 
     let private promptPayload name (arguments: JsonObject) =
@@ -432,6 +448,8 @@ module Program =
                         | _ -> JsonObject()
                     else
                         JsonObject()
+                let registry = ctx.RequestServices.GetRequiredService<OperationRegistry>()
+                registry.GetPrompt(name, arguments) |> ignore
                 let text = promptPayload name arguments
                 return okEnvelope "acp.prompt.get.result" (box {| name = name; messages = [| {| role = "user"; content = text |} |] |})
         }
@@ -442,18 +460,14 @@ module Program =
             if not (isAuthorized ctx configuration (Some envelope)) then
                 return unauthorized()
             else
-                let name = envelopeString "name" "apim.route.invoke" envelope
-                let route =
-                    match name with
-                    | "yumlog.ocr.analyze" -> "/apim/routes/invoke/yumlog.ocr.analyze"
-                    | "yumlog.art.frame.read" -> "/apim/routes/invoke/yumlog.art.frame.read"
-                    | "yumlog.mdkg.write" -> "/apim/routes/invoke/yumlog.mdkg.write"
-                    | "paperboy.bundle.pack" -> "/apim/routes/invoke/paperboy.bundle.pack"
-                    | "paperboy.foundry.analyze" -> "/apim/routes/invoke/paperboy.foundry.analyze"
-                    | "livetile.widget.render" -> "/apim/routes/invoke/livetile.widget.render"
-                    | "widgetstudio.project.validate" -> "/apim/routes/invoke/widgetstudio.project.validate"
-                    | _ -> "/apim/routes/invoke/apim.route.invoke"
-                return okEnvelope "acp.tool.call.result" (box {| name = name; route = route; status = "accepted"; execution = "local-envelope-validated"; forwarded = false |})
+                let name = envelopeString "name" "" envelope
+                let arguments =
+                    match envelope["arguments"] with
+                    | :? JsonObject as args -> args
+                    | null -> JsonObject()
+                    | _ -> raise (ArgumentException("arguments must be a JSON object."))
+                let! result = ctx.RequestServices.GetRequiredService<OperationRegistry>().InvokeAsync(name, arguments, ctx.RequestAborted)
+                return okEnvelope "acp.tool.call.result" (box {| name = name; status = OperationRegistry.ExecutionStatus(result); execution = "local"; executed = true; forwarded = false; result = result |})
         }
 
     let private handleRouteInvoke (ctx: HttpContext) (configuration: IConfiguration) =
@@ -462,8 +476,16 @@ module Program =
             if not (isAuthorized ctx configuration (Some envelope)) then
                 return unauthorized()
             else
-                let route = envelopeString "route" "/apim/routes/invoke" envelope
-                return okEnvelope "apim.route.invoke.result" (box {| route = route; status = "accepted"; auth = "validated"; backend = "local-foundation"; executed = false |})
+                let route = envelopeString "route" "" envelope
+                let method = envelopeString "method" "POST" envelope
+                if method <> "POST" then raise (ArgumentException("Registered operation routes require POST."))
+                let arguments =
+                    match envelope["arguments"] with
+                    | :? JsonObject as args -> args
+                    | null -> JsonObject()
+                    | _ -> raise (ArgumentException("arguments must be a JSON object."))
+                let! result = ctx.RequestServices.GetRequiredService<OperationRegistry>().InvokeRouteAsync(route, arguments, ctx.RequestAborted)
+                return okEnvelope "apim.route.invoke.result" (box {| route = route; status = OperationRegistry.ExecutionStatus(result); auth = "validated"; backend = "local-registry"; executed = true; result = result |})
         }
 
     let private mapEndpoints (app: WebApplication) =
@@ -514,16 +536,19 @@ module Program =
                         apiVersion = Metadata.apiVersion
                         acpVersion = Metadata.acpVersion
                         service = Metadata.serviceName
-                        status = "foundation"
+                        status = "ready"
                         yumlogRoot = root
                         endpoints = Responses.endpoints
                         capabilities = Responses.capabilities
                         acp =
                             {|
                                 resources = Responses.acpResources
-                                tools = Responses.acpTools
+                                tools = app.Services.GetRequiredService<OperationRegistry>().Tools()
                                 prompts = Responses.acpPrompts
+                                protocol = "legacy-adaptive-context-envelopes"
                             |}
+                        agentClientProtocol = {| version = 1; endpoint = "/acp"; discovery = "/protocols"; runtimeRequired = true |}
+                        operationRoutes = app.Services.GetRequiredService<OperationRegistry>().Routes()
                         apimRoutes = Responses.apimRoutes
                         mdkgLayers = Responses.mdkgLayers
                         integrationContracts = Responses.integrationContracts root
@@ -538,7 +563,7 @@ module Program =
         app.MapPost("/acp/resources/read", Func<HttpContext, IConfiguration, Task<IResult>>(handleResourceRead)) |> ignore
 
         app.MapGet("/acp/tools", Func<HttpContext, IConfiguration, IResult>(fun ctx configuration ->
-            if isAuthorized ctx configuration None then okEnvelope "acp.tools.list" (box {| tools = Responses.acpTools |})
+            if isAuthorized ctx configuration None then okEnvelope "acp.tools.list" (box {| tools = ctx.RequestServices.GetRequiredService<OperationRegistry>().Tools(); legacyDescriptors = Responses.acpTools |})
             else unauthorized())) |> ignore
 
         app.MapPost("/acp/tools/call", Func<HttpContext, IConfiguration, Task<IResult>>(handleToolCall)) |> ignore
@@ -550,14 +575,20 @@ module Program =
         app.MapPost("/acp/prompts/get", Func<HttpContext, IConfiguration, Task<IResult>>(handlePromptGet)) |> ignore
 
         app.MapGet("/apim/routes", Func<HttpContext, IConfiguration, IResult>(fun ctx configuration ->
-            if isAuthorized ctx configuration None then okEnvelope "apim.routes.list" (box {| routes = Responses.apimRoutes |})
+            if isAuthorized ctx configuration None then
+                let registered = ctx.RequestServices.GetRequiredService<OperationRegistry>().Routes().AsArray()
+                for route in Responses.apimRoutes do registered.Add(JsonSerializer.SerializeToNode(route))
+                okEnvelope "apim.routes.list" (box {| routes = registered |})
             else unauthorized())) |> ignore
 
         app.MapPost("/apim/routes/invoke", Func<HttpContext, IConfiguration, Task<IResult>>(handleRouteInvoke)) |> ignore
 
-    [<EntryPoint>]
-    let main args =
-        let builder = WebApplication.CreateBuilder(args)
+    let private runHttp args =
+        let builder = WebApplication.CreateBuilder(WebApplicationOptions(Args = args, ContentRootPath = AppContext.BaseDirectory))
+        let settings = builder.Configuration["settings"]
+        if not (String.IsNullOrWhiteSpace(settings)) then
+            builder.Configuration.AddJsonFile(Path.GetFullPath(settings), optional = false, reloadOnChange = false)
+                .AddEnvironmentVariables().AddCommandLine(args) |> ignore
         let configuredServiceName =
             match builder.Configuration["Service:Name"] with
             | value when not (String.IsNullOrWhiteSpace(value)) -> value
@@ -572,6 +603,16 @@ module Program =
         builder.Services.Configure<JsonOptions>(Action<JsonOptions>(configureJson)) |> ignore
         builder.Services.AddSingleton<ServiceRuntimeState>() |> ignore
         builder.Services.AddHostedService<ApimFoundationWorker>() |> ignore
+        let registry = OperationRegistry(
+            builder.Configuration,
+            Responses.acpResources,
+            Responses.acpPrompts,
+            Func<string, obj>(resourcePayload (Paths.yumlogRoot builder.Configuration)),
+            Func<string, JsonObject, string>(fun name arguments -> promptPayload name arguments))
+        builder.Services.AddSingleton<OperationRegistry>(registry) |> ignore
+        if WindowsServiceHelpers.IsWindowsService() && builder.Configuration.GetValue<bool>("Service:StopOnStdinClose") then
+            invalidOp "Service:StopOnStdinClose is for console hosts only and must not be enabled under SCM."
+        ProtocolHost.Configure(builder)
 
         let app = builder.Build()
         let logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(Metadata.serviceName)
@@ -587,6 +628,29 @@ module Program =
             logger.LogInformation("Yumlog APIM service is stopping.")))
         |> ignore
 
+        ProtocolHost.Map(app, registry)
         mapEndpoints app
         app.Run()
         0
+
+    [<EntryPoint>]
+    let main args =
+        if args |> Array.contains "--acp" then
+            let configurationBuilder =
+                ConfigurationBuilder()
+                    .SetBasePath(AppContext.BaseDirectory)
+                    .AddJsonFile("appsettings.json", optional = true)
+                    .AddEnvironmentVariables()
+                    .AddCommandLine(args |> Array.filter (fun arg -> arg <> "--acp"))
+            let initialConfiguration = configurationBuilder.Build()
+            let settings = initialConfiguration["settings"]
+            if not (String.IsNullOrWhiteSpace(settings)) then
+                configurationBuilder.AddJsonFile(Path.GetFullPath(settings), optional = false, reloadOnChange = false)
+                    .AddEnvironmentVariables().AddCommandLine(args |> Array.filter (fun arg -> arg <> "--acp")) |> ignore
+            let configuration = configurationBuilder.Build()
+            let runtime =
+                match configuration["runtime"] with
+                | value when not (String.IsNullOrWhiteSpace(value)) -> value
+                | _ -> configuration["Acp:DefaultRuntime"]
+            AcpBridge.RunStdioAsync(configuration, runtime, CancellationToken.None).GetAwaiter().GetResult()
+        else runHttp args

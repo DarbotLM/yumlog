@@ -26,13 +26,39 @@
       <div id="project-list" class="project-list" aria-label="Projects and workspaces"></div>
       <button type="button" id="new-project" class="button primary new-project-button">New project</button>
       <button type="button" id="refresh-context" class="button">Refresh context</button>
+      <button type="button" id="connected-libraries" class="button connected-library-button">Connected libraries</button>
       <div class="library-head">
         <h2>Recordings</h2><span id="library-count" class="count"></span>
       </div>
       <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Find a recording" aria-label="Find a recording"></label>
       <div id="recordings" class="recordings"></div>
-      <button type="button" id="output-folder" class="button folder-button">Open output folder <span aria-hidden="true">↗</span></button>
+      <div class="library-footer">
+        <button type="button" id="output-folder" class="button folder-button">Open output folder <span aria-hidden="true">↗</span></button>
+        <button type="button" id="profile-button" class="profile-button" aria-haspopup="dialog" aria-controls="profile-dialog">
+          <span id="profile-avatar" class="profile-avatar" aria-hidden="true">Y</span>
+          <span class="profile-summary"><strong id="profile-user">User profile</strong><small id="profile-status">Connections and folders</small></span>
+          <span aria-hidden="true">⌃</span>
+        </button>
+      </div>
     </aside>
+    <dialog id="profile-dialog" class="profile-dialog" aria-labelledby="profile-title" aria-describedby="profile-description">
+      <header class="profile-header">
+        <div><h2 id="profile-title">Profile and connections</h2><p id="profile-identity" class="hint"></p></div>
+        <button type="button" id="profile-close" class="button" aria-label="Close profile">Close</button>
+      </header>
+      <p id="profile-description" class="hint">Connect local tools for this Windows user. Sign-in and WorkIQ terms stay in their own tools. Connecting does not send prompts or files.</p>
+      <section class="profile-section" aria-labelledby="profile-connections-title">
+        <div class="profile-section-heading"><h3 id="profile-connections-title">Local connections</h3><button type="button" id="profile-refresh" class="button" data-native-action="available">Refresh connections</button></div>
+        <div id="profile-connections" class="profile-connections"></div>
+      </section>
+      <section class="profile-section" aria-labelledby="profile-folders-title">
+        <h3 id="profile-folders-title">Your Yumlog folders</h3>
+        <p id="profile-folder-mode" class="hint"></p>
+        <div id="profile-folders" class="profile-folders"></div>
+        <p class="hint">Existing media and custom folder settings are preserved. The screenshot gallery reads its source folder without moving or uploading images.</p>
+      </section>
+      <p id="profile-message" class="profile-message" role="status" aria-live="polite"></p>
+    </dialog>
     <dialog id="project-dialog" class="project-dialog">
       <form method="dialog" id="project-form">
         <h2>New project</h2>
@@ -48,7 +74,7 @@
       <header class="workspace-header">
         <div class="workspace-heading">
           <h1 id="workspace-title">Capture workspace</h1>
-          <p id="workspace-meta">Local recording library</p>
+          <p id="workspace-meta">Screenshots, recordings and connected libraries</p>
         </div>
         <label class="size-control">Card size
           <select id="card-size">
@@ -58,7 +84,7 @@
           </select>
         </label>
       </header>
-      <article id="card" class="agent-card" data-size="studio" data-flipped="false" aria-label="Recording AgentCard">
+      <article id="card" class="agent-card" data-size="studio" data-flipped="false" aria-label="Source AgentCard">
         <header class="card-header">
           <div class="card-identity"><span class="card-glyph" aria-hidden="true">◈</span><h2 id="card-title">Video</h2></div>
           <button type="button" id="flip" class="button flip-button" aria-controls="paperboy-face" aria-expanded="false" disabled><span aria-hidden="true">⇄</span> Paperboy</button>
@@ -72,7 +98,7 @@
           </div>
           <aside id="tools" class="sidepane" aria-label="Tool controls"></aside>
         </div>
-        <nav id="tabs" class="tabs" role="tablist" aria-label="Recording tools"></nav>
+        <nav id="tabs" class="tabs" role="tablist" aria-label="Source tools"></nav>
       </article>
       <footer class="workspace-footer">
         <p id="status" role="status">Opening studio…</p>

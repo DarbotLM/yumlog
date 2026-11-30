@@ -222,6 +222,16 @@ Get-ChildItem -LiteralPath (Split-Path -Parent $ffmpeg) -File -Force |
     Where-Object { $_.Name -in @("ffmpeg.exe", "ffprobe.exe") -or $_.Extension -eq ".dll" } |
     Copy-Item -Destination $ffmpegDestination -Force
 Copy-Item -LiteralPath $configSource -Destination (Join-Path $layoutDirectory "config") -Recurse -Force
+$imagePublish = Join-Path $layoutDirectory "Wingen.Image"
+if ($hasProductionPayload -and (Test-Path -LiteralPath (Join-Path $ProductionPackagePath "wingen.image\wingen.image.exe"))) {
+    Copy-Item -LiteralPath (Join-Path $ProductionPackagePath "wingen.image") -Destination $imagePublish -Recurse -Force
+} else {
+    & $DotnetPath publish (Join-Path $repoRoot "apps\wingen.image\wingen.image.csproj") -c $Configuration -r $RuntimeIdentifier --self-contained true -p:PublishSingleFile=false -o $imagePublish --nologo
+    if ($LASTEXITCODE -ne 0) { throw "wingen.image publish failed with exit code $LASTEXITCODE." }
+}
+if (-not (Test-Path -LiteralPath (Join-Path $imagePublish "wingen.image.exe"))) {
+    throw "Packaged wingen.image runtime is missing."
+}
 foreach ($artifact in @("$assemblyName.exe", "$assemblyName.dll", "Yumlog.Native.Cli.exe", "Yumlog.Native.Cli.dll")) {
     $fileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $layoutDirectory $artifact)).FileVersion
     if ($fileVersion -ne "$version.0") { throw "Unexpected binary version '$fileVersion' for $artifact; expected $version.0." }

@@ -1,15 +1,22 @@
 ---
 layout: default
 title: Yumlog Studio developer guides
+wiki_home: true
 ---
-
-![YLS](apps/Yumlog.Native/Studio/branding/yls-header-icon.svg){: width="48" height="48" }
 
 # Yumlog Studio
 
 Yumlog records and analyzes media on Windows. A `.mdkg` sidecar can tie a
 runbook step to a specific time and source value, so a client can verify the
 step rather than trust a summary.
+
+**The Studio shell, in documentation mode.** Read a guide in **Wiki**, inspect
+the interface in **Agent Cards**, or step through the same cards in **Present**.
+Wiki sections live below the reading surface, leaving the full card width for
+content. Each UI card flips from its purpose to its inputs, outputs, actions
+and implementation source.
+
+## Choose an integration boundary
 
 | What you want to build | Start here |
 |---|---|
@@ -23,3 +30,10 @@ step rather than trust a summary.
 
 This site serves documentation, not an MCP endpoint. Opening a guide does
 not contact a local service, capture your screen, or send media anywhere.
+
+## Keep the evidence
+
+The native application runs on Windows. The website describes its capabilities;
+it does not emulate a connected desktop. Capture requires operator consent,
+model readiness is separate from discovery, and a runbook claim should resolve
+against the original recording and sidecar.

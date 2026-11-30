@@ -20,7 +20,10 @@ module StudioSemantic =
         { Artifacts: (string * string * Nullable<float> * Nullable<float>) array
           LibraryPath: string
           ReportPath: string
-          CardCount: int }
+          CardCount: int
+          Status: string
+          Message: string
+          Tags: string array; Text: string; OcrCharacters: int }
 
     type Cue = { Start: float; End: float; Text: string }
     type Source = { Path: string; Sha256: string }
@@ -85,7 +88,8 @@ module StudioSemantic =
         |> Array.sortBy _.Start
 
     let private palette (path: string) =
-        use image = new Bitmap(path)
+        use input = File.OpenRead(path)
+        use image = new Bitmap(input)
         let colors = Dictionary<int, int>()
         for gy in 0 .. 35 do
             for gx in 0 .. 63 do
@@ -101,18 +105,63 @@ module StudioSemantic =
                 {| hex = sprintf "#%02X%02X%02X" r g b; fraction = float pair.Value / 2304. |}) |> Seq.toArray
         image.Width, image.Height, values
 
+    type private ImageOcr =
+        { Text: string; Message: string; Available: bool; Evidence: JsonElement }
+
     let private classicOcr (path: string) =
+        let text = StringBuilder()
+        let evidence = ResizeArray<JsonElement>()
+        let result available message =
+            { Text = StudioLibraries.boundedText (text.ToString()); Message = message; Available = available
+              Evidence = json {| provider = "windows-media-ocr-cpu"; status = if available then "completed" elif text.Length > 0 then "partial" else "unavailable"
+                                 lines = evidence.ToArray(); confidence = Nullable<float>(); confidenceSource = "unmeasured" |} }
         try
             match OcrEngine.TryCreateFromUserProfileLanguages() with
-            | null -> "", "No installed classic Windows OCR language."
+            | null -> result false "No installed classic Windows OCR language."
             | engine ->
                 let file = StorageFile.GetFileFromPathAsync(path).AsTask().GetAwaiter().GetResult()
                 use stream = file.OpenAsync(FileAccessMode.Read).AsTask().GetAwaiter().GetResult()
                 let decoder = BitmapDecoder.CreateAsync(stream).AsTask().GetAwaiter().GetResult()
-                use bitmap = decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied).AsTask().GetAwaiter().GetResult()
-                let result = engine.RecognizeAsync(bitmap).AsTask().WaitAsync(TimeSpan.FromSeconds(15.)).GetAwaiter().GetResult()
-                result.Text, "Classic Windows OCR; automatic text may be inaccurate."
-        with error -> "", "Classic Windows OCR unavailable: " + error.Message
+                let width, height, limit = int decoder.PixelWidth, int decoder.PixelHeight, int OcrEngine.MaxImageDimension
+                let columns, rows = (width + limit - 1) / limit, (height + limit - 1) / limit
+                if int64 width * int64 height > 100_000_000L || columns * rows > 64 then
+                    invalidOp "OCR exceeds the 100-megapixel / 64-tile limit."
+                let deadline = Diagnostics.Stopwatch.StartNew()
+                for row in 0 .. rows - 1 do
+                    for column in 0 .. columns - 1 do
+                        if deadline.Elapsed > TimeSpan.FromSeconds(60.) then invalidOp "OCR exceeded the 60-second per-image budget."
+                        let x, y = column * limit, row * limit
+                        let transform = BitmapTransform()
+                        transform.Bounds <- BitmapBounds(X = uint32 x, Y = uint32 y, Width = uint32 (min limit (width - x)), Height = uint32 (min limit (height - y)))
+                        use bitmap = decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform,
+                                                                      ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage).AsTask().GetAwaiter().GetResult()
+                        let recognizedTile = engine.RecognizeAsync(bitmap).AsTask().WaitAsync(TimeSpan.FromSeconds(15.)).GetAwaiter().GetResult()
+                        for line in recognizedTile.Lines do
+                            evidence.Add(json {| text = line.Text
+                                                 words = line.Words |> Seq.map (fun word ->
+                                                     {| text = word.Text; confidence = Nullable<float>(); confidenceSource = "unmeasured"
+                                                        bounds = {| x = float x + word.BoundingRect.X; y = float y + word.BoundingRect.Y
+                                                                    width = word.BoundingRect.Width; height = word.BoundingRect.Height |} |}) |> Seq.toArray |})
+                        let lines = recognizedTile.Lines |> Seq.map _.Text |> String.concat "\n"
+                        let recognized = if String.IsNullOrEmpty lines then recognizedTile.Text else lines
+                        if text.Length > 0 && recognized.Length > 0 then text.Append('\n') |> ignore
+                        text.Append(recognized) |> ignore
+                        if text.Length > StudioLibraries.maxCachedTextCharacters then invalidOp "OCR reached the 1 MiB UTF-16 text limit; remaining tiles were not processed."
+                result true ("Classic Windows OCR CPU fallback; word confidence is unmeasured; automatic text may be inaccurate."
+                    + (if columns * rows > 1 then $" {columns * rows} native-resolution tiles in row-major order; words crossing tile boundaries may be split. First image frame only." else ""))
+        with error ->
+            result false ((if text.Length = 0 then "Classic Windows OCR unavailable: " else "Classic Windows OCR partial: ") + error.Message)
+
+    let private nativeOcr path =
+        let native = NativeOcr.recognizeWithoutProvisioning "windows-ai" path
+        if native.IsAvailable then
+            { Text = native.Text; Available = true; Message = "Windows AI TextRecognizer; original provider word confidence."
+              Evidence = json native }
+        else
+            Diagnostics.Trace.TraceWarning($"Studio Windows AI OCR blocked: {native.Message}; using explicit tiled CPU fallback.")
+            let fallback = classicOcr path
+            { fallback with Message = fallback.Message + " Windows AI OCR blocked: " + native.Message
+                            Evidence = json {| result = fallback.Evidence; windowsAi = json native |} }
 
     let private schema = """{
       "$schema":"https://json-schema.org/draft/2020-12/schema",
@@ -120,7 +169,7 @@ module StudioSemantic =
       "title":"Evidence-linked atomic flipcard","type":"object",
       "required":["id","modality","kind","title","startSeconds","endSeconds","source","evidence","attributes","tags","provenance","flipcard"],
       "properties":{
-        "id":{"type":"string","minLength":1},"modality":{"enum":["video","audio","document"]},
+        "id":{"type":"string","minLength":1},"modality":{"enum":["image","video","audio","document"]},
         "kind":{"type":"string"},"title":{"type":"string"},
         "startSeconds":{"type":"number","minimum":0},"endSeconds":{"type":"number","minimum":0},
         "source":{"type":"object","required":["path","sha256"],"properties":{"path":{"type":"string"},"sha256":{"type":"string","pattern":"^[0-9a-fA-F]{64}$"}}},
@@ -148,16 +197,18 @@ module StudioSemantic =
             let extension = (orEmptyIfNull (Path.GetExtension(transcriptPath))).ToLowerInvariant()
             if extension <> ".srt" && extension <> ".vtt" then invalidOp "Full decimation requires a timestamped SRT or VTT transcript; plain text cannot be aligned honestly."
             File.Copy(transcriptPath, transcript, false)
-        elif media.AudioCodec <> "" then DesktopMedia.transcribe ffmpeg whisper model videoPath transcript
+        elif media.AudioCodec <> "" && File.Exists(whisper) && File.Exists(model) then DesktopMedia.transcribe ffmpeg whisper model videoPath transcript
         else File.WriteAllText(transcript, "")
         let cues = readTranscript transcript media.Duration
-        if media.AudioCodec <> "" && cues.Length = 0 then invalidOp "No timestamped speech was found. Check the transcript before running full decimation."
+        let audioAvailable = media.AudioCodec = "" || cues.Length > 0
+        let audioStatus = if media.AudioCodec = "" then "not-applicable" elif cues.Length > 0 then "indexed" else "unavailable"
         let transcriptHash = FileHash.sha256 transcript
         let frameDirectory = Directory.CreateDirectory(Path.Combine(output, "frames")).FullName
         let frames = DesktopMedia.scenes ffmpeg videoPath 0.12 10000 frameDirectory
         if frames.Length = 10000 then invalidOp "Visual extraction reached its safety limit; full duration coverage cannot be asserted."
         let cards = ResizeArray<Card>()
         let mutable ocrFrames = 0
+        let mutable unavailableOcrFrames = 0
         let mutable ocrStatus = "Not attempted."
         let artifacts = ResizeArray<string * string * Nullable<float> * Nullable<float>>()
         let addArtifact kind path start duration = artifacts.Add(kind, path, start, duration)
@@ -172,14 +223,17 @@ module StudioSemantic =
             let path, start = frames[index]
             let finish = if index + 1 < frames.Length then snd frames[index + 1] else media.Duration
             let width, height, colors = palette path
-            let ocrText, ocrMessage = classicOcr path
+            let ocr = nativeOcr path
+            let ocrText, ocrMessage = ocr.Text, ocr.Message
             ocrStatus <- ocrMessage
+            let ocrAvailable = ocr.Available
+            if not ocrAvailable then unavailableOcrFrames <- unavailableOcrFrames + 1
             if ocrText <> "" then ocrFrames <- ocrFrames + 1
             let speechContext = cues |> Array.filter (fun cue -> cue.Start >= start && cue.Start < min finish (start + 20.)) |> Array.map _.Text |> String.concat " "
             let context = ocrText + " " + speechContext
             let attributes =
-                {| ocrText = {| status = (if ocrText = "" then "unavailable-or-empty" else "inferred"); value = ocrText; method = ocrMessage |}
-                   width = measured width; height = measured height; colors = measured colors
+                {| ocrText = {| status = (if ocrAvailable then "inferred" elif ocrText = "" then "unavailable" else "partial"); value = ocrText; method = ocrMessage |}
+                   ocr = ocr.Evidence; width = measured width; height = measured height; colors = measured colors
                    tags = {| status = "inferred"; value = tags context; method = "OCR and nearby transcript lexical frequency, not object recognition" |}
                    agentAvatars = unknown "Face/avatar identity recognition is not configured."
                    dataflowDiagrams = unknown "Diagram structure recognition is not configured."
@@ -187,7 +241,7 @@ module StudioSemantic =
                    icons = unknown "Icon recognition is not configured."
                    font = unknown "Exact typeface cannot be determined from these pixels by this engine." |}
             let evidence = { Path = path; Sha256 = FileHash.sha256 path; StartSeconds = start; EndSeconds = min media.Duration (start + 0.5) }
-            addCard "video" "sceneFrame" ("Visual change · " + stamp start) start finish evidence attributes (tags context) "FFmpeg 2 fps scene detector (0.12); 64x36 quantized palette; best-effort classic Windows OCR" [| "Sub-half-second changes and subtle transitions can be missed."; "Display interval is an index span, not evidence that the image stayed unchanged." |]
+            addCard "video" "sceneFrame" ("Visual change · " + stamp start) start finish evidence attributes (tags context) "FFmpeg 2 fps scene detector (0.12); 64x36 quantized palette; native-first OCR with explicit CPU fallback" [| "Sub-half-second changes and subtle transitions can be missed."; "Display interval is an index span, not evidence that the image stayed unchanged." |]
             addArtifact "frame" path (Nullable start) (Nullable())
         let groups = cues |> Array.groupBy (fun cue -> int (cue.Start / 30.)) |> Array.sortBy fst
         for _, entries in groups do
@@ -218,8 +272,9 @@ module StudioSemantic =
                entityName = measured "TranscriptCue"; friendlyName = measured "Timestamped speech cue"
                customerFields = unknown "No customer-specific document fields were supplied."
                cueCount = measured cues.Length |}
-        addCard "document" "transcript-schema" "Transcript cue schema" 0. media.Duration { Path = transcript; Sha256 = transcriptHash; StartSeconds = 0.; EndSeconds = media.Duration }
-            attributes [| "transcript"; "schema"; "fields" |] "Schema distilled from actual parsed subtitle cues" [| "This describes the transcript document, not an unseen source document." |]
+        if cues.Length > 0 then
+            addCard "document" "transcript-schema" "Transcript cue schema" 0. media.Duration { Path = transcript; Sha256 = transcriptHash; StartSeconds = 0.; EndSeconds = media.Duration }
+                attributes [| "transcript"; "schema"; "fields" |] "Schema distilled from actual parsed subtitle cues" [| "This describes the transcript document, not an unseen source document." |]
         let metadataFile = Path.Combine(output, "source-media.json")
         NativeJson.write metadataFile media
         addCard "document" "media-schema" "Recording metadata schema" 0. media.Duration
@@ -340,7 +395,7 @@ module StudioSemantic =
             [| "Atomic library", libraryPath, "Evidence-linked atomic flipcards (urn:yumlog:atomic-library:v1)."
                "Bitdot layers", layersPath, "One-second occupancy layers (urn:yumlog:bitdot-layers:v1)."
                "Semantic runbook", runbookPath, "MDKG runbook with re-resolvable proofs."
-               "Transcript", transcript, "Timestamped transcript used for speech cards." |]
+               if cues.Length > 0 then "Transcript", transcript, "Timestamped transcript used for speech cards." |]
             |> Array.map (fun (name, path, description) ->
                 { AgentCard31.KnowledgeFile.Name = name
                   AgentCard31.KnowledgeFile.Path = path
@@ -372,12 +427,17 @@ module StudioSemantic =
                "atomicLibrary", orEmptyIfNull (Path.GetFileName(libraryPath)) |]
         AgentCard31.build cardSchema cardProfile videoPath source.Sha256 knowledge topics facts
         |> AgentCard31.write cardSchema agentCardPath
+        let complete = audioAvailable && unavailableOcrFrames = 0
+        let scope =
+            (if audioAvailable then "Entire source decoded for scene changes; available timestamped speech indexed. Sparse indexing does not guarantee recognition of every semantic object."
+             else "Visual source decoded and indexed. Audio transcription unavailable: configure local Whisper and model or attach timestamped captions. This is a partial analysis.")
+            + (if unavailableOcrFrames > 0 then $" Native OCR unavailable/partial on {unavailableOcrFrames} scene frames; text coverage is incomplete." else "")
         NativeJson.write reportPath
-            {| schema = "urn:yumlog:semantic-report:v1"; complete = true; source = source; durationSeconds = media.Duration
-               scope = "Entire source decoded for scene changes; all timestamped speech indexed. Sparse indexing does not guarantee recognition of every semantic object."
+            {| schema = "urn:yumlog:semantic-report:v1"; complete = complete; status = (if complete then "completed" else "partial"); audioStatus = audioStatus; source = source; durationSeconds = media.Duration
+               scope = scope
                transcriptEndpointPolicy = "Source bytes retained. Speech endpoints up to 250 ms beyond media duration are clamped in indexed cues; larger drift or starts beyond media are rejected."
                transcriptReused = reused; transcriptCues = cues.Length; visualFrames = frames.Length; audioSegments = groups.Length
-               attachedDocuments = documentCount; classicOcrFrames = ocrFrames; classicOcrStatus = ocrStatus
+               attachedDocuments = documentCount; classicOcrFrames = ocrFrames; classicOcrStatus = ocrStatus; unavailableOcrFrames = unavailableOcrFrames
                agentCard = orEmptyIfNull (Path.GetFileName(agentCardPath)); agentCardSchema = cardSchema.Id
                cardCount = cards.Count; layerRuns = runs.Count; indexedSeconds = binCount; mdkgProofs = verification.TotalProofs
                sourceUnchanged = true
@@ -386,7 +446,7 @@ module StudioSemantic =
                                 "Font, avatar identity, diagrams, icons, tone, confidence, quality and perspective remain unknown."
                                 "Document schemas describe transcript/media data and explicitly attached documents; they are not inferred from unseen pixels."
                                 "Attached transcript alignment is caller-supplied; hashes record provenance, not truth." |] |}
-        addArtifact "transcript" transcript (Nullable()) (Nullable())
+        if cues.Length > 0 then addArtifact "transcript" transcript (Nullable()) (Nullable())
         addArtifact "atomicLibrary" libraryPath (Nullable()) (Nullable())
         addArtifact "bitdot" layersPath (Nullable()) (Nullable())
         addArtifact "semanticReport" reportPath (Nullable()) (Nullable())
@@ -395,4 +455,141 @@ module StudioSemantic =
         addArtifact "schema" schemaPath (Nullable()) (Nullable())
         addArtifact "agentCard" agentCardPath (Nullable()) (Nullable())
         addArtifact "semanticReport" metadataFile (Nullable()) (Nullable())
-        { Artifacts = artifacts.ToArray(); LibraryPath = libraryPath; ReportPath = reportPath; CardCount = cards.Count }
+        { Artifacts = artifacts.ToArray(); LibraryPath = libraryPath; ReportPath = reportPath; CardCount = cards.Count
+          Tags = cards |> Seq.collect _.Tags |> Seq.distinct |> Seq.toArray; Text = ""; OcrCharacters = 0
+          Status = if complete then "completed" else "partial"
+          Message = scope }
+
+    let private staticResult (path: string) (sha256: string) (output: string) modality (entries: (string * string * JsonElement * string array * string) array) extraArtifacts status detail (text: string) =
+        let source: Source = { Path = path; Sha256 = sha256 }
+        let evidence: Evidence = { Path = path; Sha256 = sha256; StartSeconds = 0.; EndSeconds = 0. }
+        let cards =
+            entries |> Array.mapi (fun index (kind, title, attributes, cardTags, method) ->
+                let provenance =
+                    { Method = method; Status = "evidence-linked"
+                      Limitations = [| "Lexical keywords are not model confidence; provider observations retain their own provenance."
+                                       "Local model review scores are uncalibrated estimates, not measured pixel confidence."
+                                       "Zero time bounds denote a static asset, not a recording." |] }
+                { Id = $"atom-{modality}-{index + 1}"; Modality = modality; Kind = kind; Title = title
+                  StartSeconds = 0.; EndSeconds = 0.; Source = source; Evidence = evidence; Attributes = attributes
+                  Tags = cardTags; Provenance = provenance
+                  Flipcard = { Front = json {| title = title; modality = modality; tags = cardTags |}
+                               Back = json {| evidence = evidence; attributes = attributes; provenance = provenance |} } })
+        if FileHash.sha256 path <> sha256 then invalidOp "The source changed during analysis."
+        let libraryPath, reportPath = Path.Combine(output, "atomic-library.json"), Path.Combine(output, "report.json")
+        let schemaPath, layersPath = Path.Combine(output, "atomic-flipcard.schema.json"), Path.Combine(output, "bitdot-layers.json")
+        NativeJson.write libraryPath {| schema = "urn:yumlog:atomic-library:v1"; version = "1.0"; source = source; generatedUtc = DateTimeOffset.UtcNow; cards = cards; cardSchema = "atomic-flipcard.schema.json" |}
+        File.WriteAllText(schemaPath, schema)
+        NativeJson.write layersPath
+            {| schema = "urn:yumlog:static-bitdot-layers:v1"; source = source; modality = modality
+               definition = "Static evidence-layer presence, not temporal occupancy or semantic confidence."
+               layers = cards |> Array.mapi (fun index card -> {| index = index; name = card.Kind; cardId = card.Id; evidence = card.Evidence |}) |}
+        NativeJson.write reportPath
+            {| schema = "urn:yumlog:semantic-report:v1"; source = source; pipelineVersion = StudioLibraries.pipelineVersion
+               status = status; complete = (status = "completed"); scope = detail; cardCount = cards.Length
+               sourceUnchanged = true; audioStatus = "not-applicable"; transcriptStatus = "not-applicable" |}
+        let cardSchema, cardProfile = AgentCard31.schema (), AgentCard31.profile ()
+        let agentPath = Path.Combine(output, cardProfile.FileName)
+        let knowledge: AgentCard31.KnowledgeFile array =
+            [| { Name = "Atomic library"; Path = libraryPath; Sha256 = FileHash.sha256 libraryPath; Description = "Static evidence-linked image or text cards." } |]
+        let topics: AgentCard31.TopicSeed array =
+            [| { Modality = modality; CardCount = cards.Length; Phrases = cards |> Array.collect _.Tags |> Array.distinct } |]
+        AgentCard31.build cardSchema cardProfile path sha256 knowledge topics
+            [| "modality", modality; "pipelineVersion", StudioLibraries.pipelineVersion; "cardCount", string cards.Length
+               "atomicLibrary", orEmptyIfNull (Path.GetFileName(libraryPath)); "status", status |]
+        |> AgentCard31.write cardSchema agentPath
+        let artifacts =
+            Array.append extraArtifacts [| "atomicLibrary", libraryPath; "semanticReport", reportPath; "schema", schemaPath; "bitdot", layersPath; "agentCard", agentPath |]
+            |> Array.map (fun (kind, file) -> kind, file, Nullable(), Nullable())
+        { Artifacts = artifacts; LibraryPath = libraryPath; ReportPath = reportPath; CardCount = cards.Length; Status = status; Message = detail
+          Tags = cards |> Array.collect _.Tags |> Array.distinct
+          Text = StudioLibraries.boundedText text; OcrCharacters = text.Length }
+
+    let runImageWithVision path sha256 output (origin: JsonElement) (vision: StudioVision.Analysis option) =
+        Directory.CreateDirectory(output) |> ignore
+        let features = StudioLibraries.measureImage path
+        let ocr =
+            match vision with
+            | None -> nativeOcr path
+            | Some analysis ->
+                let evidence = StudioVision.property "ocr" analysis.Receipt
+                { Text = StudioVision.text "text" evidence; Evidence = evidence
+                  Available = StudioVision.text "status" evidence = "completed"
+                  Message = "wingen.image authoritative OCR: " + StudioVision.text "provider" evidence }
+        let text, ocrMessage, ocrAvailable = ocr.Text, ocr.Message, ocr.Available
+        let ocrPath = Path.Combine(output, "image-text.txt")
+        File.WriteAllText(ocrPath, text)
+        let lexicalTags = tags ((Path.GetFileNameWithoutExtension(path) |> orEmptyIfNull) + " " + text)
+        let metadata =
+            json {| width = measured features.Width; height = measured features.Height; bytes = measured (FileInfo(path).Length)
+                    sha256 = measured sha256; colors = measured features.Palette
+                    luminance = measured features.MeanLuminance; saturation = measured features.MeanSaturation
+                    edge = measured features.MeanEdge; edgeDensity = measured features.EdgeDensity
+                    imageFrame = measured "First decoded frame; animated/multipage images are not temporally indexed."
+                    sampling = measured {| columns = features.SampleColumns; rows = features.SampleRows |}
+                    sourceProvenance = origin; vision = vision |> Option.map _.Summary
+                    semanticIdentity = unknown "Pixel measurements do not identify concepts; any model interpretations are separate evidence layers." |}
+        let lexical =
+            json {| ocrText = {| status = (if ocrAvailable then "inferred" elif text <> "" then "partial" else "unavailable"); value = text; method = ocrMessage |}
+                    ocr = ocr.Evidence
+                    textDensity = {| status = "inferred"; value = float text.Length / (float features.Width * float features.Height); method = "OCR characters per source pixel, not layout coverage" |}
+                    tags = {| status = "inferred"; value = lexicalTags; method = "Filename and native OCR lexical frequency" |}
+                    filename = measured (Path.GetFileName(path)) |}
+        let entries =
+            [| yield "image-measurements", "Measured image geometry and sampled pixels", metadata, [||], "Native image decoding and bounded spatial pixel sampling"
+               yield "image-text", "Filename and native OCR evidence", lexical, lexicalTags, ocrMessage
+               match vision with
+               | None -> ()
+               | Some analysis ->
+                   yield "wingenImage", "wingen.image provider receipt", analysis.Summary, [||], "wingen.image provider policy; no implicit model provisioning"
+                   let description = StudioVision.property "description" analysis.Receipt
+                   yield "visionDescription", "Windows AI image description", description, tags (StudioVision.text "text" description), "Windows AI ImageDescriptionGenerator; see provider availability and result status"
+                   let review = StudioVision.property "review" analysis.Receipt
+                   yield "confidenceReview", "Local vision-language evidence review", review, [||], "Local VLM image + tag evidence review; scores are not calibrated"
+                   for tag in StudioVision.array "tags" analysis.Receipt do
+                       let label = StudioVision.text "label" tag
+                       yield "visionTag", label, tag, Array.append [| label |] (tags label) |> Array.distinct,
+                             "wingen.image observations and separate local-model review; retain confidence source/model/evidenceIds/calibrated" |]
+        let status, detail, extra =
+            match vision with
+            | Some analysis ->
+                StudioVision.text "status" analysis.Receipt,
+                "wingen.image analysis " + StudioVision.text "status" analysis.Receipt + ". Provider availability, limitations and uncalibrated review are preserved in the receipt.",
+                analysis.Artifacts
+            | None ->
+                (if ocrAvailable then "completed" else "partial"),
+                ("Image measurements and OCR-only analysis. Keywords are lexical, not model review. " + ocrMessage), [||]
+        staticResult path sha256 output "image" entries (Array.append [| "ocr", ocrPath |] extra) status detail text
+
+    let runImage path sha256 output origin = runImageWithVision path sha256 output origin None
+
+    let runDocument path sha256 output =
+        StudioLibraries.ensureLocal path
+        if not (StudioLibraries.textExtensions.Contains(DesktopMedia.extension path)) then invalidOp "Not supported: Office and PDF documents are not parsed."
+        if FileInfo(path).Length > 8_000_000L then invalidOp "Text document exceeds the 8 MB native analysis limit."
+        Directory.CreateDirectory(output) |> ignore
+        let text = File.ReadAllText(path)
+        let rows = text.Replace("\r\n", "\n").Split('\n')
+        let fields =
+            match DesktopMedia.extension path with
+            | ".json" ->
+                use parsed = JsonDocument.Parse(text)
+                let sample = if parsed.RootElement.ValueKind = JsonValueKind.Array && parsed.RootElement.GetArrayLength() > 0 then parsed.RootElement[0] else parsed.RootElement
+                if sample.ValueKind = JsonValueKind.Object then
+                    sample.EnumerateObject() |> Seq.map (fun p -> {| name = p.Name; valueKind = string p.Value.ValueKind |}) |> Seq.toArray
+                else [||]
+            | ".csv" ->
+                Regex.Matches(rows[0], "(?:^|,)(\"(?:[^\"]|\"\")*\"|[^,]*)")
+                |> Seq.map (fun m -> {| name = m.Groups[1].Value.Trim().Trim('"').Replace("\"\"", "\""); valueKind = "CSV header (not inferred row type)" |}) |> Seq.toArray
+            | _ -> [| {| name = "text"; valueKind = "string" |} |]
+        let evidenceTags = tags ((Path.GetFileNameWithoutExtension(path) |> orEmptyIfNull) + " " + text.Substring(0, min 50000 text.Length))
+        let attributes =
+            json {| bytes = measured (FileInfo(path).Length); sha256 = measured sha256; fields = measured fields; lines = measured rows.Length
+                    format = measured (DesktopMedia.extension path)
+                    headings = measured (rows |> Array.filter (fun row -> row.TrimStart().StartsWith("#")) |> Array.truncate 50)
+                    tags = {| status = "inferred"; value = evidenceTags; method = "Filename and first 50,000 text characters; lexical frequency" |}
+                    scope = measured "JSON first object / CSV header only; not a full schema validation." |}
+        let textPath = Path.Combine(output, "document-preview.txt")
+        File.WriteAllText(textPath, text.Substring(0, min 160000 text.Length))
+        staticResult path sha256 output "document" [| "text-schema", "Native text structure", attributes, evidenceTags, "Native text/JSON parsing, CSV header extraction" |]
+            [| "document", textPath |] "completed" "Supported text bytes and sampled structure indexed; no Office/PDF parsing." ""
