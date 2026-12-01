@@ -172,7 +172,7 @@ module StudioLibraries =
                         let attributes = File.GetAttributes(path)
                         if attributes.HasFlag(FileAttributes.Directory) then
                             // Generated semantic results must not recursively become new library inputs.
-                            if not (Path.GetFileName(path).Equals("semantic-libraries", StringComparison.OrdinalIgnoreCase))
+                            if not (String.Equals(Path.GetFileName(path), "semantic-libraries", StringComparison.OrdinalIgnoreCase))
                                && not (excludedRoots |> Array.exists (fun other -> StudioProfile.samePath other path)) then scan path (depth + 1)
                         elif kind path <> "" then assets.Add(describe id path)
                     if inspected >= 10000 then truncated <- true

@@ -52,8 +52,11 @@ Paperboy ZIP containing the originals plus derived files.
 Grades measure evidence completeness, not calibrated semantic accuracy. `0.62`
 is the candidate-similarity threshold; grouping requires `0.75` (or an exact
 SHA-256 match), so weak repeated patterns remain reviewable without silently
-merging unrelated files. Inverse-HDR output means an inverse encoded-luminance UI
-layer; it does not reconstruct scene HDR.
+merging unrelated files. Exact duplicates use a star edge per additional matching
+file; non-exact graphs retain at most 12 strongest neighbors per file and 20,000
+candidates overall, keeping the documented 2,000-file maximum bounded in memory.
+Inverse-HDR output means an inverse encoded-luminance UI layer; it does not
+reconstruct scene HDR.
 
 ### speak and transcribe (gen-audio)
 

@@ -14,6 +14,9 @@ open Paperboy.Desktop.Services
 /// Bounded, evidence-backed workspace harvesting. Similarity and grading are
 /// deterministic engineering signals, not calibrated semantic identity.
 module StudioHarvest =
+    let private maxSimilarityNeighbors = 12
+    let private maxSimilarityCandidates = 20000
+
     type Options =
         { Input: string
           OutDir: string
@@ -201,12 +204,12 @@ module StudioHarvest =
         if seconds > 1800. then 0.
         else max 0. (1. - seconds / 1800.)
 
-    let private compare (left: FileAnalysis) right =
+    let private compare (left: FileAnalysis) (leftTokens: Set<string>) right (rightTokens: Set<string>) =
         let exact = left.SourceSha256 <> "" && left.SourceSha256 = right.SourceSha256
         let visual = signatureSimilarity left.Signature right.Signature
         let measured = featureSimilarity left right
         let palette = paletteSimilarity left right
-        let lexical = jaccard (lexicalTokens left) (lexicalTokens right)
+        let lexical = jaccard leftTokens rightTokens
         let temporal = temporalSimilarity left right
         let score =
             if exact then 1.
@@ -223,6 +226,88 @@ module StudioHarvest =
             patterns.Add("screenshot-sequence")
         if visual >= 0.70 && visual < 0.88 then patterns.Add("similar-visual-content")
         score, exact, visual, measured, lexical, temporal, patterns |> Seq.distinct |> Seq.toArray
+
+    let private similarityRank (edge: SimilarityEdge) =
+        edge.Score, edge.Visual, edge.Features, edge.Lexical, edge.Temporal, -edge.Index, -edge.OtherIndex
+
+    let private buildSimilarityEdges (items: FileAnalysis array) =
+        let tokens = items |> Array.map lexicalTokens
+        let createEdge leftIndex rightIndex =
+            let left = items[leftIndex]
+            let right = items[rightIndex]
+            let score, exact, visual, measured, lexical, temporal, patterns =
+                compare left tokens[leftIndex] right tokens[rightIndex]
+            { Index = leftIndex
+              OtherIndex = rightIndex
+              LeftId = stableId "file" (left.Asset.Path + "|" + left.SourceSha256)
+              RightId = stableId "file" (right.Asset.Path + "|" + right.SourceSha256)
+              Score = score
+              Exact = exact
+              Visual = visual
+              Features = measured
+              Lexical = lexical
+              Temporal = temporal
+              Clustered = exact || score >= 0.75
+              Patterns = patterns
+              Explanation =
+                  if exact then "Source bytes have the same SHA-256."
+                  elif patterns |> Array.contains "same-visual-layout" then "Bounded visual-grid and measured pixel features indicate a similar layout."
+                  elif lexical >= 0.45 then "Filename/OCR tags share a meaningful lexical vocabulary."
+                  else "Measured visual, color, temporal and lexical evidence cross the similarity threshold." }
+        let exactGroups =
+            items
+            |> Array.mapi (fun index item -> item.SourceSha256, index)
+            |> Array.filter (fst >> String.IsNullOrWhiteSpace >> not)
+            |> Array.groupBy fst
+            |> Array.map (fun (_, members) -> members |> Array.map snd |> Array.sort)
+            |> Array.filter (fun members -> members.Length > 1)
+            |> Array.sortBy (fun members -> members[0])
+        let exactEdges = ResizeArray<SimilarityEdge>()
+        for members in exactGroups do
+            let representative = members[0]
+            for duplicate in members[1..] do exactEdges.Add(createEdge representative duplicate)
+
+        let neighbors = Array.init items.Length (fun _ -> ResizeArray<SimilarityEdge>())
+        let addNeighbor (list: ResizeArray<SimilarityEdge>) edge =
+            if list.Count < maxSimilarityNeighbors then list.Add(edge)
+            else
+                let mutable worst = 0
+                for index in 1 .. list.Count - 1 do
+                    if similarityRank list[index] < similarityRank list[worst] then worst <- index
+                if similarityRank edge > similarityRank list[worst] then list[worst] <- edge
+        let mutable candidatePairs = 0
+        for left in 0 .. items.Length - 1 do
+            for right in left + 1 .. items.Length - 1 do
+                let sameSource =
+                    not (String.IsNullOrWhiteSpace(items[left].SourceSha256))
+                    && items[left].SourceSha256 = items[right].SourceSha256
+                if not sameSource then
+                    let edge = createEdge left right
+                    if edge.Score >= 0.62 then
+                        candidatePairs <- candidatePairs + 1
+                        addNeighbor neighbors[left] edge
+                        addNeighbor neighbors[right] edge
+        let candidatePool =
+            neighbors
+            |> Seq.collect id
+            |> Seq.distinctBy (fun edge -> min edge.Index edge.OtherIndex, max edge.Index edge.OtherIndex)
+            |> Seq.sortByDescending similarityRank
+        let retained = ResizeArray<SimilarityEdge>()
+        let degrees = Array.zeroCreate<int> items.Length
+        for edge in candidatePool do
+            if retained.Count < maxSimilarityCandidates
+               && degrees[edge.Index] < maxSimilarityNeighbors
+               && degrees[edge.OtherIndex] < maxSimilarityNeighbors then
+                retained.Add(edge)
+                degrees[edge.Index] <- degrees[edge.Index] + 1
+                degrees[edge.OtherIndex] <- degrees[edge.OtherIndex] + 1
+        let candidates = retained.ToArray()
+        let edges =
+            Seq.append exactEdges candidates
+            |> Seq.distinctBy (fun edge -> min edge.Index edge.OtherIndex, max edge.Index edge.OtherIndex)
+            |> Seq.sortBy (fun edge -> min edge.Index edge.OtherIndex, max edge.Index edge.OtherIndex)
+            |> Seq.toArray
+        edges, candidatePairs, candidates.Length
 
     let private groups (items: FileAnalysis array) (edges: SimilarityEdge array) =
         let parent = Array.init items.Length (fun index -> index)
@@ -415,23 +500,8 @@ module StudioHarvest =
                 failures.Add(asset.Path + ": " + error.Message)
                 analyzed.Add(detail)
         let items = analyzed.ToArray()
-        let edges = ResizeArray<SimilarityEdge>()
-        for left in 0 .. items.Length - 1 do
-            for right in left + 1 .. items.Length - 1 do
-                let score, exact, visual, features, lexical, temporal, patterns = compare items[left] items[right]
-                if exact || score >= 0.62 then
-                    let leftId = stableId "file" (items[left].Asset.Path + "|" + items[left].SourceSha256)
-                    let rightId = stableId "file" (items[right].Asset.Path + "|" + items[right].SourceSha256)
-                    edges.Add(
-                        { Index = left; OtherIndex = right; LeftId = leftId; RightId = rightId
-                          Score = score; Exact = exact; Visual = visual; Features = features; Lexical = lexical; Temporal = temporal
-                          Clustered = exact || score >= 0.75
-                          Patterns = patterns
-                          Explanation = if exact then "Source bytes have the same SHA-256."
-                                        elif patterns |> Array.contains "same-visual-layout" then "Bounded visual-grid and measured pixel features indicate a similar layout."
-                                        elif lexical >= 0.45 then "Filename/OCR tags share a meaningful lexical vocabulary."
-                                        else "Measured visual, color, temporal and lexical evidence cross the similarity threshold." })
-        let grouped = groups items (edges.ToArray())
+        let edges, candidatePairs, retainedCandidates = buildSimilarityEdges items
+        let grouped = groups items edges
         let groupByIndex = Dictionary<int, Group>()
         for group in grouped do for index in group.Members do groupByIndex[index] <- group
         let tagOut = Path.Combine(runDirectory, "file-tags")
@@ -504,7 +574,11 @@ module StudioHarvest =
         let similarityPath = Path.Combine(runDirectory, "similarity.json")
         NativeJson.write similarityPath
             {| schema = "urn:yumlog:workspace-similarity:v1"; candidateThreshold = 0.62; clusterThreshold = 0.75
-               edges = edges.ToArray(); groups = grouped
+               edges = edges; groups = grouped
+               candidatePairs = candidatePairs; retainedCandidates = retainedCandidates
+               limits = {| neighborsPerFile = maxSimilarityNeighbors
+                           maxNonExactCandidates = maxSimilarityCandidates
+                           exactDuplicateRepresentation = "one star link per additional matching source SHA-256" |}
                method = "Exact hash plus bounded dHash-like pixel-grid, measured image features, palette overlap, lexical Jaccard and temporal proximity." |}
         let patternsPath = Path.Combine(runDirectory, "similarity-patterns.json")
         let patternRows =
@@ -529,7 +603,7 @@ module StudioHarvest =
             {| schema = "urn:yumlog:similarity-patterns:v1"; patterns = patternRows
                caution = "These patterns prioritize repeatable recognition for review; none establishes semantic identity." |}
         let modelPath = Path.Combine(runDirectory, "workspace.semantic-model.json")
-        NativeJson.write modelPath (buildSemanticModel input items grouped (edges.ToArray()))
+        NativeJson.write modelPath (buildSemanticModel input items grouped edges)
         let completed = items |> Array.filter (fun item -> item.Status = "completed") |> Array.length
         let partial = items |> Array.filter (fun item -> item.Status = "partial") |> Array.length
         let failed = items |> Array.filter (fun item -> item.Status = "failed") |> Array.length
@@ -540,7 +614,7 @@ module StudioHarvest =
         let observations =
             [| $"Observed {items.Length} local files: {screenshotCount} screenshots and {pictureCount} pictures."
                $"Completed {completed}, partial {partial}, failed {failed} file analyses."
-               $"Detected {edges.Count} similarity edges across {grouped.Length} groups."
+               $"Retained {edges.Length} bounded similarity edges from {candidatePairs} non-exact candidates across {grouped.Length} groups."
                $"The corpus average evidence-completeness grade is {gradeLetter average} ({average:F1}/100)." |]
         let refinements =
             grades
@@ -556,6 +630,7 @@ module StudioHarvest =
                grading = {| method = "A 90-100, B 75-89.9, C 60-74.9, D below 60"; average = average; grade = gradeLetter average |}
                observations = observations; refinements = refinements; failures = failures.ToArray()
                limitations = [| "Native OCR and deterministic visual/lexical evidence only; no calibrated VLM identity claim."
+                                $"The non-exact similarity graph retains at most {maxSimilarityNeighbors} strongest neighbors per file and {maxSimilarityCandidates} candidates overall."
                                 "Source content remains local; the bundle is written to the configured local output root."
                                 "Video analysis can be partial when no source-verified transcript is available." |] |}
         let bundlePath = Path.Combine(runDirectory, "workspace-harvest.paperboy.zip")
