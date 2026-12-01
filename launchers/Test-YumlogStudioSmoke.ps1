@@ -150,11 +150,11 @@ if ([Environment]::Version.Major -ge 10) {
     Assert-Profile ($visionType.GetMethod('defaultMode', $flags).Invoke($null, @('windows')) -eq 'vision') 'Real Windows profiles must default to vision.'
     Assert-Profile ($visionType.GetMethod('defaultMode', $flags).Invoke($null, @('onedrive')) -eq 'vision') 'Real OneDrive profiles must default to vision.'
     Assert-Profile ($initial.settings.omniParserEndpoint -eq 'http://127.0.0.1:9157' -and $initial.settings.localVisionEndpoint -eq 'http://127.0.0.1:11434' -and $initial.settings.visionModel -eq 'qwen3-vl:2b-instruct') 'Vision defaults must select the explicit non-thinking local model.'
-    $beforeStatusFiles = @(Get-ChildItem -LiteralPath $librariesRoot -File -Recurse).FullName -join '|'
+    $beforeStatusFiles = @(Get-ChildItem -LiteralPath $librariesRoot -File -Recurse | ForEach-Object FullName) -join '|'
     $visionStatus = (Invoke-LibraryCommand $libraries 'visionStatus').data
     Assert-Profile ($visionStatus.schema -eq 'urn:wingen.image:status:v1' -and -not $visionStatus.provisioningAttempted) 'Vision status did not return the SDK readiness receipt.'
     Assert-Profile (@($visionStatus.providers | Where-Object { $_.id -in @('omniparser', 'local-model-review') -and $_.status -ne 'disabled' }).Count -eq 0) 'Isolated status queried local inference providers.'
-    Assert-Profile ((@(Get-ChildItem -LiteralPath $librariesRoot -File -Recurse).FullName -join '|') -eq $beforeStatusFiles) 'Vision status wrote workspace artifacts.'
+    Assert-Profile ((@(Get-ChildItem -LiteralPath $librariesRoot -File -Recurse | ForEach-Object FullName) -join '|') -eq $beforeStatusFiles) 'Vision status wrote workspace artifacts.'
     $photos = Join-Path $librariesRoot 'fixture-screenshots'
     $documents = ($initial.profile.folders | Where-Object key -eq 'documents').path
     $pictures = ($initial.profile.folders | Where-Object key -eq 'pictures').path
@@ -236,7 +236,8 @@ if ([Environment]::Version.Major -ge 10) {
     $photoAnalysis = $analyzed.photoAnalysis | Where-Object id -eq $photo.id
     Assert-Profile ($photoAnalysis.status -eq $analysis.data.status -and $photoAnalysis.sha256 -eq $originalImageHash -and $photoAnalysis.analyzedAt) 'Gallery analysis lost source status, hash or timestamp.'
     Assert-Profile (($photoAnalysis.tags -join ',') -eq ($atomic.cards[1].tags -join ',') -and $photoAnalysis.ocrCharacters -eq $ocrText.Length) 'Gallery tags/OCR count disagree with actual analysis.'
-    Assert-Profile ($photoAnalysis.preview -ceq $ocrText.Substring(0, [Math]::Min(600, $ocrText.Length)) -and $null -eq $photoAnalysis.text) 'Snapshot leaked full OCR or did not return the bounded preview.'
+    $photoAnalysisText = if ($photoAnalysis.PSObject.Properties.Name -contains 'text') { $photoAnalysis.text } else { $null }
+    Assert-Profile ($photoAnalysis.preview -ceq $ocrText.Substring(0, [Math]::Min(600, $ocrText.Length)) -and $null -eq $photoAnalysisText) 'Snapshot leaked full OCR or did not return the bounded preview.'
     $unknown = Invoke-LibraryCommand $libraries 'searchScreenshots' @{ query = 'zzzxxyyunknown' }
     Assert-Profile (@($unknown.data).Count -eq 0) 'Unknown query matched unrelated screenshots.'
     $filenameMatches = Invoke-LibraryCommand $libraries 'searchScreenshots' @{ query = 'corrupt' }
@@ -254,7 +255,12 @@ if ([Environment]::Version.Major -ge 10) {
     }
     $cube = (Invoke-LibraryCommand $libraries 'bitcube').data
     Assert-Profile ($cube.schema -eq 'urn:yumlog:visual-pixel-cube:v1' -and $cube.modality -eq 'visual' -and $cube.source_sha256 -eq $originalImageHash) 'Visual cube schema/provenance is incorrect.'
-    Assert-Profile ($cube.points_preview.Count -eq 4096 -and $null -eq $cube.sample_rate -and $null -eq $cube.layers.tonality -and $null -eq $cube.layers.confidence) 'Visual cube pretended to be an audio cube.'
+    $cubeProperties = @($cube.PSObject.Properties.Name)
+    $cubeLayerProperties = @($cube.layers.PSObject.Properties.Name)
+    $cubeSampleRate = if ($cubeProperties -contains 'sample_rate') { $cube.sample_rate } else { $null }
+    $cubeTonality = if ($cubeLayerProperties -contains 'tonality') { $cube.layers.tonality } else { $null }
+    $cubeConfidence = if ($cubeLayerProperties -contains 'confidence') { $cube.layers.confidence } else { $null }
+    Assert-Profile ($cube.points_preview.Count -eq 4096 -and $null -eq $cubeSampleRate -and $null -eq $cubeTonality -and $null -eq $cubeConfidence) 'Visual cube pretended to be an audio cube.'
     Assert-Profile (@($cube.points_preview | Where-Object { $_.r -eq 1 -and $_.g -eq 0 -and $_.b -eq 0 }).Count -gt 0) 'Cube RGB values are not measured from the source pixels.'
     Assert-Profile ($cube.layers.edge.mean -ge 0 -and $cube.layers.saturation.mean -gt 0) 'Native image feature measurements are missing.'
     $cubeSchema = $analyzed.artifacts | Where-Object { $_.kind -eq 'schema' -and $_.name -eq 'visual-bitcube.schema.json' } | Select-Object -First 1
@@ -346,7 +352,12 @@ if ([Environment]::Version.Major -ge 10) {
     Invoke-LibraryCommand $libraries 'selectVideo' @{ videoId = $videoState.selectedId } | Out-Null
     Assert-Profile ((Get-ProfileState $libraries).selectedSource.kind -eq 'video') 'Selecting a video did not clear static-source selection.'
     Invoke-LibraryCommand $libraries 'subtitles' | Out-Null
-    Assert-Profile ((Invoke-LibraryCommand $libraries 'decimate').data.status -eq 'completed') 'Attached timed captions did not restore full supported video analysis.'
+    $captionAnalysis = Invoke-LibraryCommand $libraries 'decimate'
+    $captionState = Get-ProfileState $libraries
+    $captionReportArtifact = $captionState.artifacts | Where-Object kind -eq 'semanticReport' | Select-Object -First 1
+    $captionReport = (Invoke-LibraryCommand $libraries 'readArtifact' @{ artifactId = $captionReportArtifact.id }).data | ConvertFrom-Json
+    $captionStatus = if ($captionReport.unavailableOcrFrames -eq 0) { 'completed' } else { 'partial' }
+    Assert-Profile ($captionAnalysis.data.status -eq $captionStatus -and $captionReport.audioStatus -eq 'indexed' -and $captionReport.transcriptCues -gt 0) 'Attached timed captions did not restore the available audio evidence without overstating OCR completeness.'
     Assert-Profile ((Invoke-LibraryCommand $libraries 'decimate').data.cached) 'Unchanged video/caption analysis did not reuse its cache.'
     $completeVideo = (Invoke-LibraryCommand $libraries 'library').data
     Assert-Profile (@($completeVideo.cards | Where-Object modality -eq 'audio').Count -gt 0) 'Existing speech cards were lost when timed captions are available.'
@@ -365,8 +376,20 @@ if ([Environment]::Version.Major -ge 10) {
     Invoke-LibraryCommand $libraries 'selectVideo' @{ videoId = $videoState.selectedId } | Out-Null
     $python = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($python -and $python.Source -notlike '*WindowsApps*') {
-        & $python.Source -c 'import numpy' *> $null
-        if ($LASTEXITCODE -eq 0) {
+        $probeStart = [Diagnostics.ProcessStartInfo]::new($python.Source)
+        $probeStart.UseShellExecute = $false
+        $probeStart.CreateNoWindow = $true
+        $probeStart.RedirectStandardOutput = $true
+        $probeStart.RedirectStandardError = $true
+        $probeStart.ArgumentList.Add('-c')
+        $probeStart.ArgumentList.Add('import numpy')
+        $probe = [Diagnostics.Process]::Start($probeStart)
+        $probe.StandardOutput.ReadToEnd() | Out-Null
+        $probe.StandardError.ReadToEnd() | Out-Null
+        $probe.WaitForExit()
+        $numpyAvailable = $probe.ExitCode -eq 0
+        $probe.Dispose()
+        if ($numpyAvailable) {
             $audioCube = (Invoke-LibraryCommand $libraries 'bitcube').data
             Assert-Profile ($audioCube.cube.sample_rate -gt 0 -and $audioCube.cube.layers.signal -and $audioCube.cube.layers.tonality) 'Existing audio cube pipeline/regression schema changed.'
             Write-Host 'Existing audio cube pipeline passed using the already-installed Python/NumPy runtime (no install).'
@@ -438,7 +461,8 @@ if ([Environment]::Version.Major -ge 10) {
     Assert-Profile (@($indexedCards.cards | Where-Object { $_.source.sha256 -ne $sdkHash -or $_.flipcard.back.evidence.sha256 -ne $sdkHash }).Count -eq 0) 'Vision atomic layers lost source provenance.'
     Assert-Profile ($indexed.Status -eq $receipt.status -and $indexed.OcrCharacters -eq $receipt.ocr.text.Length) 'SDK status or authoritative OCR count was overwritten.'
     $summary = $sdkAnalysis.Summary.GetRawText() | ConvertFrom-Json -Depth 100
-    Assert-Profile ($null -eq $summary.atlas.cells -and $summary.atlas.cellCount -gt 0 -and $summary.analysisPath) 'Snapshot vision summary duplicated the full pixel atlas or lost its receipt reference.'
+    $summaryAtlasCells = if ($summary.atlas.PSObject.Properties.Name -contains 'cells') { $summary.atlas.cells } else { $null }
+    Assert-Profile ($null -eq $summaryAtlasCells -and $summary.atlas.cellCount -gt 0 -and $summary.analysisPath) 'Snapshot vision summary duplicated the full pixel atlas or lost its receipt reference.'
     $schema = Get-Content -Raw -LiteralPath (Join-Path $repo 'apps\Yumlog.Native\Studio\paperboy-source-card.schema.json') | ConvertFrom-Json -AsHashtable
     $summarySchema = @{ '$schema' = $schema.'$schema'; '$defs' = $schema.'$defs'; '$ref' = '#/$defs/vision' } | ConvertTo-Json -Depth 100
     Assert-Profile (($summary | ConvertTo-Json -Depth 100 -Compress | Test-Json -Schema $summarySchema)) 'Vision summary violates the source-card schema.'
@@ -493,7 +517,11 @@ if ([Environment]::Version.Major -ge 10) {
     Write-Warning 'Additional in-process profile contract assertions require PowerShell 7.6+ (.NET 10). Native smoke and CLI selftests remain available.'
 }
 
-if ($SkipUi) { Write-Host 'Studio native smoke passed (UI pass skipped).'; return }
+if ($SkipUi) {
+    Write-Host 'Studio native smoke passed (UI pass skipped).'
+    $global:LASTEXITCODE = 0
+    return
+}
 
 $ui = Join-Path $OutputRoot 'ui'
 New-Item -ItemType Directory -Force -Path $ui | Out-Null
@@ -532,3 +560,4 @@ try {
     if ($linkedModules -and (Test-Path -LiteralPath $linkedModules)) { [IO.Directory]::Delete($linkedModules) }
 }
 Write-Host "Studio smoke passed (native and UI). Screenshot: $(Join-Path $OutputRoot 'studio-smoke.png')"
+$global:LASTEXITCODE = 0
