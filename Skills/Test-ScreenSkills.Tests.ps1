@@ -48,9 +48,34 @@ Describe "yumlog Capture-Screens" {
 
 Describe "yumlog FFmpeg wrapper" {
     It "surfaces a nonzero FFmpeg exit code" {
-        Mock Start-Process { [pscustomobject]@{ ExitCode = 3 } }
-        Mock Get-Content -ParameterFilter { $Path -eq 'ffmpeg_error.log' } { @('encoder failed') }
+        $oldFfmpegPath = $env:FFMPEG_PATH
+        try {
+            $env:FFMPEG_PATH = 'ffmpeg'
+            Mock Get-Command -ParameterFilter { $Name -eq 'ffmpeg' } { [pscustomobject]@{ Source = 'ffmpeg' } }
+            Mock Start-Process {
+                $script:ffmpegErrorLog = $RedirectStandardError
+                Set-Content -Path $RedirectStandardError -Value 'encoder failed'
+                [pscustomobject]@{ ExitCode = 3 }
+            }
 
-        { Run-FFmpeg -Arguments @('-version') } | Should -Throw '*exit code 3*'
+            { Run-FFmpeg -Arguments @('-version') } | Should -Throw '*exit code 3*'
+            Test-Path $script:ffmpegErrorLog | Should -BeFalse
+        } finally {
+            $env:FFMPEG_PATH = $oldFfmpegPath
+        }
+    }
+
+    It "rejects an invalid FFMPEG_PATH before invoking FFmpeg" {
+        $oldFfmpegPath = $env:FFMPEG_PATH
+        try {
+            $env:FFMPEG_PATH = 'C:\missing\ffmpeg.exe'
+            Mock Get-Command { $null }
+            Mock Start-Process
+
+            { Run-FFmpeg -Arguments @('-version') } | Should -Throw '*FFMPEG_PATH*'
+            Should -Invoke Start-Process -Times 0 -Exactly
+        } finally {
+            $env:FFMPEG_PATH = $oldFfmpegPath
+        }
     }
 }
