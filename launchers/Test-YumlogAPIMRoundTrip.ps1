@@ -150,8 +150,9 @@ function New-Acp([string]$Runtime = 'fixture') {
     return @{ 'X-Yumlog-ACP-Connection' = [string]$r.Headers.'X-Yumlog-ACP-Connection'[0] }
 }
 function Assert-RpcError($Reply, [int]$Code, $ExpectedId = $null) {
-    Assert-Protocol ($Reply.jsonrpc -eq '2.0' -and $Reply.PSObject.Properties.Name -contains 'id' -and
-        $Reply.id -ceq $ExpectedId -and $Reply.error.code -eq $Code -and $null -eq $Reply.result) "Incorrect JSON-RPC error: $($Reply | ConvertTo-Json -Compress -Depth 10)"
+    $properties = @($Reply.PSObject.Properties.Name)
+    Assert-Protocol ($Reply.jsonrpc -eq '2.0' -and $properties -contains 'id' -and $properties -contains 'error' -and
+        $Reply.id -ceq $ExpectedId -and $Reply.error.code -eq $Code -and $properties -notcontains 'result') "Incorrect JSON-RPC error: $($Reply | ConvertTo-Json -Compress -Depth 10)"
 }
 function Read-OwnedFixture([string]$Mode) {
     $record = Get-Content -LiteralPath (Join-Path $testRoot "owned-$Mode.json") -Raw | ConvertFrom-Json
@@ -418,7 +419,8 @@ try {
                 Assert-Protocol ($r.Content -match 'event: message') 'Missing Streamable HTTP SSE message.'
                 (@($r.Content -split "`n" | Where-Object { $_.StartsWith('data: ') })[0].Substring(6) | ConvertFrom-Json)
             } else { $r.Content | ConvertFrom-Json }
-            Assert-Protocol ($null -ne $payload.result -and -not $payload.error) "$method did not return a result."
+            $payloadProperties = @($payload.PSObject.Properties.Name)
+            Assert-Protocol ($payloadProperties -contains 'result' -and $payloadProperties -notcontains 'error') "$method did not return a result."
             if ($method -eq 'initialize') {
                 Assert-Protocol ($payload.result.serverInfo.version -eq $releaseVersion -and $payload.result.protocolVersion -eq '2025-06-18') 'MCP release/version negotiation mismatch.'
             }
@@ -469,7 +471,7 @@ try {
     $sample = (Invoke-Protocol '/api/operations/yumlog.mdkg.write' @{ layer = 6; sample = @{ frameIndex = 7 } }).Content | ConvertFrom-Json
     Assert-Protocol ((Get-Content -LiteralPath $sample.result.path -Raw | ConvertFrom-Json).sample.frameIndex -eq 7) 'MDKG write was not persisted.'
     $pack = (Invoke-Protocol '/api/operations/paperboy.bundle.pack' @{ sourcePaths = @($sourcePath) }).Content | ConvertFrom-Json
-    Assert-Protocol ($pack.executed -and (Get-ChildItem -LiteralPath $testRoot -Filter '*.paperboy.zip').Count -eq 1) 'Real Paperboy bundle was not created.'
+    Assert-Protocol ($pack.executed -and @(Get-ChildItem -LiteralPath $testRoot -Filter '*.paperboy.zip').Count -eq 1) 'Real Paperboy bundle was not created.'
     $cards = (Invoke-Protocol '/api/operations/paperboy.cards.list' @{}).Content | ConvertFrom-Json
     Assert-Protocol ($cards.executed -and @($cards.result).Count -gt 0 -and $cards.result[0].id) 'Paperboy Agent Cards were not returned.'
     $validation = (Invoke-Protocol '/api/operations/widgetstudio.project.validate' @{ project = @{ name = 'Contract'; bindings = @(@{ tool = 'yumlog.file.hash' }) } }).Content | ConvertFrom-Json
@@ -659,7 +661,8 @@ try {
         )) {
             $stdio.StandardInput.WriteLine(($message | ConvertTo-Json -Depth 20 -Compress))
             $reply = $stdio.StandardOutput.ReadLineAsync().WaitAsync([TimeSpan]::FromSeconds($TimeoutSec)).GetAwaiter().GetResult() | ConvertFrom-Json
-            Assert-Protocol ($null -ne $reply.result -and -not $reply.error) 'Stdio descendant fixture failed.'
+            $replyProperties = @($reply.PSObject.Properties.Name)
+            Assert-Protocol ($replyProperties -contains 'result' -and $replyProperties -notcontains 'error') 'Stdio descendant fixture failed.'
         }
         $owned = Read-OwnedFixture 'normal'
         $watch = [Diagnostics.Stopwatch]::StartNew()
