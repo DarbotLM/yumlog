@@ -2,7 +2,8 @@
   {
     "id": "paperboy.payload",
     "title": "Payload",
-    "role": "source-picker",`n    "containerType": "paperboy-card-container",
+    "role": "source-picker",
+    "containerType": "paperboy-card-container",
     "description": "Collects files and folders for a tossable bundle.",
     "inputs": ["fileDrop", "filePicker", "folderPicker"],
     "outputs": ["sourcePaths[]"],
@@ -12,7 +13,8 @@
   {
     "id": "paperboy.bundle",
     "title": "Bundle",
-    "role": "bundle-builder",`n    "containerType": "paperboy-card-container",
+    "role": "bundle-builder",
+    "containerType": "paperboy-card-container",
     "description": "Configures compression, destination, and bundle creation.",
     "inputs": ["sourcePaths[]", "outputPath", "compressionLevel", "includeHidden", "overwrite"],
     "outputs": ["bundlePath", "manifest", "compressionRatio"],
@@ -22,7 +24,8 @@
   {
     "id": "paperboy.mcp",
     "title": "MCP Bridge",
-    "role": "tool-surface",`n    "containerType": "paperboy-card-container",
+    "role": "tool-surface",
+    "containerType": "paperboy-card-container",
     "description": "Exposes Paperboy bundle, resources, prompts, and ACP capability metadata as agent-callable MCP surfaces.",
     "inputs": ["jsonRpc", "toolName", "arguments"],
     "outputs": ["toolResult", "manifest", "agentCardCatalog", "resources", "prompts", "acpCapabilityMetadata"],
@@ -32,7 +35,8 @@
   {
     "id": "paperboy.foundryLocal",
     "title": "Foundry Local",
-    "role": "offline-metadata-pipeline",`n    "containerType": "paperboy-card-container",
+    "role": "offline-metadata-pipeline",
+    "containerType": "paperboy-card-container",
     "description": "Classifies and tags image, video, audio, and document payloads with an offline Foundry Local model endpoint.",
     "inputs": ["endpoint", "model", "sourcePaths[]", "includeImageContent", "sampleVideoFrames"],
     "outputs": ["metadataJson", "tags", "classifications", "summaries"],
@@ -42,7 +46,8 @@
   {
     "id": "paperboy.modelCards",
     "title": "Foundry Local Model Cards",
-    "role": "model-delivery-layer",`n    "containerType": "paperboy-card-container",
+    "role": "model-delivery-layer",
+    "containerType": "paperboy-card-container",
     "description": "Displays language-model delivery cards that Paperboy can bundle and toss for offline Foundry Local workflows.",
     "inputs": ["modelAlias", "modelRole", "endpoint", "deliveryProfile", "device"],
     "outputs": ["modelCardJson", "recommendedBundle", "mcpToolHints", "cacheState"],
@@ -52,7 +57,8 @@
   {
     "id": "paperboy.apim",
     "title": "APIM Surface",
-    "role": "apim-control-plane",`n    "containerType": "paperboy-card-container",
+    "role": "apim-control-plane",
+    "containerType": "paperboy-card-container",
     "description": "Maps Paperboy MCP, Foundry Local, OCR, and ACP resources into local APIM route contracts.",
     "inputs": ["localEndpoint", "foundryEndpoint", "ocrBridge", "mcpCommand"],
     "outputs": ["routeManifestJson", "serviceStatus", "validationReport"],
@@ -62,7 +68,8 @@
   {
     "id": "paperboy.livetile",
     "title": "Live Tile",
-    "role": "a2a-card",`n    "containerType": "paperboy-card-container",
+    "role": "a2a-card",
+    "containerType": "paperboy-card-container",
     "description": "Composable UI card schema for A2A interactive surfaces.",
     "inputs": ["cardId", "state", "actions"],
     "outputs": ["cardJson", "tileState", "nextActions"],
@@ -72,7 +79,8 @@
   {
     "id": "paperboy.extensions",
     "title": "Extensions",
-    "role": "capability-registry",`n    "containerType": "paperboy-card-container",
+    "role": "capability-registry",
+    "containerType": "paperboy-card-container",
     "description": "Discovers *.extension.json capability packages for apps, agents, tools, skills, workflows, connectors, plugins, and MCP/API bridges, and indexes them next to Paperboy's built-in tools.",
     "inputs": ["extensionRoots[]", "capabilityId", "arguments", "invocationPolicy"],
     "outputs": ["capabilityIndexJson", "extensionManifests", "extensionCards", "invocationResult", "diagnostics"],
