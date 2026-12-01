@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "tauri": "tauri",
-    "dev": "tauri dev",
-    "build": "tauri build"
+    "check": "pwsh -NoProfile -File ..\\..\\launchers\\Build-YumlogNpuEmulator.ps1 -Action Check",
+    "test": "pwsh -NoProfile -File ..\\..\\launchers\\Build-YumlogNpuEmulator.ps1 -Action Test",
+    "build:exe": "pwsh -NoProfile -File ..\\..\\launchers\\Build-YumlogNpuEmulator.ps1 -Action BuildExe",
+    "dev": "pwsh -NoProfile -File ..\\..\\launchers\\Build-YumlogNpuEmulator.ps1 -Action Dev",
+    "build": "pwsh -NoProfile -File ..\\..\\launchers\\Build-YumlogNpuEmulator.ps1 -Action Build"
   },
   "devDependencies": {
     "@tauri-apps/cli": "3.0.0-alpha.6"

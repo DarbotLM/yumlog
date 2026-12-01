@@ -25,6 +25,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "icon": ["icons/icon.ico"],
     "publisher": "Darbot Labs",
     "category": "DeveloperTool",
     "shortDescription": "CPU-native NPU emulation harness for Yumlog",

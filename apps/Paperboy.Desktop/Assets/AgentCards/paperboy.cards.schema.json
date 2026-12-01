@@ -3,7 +3,7 @@
   "$id": "https://darbotlabs.github.io/yumlog/paperboy-agent-card.schema.json",
   "title": "Paperboy Agent Card",
   "type": "object",
-  "required": ["id", "title", "role", "description", "inputs", "outputs", "actions", "liveTileState"],
+  "required": ["id", "title", "role", "containerType", "description", "inputs", "outputs", "actions", "liveTileState"],
   "properties": {
     "id": {
       "type": "string",
@@ -14,6 +14,9 @@
     },
     "role": {
       "type": "string"
+    },
+    "containerType": {
+      "const": "paperboy-card-container"
     },
     "description": {
       "type": "string"

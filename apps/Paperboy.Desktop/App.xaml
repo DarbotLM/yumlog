@@ -3,12 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Paperboy.Desktop">
     <Application.Resources>
-        <SolidColorBrush x:Key="PaperboyBlue" Color="#2563EB" />
-        <SolidColorBrush x:Key="PaperboyViolet" Color="#7C3AED" />
-        <SolidColorBrush x:Key="PaperboyInk" Color="#111827" />
-        <SolidColorBrush x:Key="PaperboyMuted" Color="#6B7280" />
-        <SolidColorBrush x:Key="PaperboyPanel" Color="#F8FAFC" />
-        <SolidColorBrush x:Key="PaperboyStroke" Color="#E5E7EB" />
+        <SolidColorBrush x:Key="PaperboyBlue" Color="#B8F381" />
+        <SolidColorBrush x:Key="PaperboyViolet" Color="#B8F381" />
+        <SolidColorBrush x:Key="PaperboyInk" Color="#F0F2F5" />
+        <SolidColorBrush x:Key="PaperboyMuted" Color="#B2BBC9" />
+        <SolidColorBrush x:Key="PaperboyPanel" Color="#1B2028" />
+        <SolidColorBrush x:Key="PaperboyStroke" Color="#363E4B" />
 
         <Style TargetType="Button">
             <Setter Property="MinHeight" Value="36" />
@@ -17,24 +17,59 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Background" Value="#E5E7EB" />
+            <Setter Property="Background" Value="#282F39" />
+            <Setter Property="Foreground" Value="#F0F2F5" />
+            <Setter Property="BorderBrush" Value="#46515F" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Margin="{TemplateBinding Padding}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style TargetType="TextBox">
             <Setter Property="MinHeight" Value="34" />
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="#101319" />
+            <Setter Property="Foreground" Value="#F0F2F5" />
+            <Setter Property="BorderBrush" Value="#535F6D" />
         </Style>
 
         <Style TargetType="ComboBox">
             <Setter Property="MinHeight" Value="34" />
             <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Background" Value="#101319" />
+            <Setter Property="Foreground" Value="#F0F2F5" />
+            <Setter Property="BorderBrush" Value="#535F6D" />
+        </Style>
+
+        <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#F0F2F5" />
+        </Style>
+
+        <Style TargetType="ListBox">
+            <Setter Property="Foreground" Value="#F0F2F5" />
+            <Setter Property="Background" Value="#101319" />
+            <Setter Property="BorderBrush" Value="#363E4B" />
+        </Style>
+
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="#171C23" />
+            <Setter Property="BorderBrush" Value="#363E4B" />
         </Style>
 
         <Style x:Key="TileBorder" TargetType="Border">
-            <Setter Property="CornerRadius" Value="18" />
+            <Setter Property="CornerRadius" Value="16" />
             <Setter Property="Padding" Value="16" />
-            <Setter Property="Background" Value="White" />
+            <Setter Property="Background" Value="#1B2028" />
             <Setter Property="BorderBrush" Value="{StaticResource PaperboyStroke}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>

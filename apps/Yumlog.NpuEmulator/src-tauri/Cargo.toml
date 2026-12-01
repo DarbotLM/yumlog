@@ -8,7 +8,7 @@ edition = "2021"
 rust-version = "1.95"
 
 [lib]
-name = "yumlog_npu_emulator"
+name = "yumlog_npu_runtime"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

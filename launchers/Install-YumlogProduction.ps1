@@ -157,6 +157,7 @@ if (-not $NoUserIntegration) {
         $link.TargetPath = Join-Path $versionRoot $shortcut.RelativeTarget
         $link.Arguments = $shortcut.Arguments
         $link.WorkingDirectory = Split-Path -Parent $link.TargetPath
+        $link.IconLocation = "$($link.TargetPath),0"
         $link.Description = "DarbotLabs $($shortcut.Name) $($manifest.version) (Portable)"
         $link.Save()
     }

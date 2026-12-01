@@ -79,7 +79,7 @@
     {
       "id": "paperboy.connector.yumlog-bridges",
       "title": "Yumlog Local Bridges",
-      "role": "connector-surface",
+      "role": "connector-surface",`n      "containerType": "paperboy-card-container",
       "description": "Connector card for the local APIM gateway, Foundry Local, OCR, and MCP stdio bridges.",
       "inputs": ["capabilityId", "arguments"],
       "outputs": ["invocationResult", "statusJson", "ocrText"],

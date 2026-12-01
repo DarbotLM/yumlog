@@ -233,11 +233,12 @@ public sealed class AgentCardCatalog
       "$id": "https://darbotlabs.github.io/yumlog/paperboy-agent-card.schema.json",
       "title": "Paperboy Agent Card",
       "type": "object",
-      "required": ["id", "title", "role", "description", "inputs", "outputs", "actions", "liveTileState"],
+      "required": ["id", "title", "role", "containerType", "description", "inputs", "outputs", "actions", "liveTileState"],
       "properties": {
         "id": { "type": "string", "pattern": "^paperboy\\.[a-z0-9.-]+$" },
         "title": { "type": "string" },
         "role": { "type": "string" },
+        "containerType": { "const": "paperboy-card-container" },
         "description": { "type": "string" },
         "inputs": { "type": "array", "items": { "type": "string" } },
         "outputs": { "type": "array", "items": { "type": "string" } },

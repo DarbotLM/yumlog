@@ -2,5 +2,5 @@
 
 #[tauri_runtime_cef::cef_entry_point]
 fn main() {
-    yumlog_npu_emulator::run();
+    yumlog_npu_runtime::run();
 }

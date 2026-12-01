@@ -1,60 +1,67 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Yumlog NPU Emulator</title>
-    <link rel="stylesheet" href="./styles.css" />
-  </head>
-  <body>
-    <main class="shell">
-      <section class="hero">
-        <div>
-          <p class="eyebrow">Yumlog adaptive runtime</p>
-          <h1>NPU Emulator Container</h1>
-          <p class="lede">
-            CPU-native harness for NPU-style readiness, provisioning, execution,
-            and trace capture.
-          </p>
-        </div>
-        <div class="state-card">
-          <span class="label">TextRecognizer state</span>
-          <strong id="ready-state">Loading...</strong>
-          <span id="ready-detail">Starting runtime probe.</span>
-        </div>
-      </section>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yumlog NPU Studio</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <button type="button" class="icon-button library-toggle" id="library-toggle" aria-label="Toggle runtime rail" aria-expanded="false">☰</button>
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Yumlog <small>NPU Studio</small></span></div>
+    <div class="header-actions">
+      <button type="button" id="probe-header" class="button"><span aria-hidden="true">◉</span> Probe</button>
+      <button type="button" id="provision-header" class="button primary"><span aria-hidden="true">+</span> Provision NPU</button>
+    </div>
+  </header>
 
-      <section class="grid">
-        <article class="panel">
-          <h2>Runtime controls</h2>
-          <div class="actions">
-            <button id="refresh">Refresh state</button>
-            <button id="ensure">Provision emulated NPU worker</button>
-            <button id="probe">Probe container runtime</button>
+  <div class="app-body">
+    <aside id="runtime-rail" class="library" aria-label="NPU runtime rail">
+      <div class="library-head"><h2>Runtime</h2><span id="feature-count" class="count">1</span></div>
+      <label class="search"><span aria-hidden="true">⌕</span><input id="runtime-search" type="search" placeholder="Find capability" aria-label="Find capability"></label>
+      <div id="capability-list" class="recordings">
+        <button type="button" class="recording-tile" aria-current="true">
+          <span class="tile-preview" aria-hidden="true">◈</span>
+          <span><span class="tile-title">TextRecognizer</span><span id="rail-state" class="tile-meta">Checking runtime…</span></span>
+        </button>
+      </div>
+      <button type="button" id="open-traces" class="button folder-button">Open trace journal <span aria-hidden="true">↗</span></button>
+    </aside>
+
+    <main>
+      <header class="workspace-header">
+        <div class="workspace-heading">
+          <h1>Emulation workspace</h1>
+          <p>CPU-native NPU lifecycle, readiness, provisioning, recognition, and trace capture</p>
+        </div>
+        <label class="size-control">Card size
+          <select id="card-size"><option value="compact">Compact</option><option value="studio" selected>Studio</option><option value="wide">Wide</option></select>
+        </label>
+      </header>
+
+      <article id="npu-card" class="agent-card" data-size="studio" data-flipped="false" aria-label="NPU emulator container">
+        <header class="card-header">
+          <div class="card-identity"><span class="card-glyph" aria-hidden="true">◈</span><h2 id="card-title">Runtime</h2></div>
+          <button type="button" id="flip" class="button flip-button" aria-controls="contract-face" aria-expanded="false"><span aria-hidden="true">⇄</span> Contract</button>
+        </header>
+        <div id="card-panel" class="card-body" role="tabpanel">
+          <div class="faces">
+            <div class="rotator">
+              <section id="tool-face" class="face tool-face" aria-label="NPU tool viewport"></section>
+              <section id="contract-face" class="face paperboy-face" aria-label="NPU AgentCard contract" inert></section>
+            </div>
           </div>
-          <pre id="runtime-output" class="output"></pre>
-        </article>
-
-        <article class="panel">
-          <h2>Recognition probe</h2>
-          <label for="image-path">Image path</label>
-          <input id="image-path" type="text" placeholder="E:\\Yumlog\\screenshots\\frame.png" />
-          <button id="recognize">Run OCR through emulator contract</button>
-          <pre id="recognize-output" class="output"></pre>
-        </article>
-
-        <article class="panel">
-          <h2>Models</h2>
-          <pre id="models-output" class="output"></pre>
-        </article>
-
-        <article class="panel">
-          <h2>Trace journal</h2>
-          <pre id="traces-output" class="output"></pre>
-        </article>
-      </section>
+          <aside id="tools" class="sidepane" aria-label="Runtime controls"></aside>
+        </div>
+        <nav id="tabs" class="tabs" role="tablist" aria-label="NPU emulator tools"></nav>
+      </article>
+      <footer class="workspace-footer">
+        <p id="status" role="status">Opening NPU runtime…</p>
+        <span class="local"><i></i>Local emulation</span>
+      </footer>
     </main>
-
-    <script type="module" src="./main.js"></script>
-  </body>
+  </div>
+  <script type="module" src="./main.js"></script>
+</body>
 </html>

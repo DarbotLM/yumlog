@@ -204,7 +204,7 @@ function Invoke-Gate {
             Import-MsvcEnvironment
             Invoke-Checked 'NPU emulator npm dependencies' { npm ci --prefix apps/Yumlog.NpuEmulator --ignore-scripts --no-audit --no-fund }
             Invoke-Checked 'NPU emulator cargo check' {
-                cargo check --locked --manifest-path apps/Yumlog.NpuEmulator/src-tauri/Cargo.toml
+                & (Join-Path $repo 'launchers\Build-YumlogNpuEmulator.ps1') -Action Check
                 # cargo tree below resets LASTEXITCODE, so a failed check must stop here.
                 if ($LASTEXITCODE -ne 0) { throw "cargo check failed with exit code $LASTEXITCODE." }
                 $graph = cargo tree --locked --manifest-path apps/Yumlog.NpuEmulator/src-tauri/Cargo.toml -i glib --target all
@@ -212,8 +212,8 @@ function Invoke-Gate {
                 $randGraph = cargo tree --locked --manifest-path apps/Yumlog.NpuEmulator/src-tauri/Cargo.toml -d --target all
                 if (($randGraph -join [Environment]::NewLine) -match 'rand v0\.7\.') { throw "Vulnerable rand graph detected." }
             }
-            Invoke-Checked 'NPU emulator cargo test' { cargo test --locked --manifest-path apps/Yumlog.NpuEmulator/src-tauri/Cargo.toml }
-            Invoke-Checked 'NPU emulator executable' { npm run --prefix apps/Yumlog.NpuEmulator tauri -- build --ci --no-bundle }
+            Invoke-Checked 'NPU emulator cargo test' { & (Join-Path $repo 'launchers\Build-YumlogNpuEmulator.ps1') -Action Test }
+            Invoke-Checked 'NPU emulator executable' { & (Join-Path $repo 'launchers\Build-YumlogNpuEmulator.ps1') -Action BuildExe }
         }
     } finally { Pop-Location }
     Write-Log 'Gate passed.'

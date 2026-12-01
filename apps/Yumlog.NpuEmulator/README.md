@@ -18,7 +18,7 @@ The app owns the hard problem Yumlog needs for adaptive intelligence architectur
 ```powershell
 cd apps\Yumlog.NpuEmulator
 npm install --ignore-scripts
-npm run tauri dev
+npm run dev
 ```
 
 The desktop runtime uses the Tauri 3 CEF/GTK4 stack. It keeps the Chromium
@@ -33,12 +33,15 @@ patches that build-only crate in `src-tauri/vendor/phf_generator-randfix` to use
 Rust-only validation:
 
 ```powershell
-cd apps\Yumlog.NpuEmulator\src-tauri
-cargo test --locked
-cargo check --locked
-cargo tree --locked -i glib --target all
-cargo tree --locked -d --target all
+cd apps\Yumlog.NpuEmulator
+npm run test
+npm run check
+npm run build:exe
 ```
+
+The wrapper keeps Cargo output under the short `C:\y\npu` path, avoiding the
+Windows path-length limit in nested Tauri/CEF objects. `npm run build` produces
+the installer/MSIX production bundle.
 
 ## Runtime model
 
