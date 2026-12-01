@@ -8,6 +8,24 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Get-ReleasePayloadDigest {
+    param([Parameter(Mandatory)][string]$Path)
+
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try {
+        $buffer = [Collections.Generic.List[byte]]::new()
+        foreach ($file in @(Get-ChildItem -LiteralPath $Path -File -Recurse | Sort-Object FullName)) {
+            $relative = [IO.Path]::GetRelativePath($Path, $file.FullName).Replace('\', '/')
+            $bytes = [Text.Encoding]::UTF8.GetBytes("$relative`0$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant())`n")
+            $buffer.AddRange($bytes)
+        }
+        [Convert]::ToHexString($sha256.ComputeHash($buffer.ToArray())).ToLowerInvariant()
+    } finally {
+        $sha256.Dispose()
+    }
+}
+
 # Inside a checkout the expected version is the repo version; elsewhere the package manifest decides.
 $repoVersion = & (Join-Path $PSScriptRoot 'Get-YumlogVersion.ps1')
 if (-not $ExpectedVersion) { $ExpectedVersion = $repoVersion }
@@ -29,6 +47,10 @@ $PackagePath = (Resolve-Path -LiteralPath $PackagePath).Path.TrimEnd('\')
 # Reject mismatched release bits before replacing an existing installation.
 foreach ($component in @($manifest.components)) {
     if ($component.path -notmatch '^[A-Za-z0-9][A-Za-z0-9.]*\\[A-Za-z0-9][A-Za-z0-9.]*\.exe$') { throw "Invalid release component path: $($component.path)" }
+    if ($component.sha256 -notmatch '^[0-9a-fA-F]{64}$' -or $component.payloadSha256 -notmatch '^[0-9a-fA-F]{64}$' -or
+        $component.payloadFileCount -notmatch '^\d+$') {
+        throw "Invalid release component manifest: $($component.path)"
+    }
     $exe = Join-Path $PackagePath $component.path
     foreach ($path in @($exe, [IO.Path]::ChangeExtension($exe, '.dll'))) {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or [Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion -ne "$($manifest.version).0") {
@@ -38,8 +60,26 @@ foreach ($component in @($manifest.components)) {
     if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $component.sha256) {
         throw "Apphost hash mismatch: $($component.path)"
     }
+    $componentRoot = Split-Path -Parent $exe
+    $files = @(Get-ChildItem -LiteralPath $componentRoot -File -Recurse)
+    if ($files.Count -ne [long]$component.payloadFileCount -or
+        (Get-ReleasePayloadDigest -Path $componentRoot) -ne $component.payloadSha256) {
+        throw "Release payload mismatch: $($component.path)"
+    }
 }
 if (@($manifest.components).Count -eq 0) { throw 'The package manifest has no release components.' }
+foreach ($assembly in @($manifest.nativeAssemblies)) {
+    if ($assembly.path -notmatch '^[A-Za-z0-9][A-Za-z0-9.]*\\[A-Za-z0-9][A-Za-z0-9.]*\.dll$' -or
+        $assembly.sha256 -notmatch '^[0-9a-fA-F]{64}$') {
+        throw "Invalid native assembly manifest: $($assembly.path)"
+    }
+    $path = Join-Path $PackagePath $assembly.path
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $assembly.sha256) {
+        throw "Native assembly hash mismatch: $($assembly.path)"
+    }
+}
+if (@($manifest.nativeAssemblies).Count -eq 0) { throw 'The package manifest has no native assemblies.' }
 
 $Destination = [IO.Path]::GetFullPath($Destination).TrimEnd('\')
 $versionRoot = Join-Path $Destination $manifest.version
