@@ -150,11 +150,11 @@ if ([Environment]::Version.Major -ge 10) {
     Assert-Profile ($visionType.GetMethod('defaultMode', $flags).Invoke($null, @('windows')) -eq 'vision') 'Real Windows profiles must default to vision.'
     Assert-Profile ($visionType.GetMethod('defaultMode', $flags).Invoke($null, @('onedrive')) -eq 'vision') 'Real OneDrive profiles must default to vision.'
     Assert-Profile ($initial.settings.omniParserEndpoint -eq 'http://127.0.0.1:9157' -and $initial.settings.localVisionEndpoint -eq 'http://127.0.0.1:11434' -and $initial.settings.visionModel -eq 'qwen3-vl:2b-instruct') 'Vision defaults must select the explicit non-thinking local model.'
-    $beforeStatusFiles = @(Get-ChildItem -LiteralPath $librariesRoot -File -Recurse).FullName -join '|'
+    $beforeStatusFiles = @(Get-ChildItem -LiteralPath $librariesRoot -File -Recurse | ForEach-Object FullName) -join '|'
     $visionStatus = (Invoke-LibraryCommand $libraries 'visionStatus').data
     Assert-Profile ($visionStatus.schema -eq 'urn:wingen.image:status:v1' -and -not $visionStatus.provisioningAttempted) 'Vision status did not return the SDK readiness receipt.'
     Assert-Profile (@($visionStatus.providers | Where-Object { $_.id -in @('omniparser', 'local-model-review') -and $_.status -ne 'disabled' }).Count -eq 0) 'Isolated status queried local inference providers.'
-    Assert-Profile ((@(Get-ChildItem -LiteralPath $librariesRoot -File -Recurse).FullName -join '|') -eq $beforeStatusFiles) 'Vision status wrote workspace artifacts.'
+    Assert-Profile ((@(Get-ChildItem -LiteralPath $librariesRoot -File -Recurse | ForEach-Object FullName) -join '|') -eq $beforeStatusFiles) 'Vision status wrote workspace artifacts.'
     $photos = Join-Path $librariesRoot 'fixture-screenshots'
     $documents = ($initial.profile.folders | Where-Object key -eq 'documents').path
     $pictures = ($initial.profile.folders | Where-Object key -eq 'pictures').path
