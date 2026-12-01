@@ -118,6 +118,7 @@ public sealed class FoundryLocalPipelineService
 
     private async Task<FoundryFileMetadata> AnalyzeFileAsync(FileInfo file, FoundryPipelineOptions options, CancellationToken cancellationToken)
     {
+        EnsureNoReparsePoints(file.FullName);
         var mediaKind = GetMediaKind(file.Extension);
         var sha256 = await HashAsync(file.FullName, cancellationToken);
         var visual = await TryGetVisualContentAsync(file, mediaKind, options, cancellationToken);
@@ -147,11 +148,17 @@ public sealed class FoundryLocalPipelineService
             ".mp3", ".wav", ".m4a", ".flac", ".aac",
             ".txt", ".md", ".json", ".csv", ".log"
         };
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        };
 
         foreach (var sourcePath in sourcePaths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (File.Exists(sourcePath))
             {
+                EnsureNoReparsePoints(sourcePath);
                 var file = new FileInfo(sourcePath);
                 if (supported.Contains(file.Extension))
                 {
@@ -160,13 +167,26 @@ public sealed class FoundryLocalPipelineService
             }
             else if (Directory.Exists(sourcePath))
             {
-                foreach (var file in Directory.EnumerateFiles(sourcePath, "*", SearchOption.AllDirectories).Select(p => new FileInfo(p)))
+                EnsureNoReparsePoints(sourcePath);
+                foreach (var file in Directory.EnumerateFiles(sourcePath, "*", options).Select(p => new FileInfo(p)))
                 {
                     if (supported.Contains(file.Extension))
                     {
                         yield return file;
                     }
                 }
+            }
+        }
+    }
+
+    internal static void EnsureNoReparsePoints(string path)
+    {
+        for (var current = Path.GetFullPath(path); !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+        {
+            if ((File.Exists(current) || Directory.Exists(current))
+                && File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint))
+            {
+                throw new IOException($"Linked paths are not permitted for Foundry analysis: {current}");
             }
         }
     }

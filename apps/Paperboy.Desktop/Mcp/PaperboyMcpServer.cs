@@ -564,7 +564,7 @@ public static class PaperboyMcpServer
         var paths = args["sourcePaths"]?.AsArray()
             .Select(node => node?.GetValue<string>())
             .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => Path.GetFullPath(path!))
+            .Select(path => ValidatePath(path!, "sourcePaths"))
             .ToArray() ?? [];
         if (paths.Length == 0)
         {
@@ -580,7 +580,20 @@ public static class PaperboyMcpServer
             {
                 throw new ArgumentException($"Path is outside an allowed Yumlog agent root: {path}");
             }
+            if (!File.Exists(path) && !Directory.Exists(path))
+            {
+                throw new ArgumentException($"Source path does not exist: {path}");
+            }
+            try
+            {
+                FoundryLocalPipelineService.EnsureNoReparsePoints(path);
+            }
+            catch (IOException ex)
+            {
+                throw new ArgumentException(ex.Message, ex);
+            }
         }
+        args["sourcePaths"] = new JsonArray(paths.Select(path => (JsonNode?)JsonValue.Create(path)).ToArray());
     }
 
     private static CompressionLevel ParseCompression(string value) => value switch
