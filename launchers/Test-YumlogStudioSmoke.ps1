@@ -36,8 +36,9 @@ $smoke = Join-Path $bin 'StudioSmoke.exe'
 if ($LASTEXITCODE -ne 0) { throw "Studio native smoke failed (exit $LASTEXITCODE)." }
 
 # Reflection assertions extend the native contract without replacing the user's smoke host.
-# PowerShell 7.6+ uses .NET 10 and can load the same assembly as the .NET 10 smoke process.
-if ([Environment]::Version.Major -ge 10) {
+# Reflection requires PowerShell to run on the same .NET major as Yumlog.Native.
+# Older PowerShell hosts still execute the native smoke process above and skip this optional layer.
+if ([Environment]::Version.Major -ge 11) {
     $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $bin 'Yumlog.Native.dll'))
     $flags = [Reflection.BindingFlags]'Public,NonPublic,Instance,Static'
     $workspaceType = $assembly.GetType('Yumlog.Native.DesktopLibrary+Workspace', $true)
@@ -514,7 +515,7 @@ if ([Environment]::Version.Major -ge 10) {
     Assert-Profile ($null -eq $invalidVision.selectedSource.vision -and $null -eq $invalidVision.photoAnalysis[0].vision -and $invalidVision.artifacts.Count -eq 0) 'Source changes did not invalidate persisted vision evidence.'
     Write-Host 'Vision contract passed (defaults, validation, migration, no-provisioning readiness, authoritative SDK OCR, null unmeasured confidence, receipt/tag layers, cache persistence, source hashes and cache policy).'
 } else {
-    Write-Warning 'Additional in-process profile contract assertions require PowerShell 7.6+ (.NET 10). Native smoke and CLI selftests remain available.'
+    Write-Warning 'Additional in-process profile contract assertions require PowerShell on .NET 11. Native smoke and CLI self-tests remain available.'
 }
 
 if ($SkipUi) {
