@@ -14,7 +14,7 @@ and ASP.NET Core runtimes. The service references `Wingen.Image.Core` (Windows
 26100 SDK target) for image operations and reuses the Paperboy bundle service and
 Agent Card catalog. No desktop app or extension runner is launched. The image
 SDK uses Windows imaging APIs and Windows App Runtime; its optional OmniParser
-and Ollama providers must be separately installed and running on this host.
+and the DarbotLM/winlm OpenAI-compatible runtime must be separately installed and running on this host.
 No Node, Python, NativeAOT, or external ACP runtime is required for the host itself.
 
 ```powershell
@@ -169,7 +169,7 @@ requires **both** `WingenImage:EnableProvisioning=true` and
 It calls the SDK's real Windows readiness/provisioning APIs and does not
 override package capability, OS policy, hardware support, or applicability.
 Failures such as `0x80073D3B` are diagnostics, not readiness. Status and analysis
-never automatically provision Windows models or pull Ollama models.
+never automatically provision Windows models or pull WinLM models.
 
 `analyze` and `describe` accept exactly one of `path` or `imageBase64`:
 
@@ -210,8 +210,8 @@ not per-call arguments:
 | `DlmLib:Root` | derived from `DLM_LIB_ROOT`, normalized to a `dlm-lib` folder, then local Yumlog data |
 | `WingenImage:EnableProvisioning` | `false` |
 | `WingenImage:OmniParserEndpoint` | `http://127.0.0.1:9157` |
-| `WingenImage:LocalModelEndpoint` | `http://127.0.0.1:11434` |
-| `WingenImage:LocalModel` | `qwen3-vl:2b-instruct` (must already be installed locally) |
+| `WingenImage:LocalModelEndpoint` | `http://127.0.0.1:8004` |
+| `WingenImage:LocalModel` | `winlm-local` (stable DarbotLM/winlm local routing alias) |
 | `WingenImage:EnableOmniParser` | `true` |
 | `WingenImage:EnableLocalReview` | `true` |
 

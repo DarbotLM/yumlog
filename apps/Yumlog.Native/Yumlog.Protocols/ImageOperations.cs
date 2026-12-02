@@ -128,14 +128,14 @@ internal sealed class ImageOperations(IConfiguration configuration, OperationReg
 
     private ImageRequest Request()
     {
-        var model = configuration["WingenImage:LocalModel"] ?? "qwen3-vl:2b-instruct";
+        var model = configuration["WingenImage:LocalModel"] ?? "winlm-local";
         if (string.IsNullOrWhiteSpace(model) || model.Length > 256 || model.Any(char.IsControl)
             || model.Contains("cloud", StringComparison.OrdinalIgnoreCase))
             throw new ProtocolException(-32004, "WingenImage:LocalModel must identify an installed local, non-cloud model.", 503);
         return new ImageRequest
         {
             OmniParserEndpoint = Endpoint("OmniParserEndpoint", "http://127.0.0.1:9157"),
-            LocalModelEndpoint = Endpoint("LocalModelEndpoint", "http://127.0.0.1:11434"),
+            LocalModelEndpoint = Endpoint("LocalModelEndpoint", "http://127.0.0.1:8004"),
             LocalModel = model,
             EnableOmniParser = configuration.GetValue("WingenImage:EnableOmniParser", true),
             EnableLocalReview = configuration.GetValue("WingenImage:EnableLocalReview", true),

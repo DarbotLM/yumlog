@@ -150,7 +150,7 @@ if ([Environment]::Version.Major -ge 11) {
     Assert-Profile ($initial.settings.imageAnalysisMode -eq 'ocr') 'Isolated workspaces must default to OCR-only without local-model calls.'
     Assert-Profile ($visionType.GetMethod('defaultMode', $flags).Invoke($null, @('windows')) -eq 'vision') 'Real Windows profiles must default to vision.'
     Assert-Profile ($visionType.GetMethod('defaultMode', $flags).Invoke($null, @('onedrive')) -eq 'vision') 'Real OneDrive profiles must default to vision.'
-    Assert-Profile ($initial.settings.omniParserEndpoint -eq 'http://127.0.0.1:9157' -and $initial.settings.localVisionEndpoint -eq 'http://127.0.0.1:11434' -and $initial.settings.visionModel -eq 'qwen3-vl:2b-instruct') 'Vision defaults must select the explicit non-thinking local model.'
+    Assert-Profile ($initial.settings.omniParserEndpoint -eq 'http://127.0.0.1:9157' -and $initial.settings.localVisionEndpoint -eq 'http://127.0.0.1:8004' -and $initial.settings.visionModel -eq 'winlm-local') 'Vision defaults must select the DarbotLM/winlm local alias.'
     $beforeStatusFiles = @(Get-ChildItem -LiteralPath $librariesRoot -File -Recurse | ForEach-Object FullName) -join '|'
     $visionStatus = (Invoke-LibraryCommand $libraries 'visionStatus').data
     Assert-Profile ($visionStatus.schema -eq 'urn:wingen.image:status:v1' -and -not $visionStatus.provisioningAttempted) 'Vision status did not return the SDK readiness receipt.'

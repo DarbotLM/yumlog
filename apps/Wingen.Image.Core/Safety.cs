@@ -24,7 +24,7 @@ internal static class Safety
             || uri.Scheme != "http" || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0
             || uri.AbsolutePath != "/" || !IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address)
             || !IPAddress.IsLoopback(address))
-            throw new ArgumentException("Endpoints must be plain HTTP loopback IP origins (e.g. http://127.0.0.1:11434); DNS names, credentials, paths and redirects are not accepted.");
+            throw new ArgumentException("Endpoints must be plain HTTP loopback IP origins (e.g. http://127.0.0.1:8004); DNS names, credentials, paths and redirects are not accepted.");
         return uri;
     }
 
@@ -37,7 +37,7 @@ internal static class Safety
         Endpoint(request.LocalModelEndpoint);
         if (string.IsNullOrWhiteSpace(request.LocalModel) || request.LocalModel.Length > 256 || request.LocalModel.Any(char.IsControl))
             throw new ArgumentException("LocalModel must be a nonempty local model identifier of at most 256 characters.");
-        // Ollama can route explicitly cloud-marked model names remotely; never request those.
+        // Refuse explicitly cloud-routed model aliases; WinLM must remain a local-only runtime.
         if (request.LocalModel.Contains("cloud", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Cloud model identifiers are not allowed.");
     }

@@ -181,7 +181,7 @@ module private Responses =
             capability "local-auth-envelope" "implemented" "Loopback-first API-key capable ACP/APIM envelope validation is available."
             capability "legacy-context-contracts" "implemented" "Legacy Adaptive Context resources and prompts remain available; these are not Agent Client Protocol."
             capability "agent-client-protocol" "implemented" "ACP v1 stdio/HTTP bridge; execution requires an explicitly configured runtime. Permissions default to deny."
-            capability "apim-orchestration" "implemented" "Validated local registry dispatch; unavailable OCR/Foundry backends return explicit errors, never accepted placeholders."
+            capability "apim-orchestration" "implemented" "Validated local registry dispatch; unavailable OCR/Foundry/WinLM backends return explicit errors, never accepted placeholders."
             capability "mcp-transports" "implemented" "Stateless Streamable HTTP (JSON/SSE) and legacy connection-routed SSE."
             capability "dlm-library-discovery" "implemented" "BitNet and local language-model services resolve beneath an operator-controlled dlm-lib root."
             capability "agent-plugin" "implemented" "OpenAI plugin manifest v1 compatibility and executable OpenAPI operations; not a claim of universal plugin certification."

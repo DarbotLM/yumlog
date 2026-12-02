@@ -15,8 +15,8 @@ open Yumlog.Native.Mdkg
 module StudioVision =
     let defaultMode folderMode = if folderMode = "isolated" then "ocr" else "vision"
     let defaultOmniParserEndpoint = "http://127.0.0.1:9157"
-    let defaultLocalVisionEndpoint = "http://127.0.0.1:11434"
-    let defaultModel = "qwen3-vl:2b-instruct"
+    let defaultLocalVisionEndpoint = "http://127.0.0.1:8004"
+    let defaultModel = "winlm-local"
 
     let validateMode mode =
         if mode <> "ocr" && mode <> "vision" then invalidArg "imageAnalysisMode" "Image analysis mode must be 'ocr' or 'vision'."

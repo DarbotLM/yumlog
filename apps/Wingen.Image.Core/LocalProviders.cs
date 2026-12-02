@@ -43,22 +43,21 @@ internal static class LocalProviders
         try
         {
             var endpoint = Safety.Endpoint(review ? request.LocalModelEndpoint : request.OmniParserEndpoint);
-            using var json = await Safety.HttpJsonAsync(endpoint, review ? "api/tags" : "probe/", null, 2 * 1024 * 1024, deadline.Token).ConfigureAwait(false);
+            using var json = await Safety.HttpJsonAsync(endpoint, review ? "v1/models" : "probe/", null, 2 * 1024 * 1024, deadline.Token).ConfigureAwait(false);
             if (review)
             {
-                if (!json.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array)
-                    throw new InvalidDataException("Ollama /api/tags response has no models array.");
+                if (!json.RootElement.TryGetProperty("data", out var models) || models.ValueKind != JsonValueKind.Array)
+                    throw new InvalidDataException("WinLM /v1/models response has no data array.");
                 var match = models.EnumerateArray().FirstOrDefault(model =>
-                    (model.TryGetProperty("name", out var name) && name.GetString() == request.LocalModel)
-                    || (model.TryGetProperty("model", out var id) && id.GetString() == request.LocalModel));
+                    model.TryGetProperty("id", out var id) && id.GetString() == request.LocalModel);
                 if (match.ValueKind == JsonValueKind.Undefined)
                 {
                     provider.Status = "blocked";
-                    provider.Message = $"Model '{request.LocalModel}' is not present in the local /api/tags inventory. The SDK never downloads models.";
+                    provider.Message = $"Model '{request.LocalModel}' is not present in WinLM /v1/models. The SDK never downloads models.";
                     return provider;
                 }
-                if (HasRemoteMetadata(match)) throw new InvalidDataException("Model inventory exposes remote/cloud routing metadata; inference refused.");
-                provider.Message = "Model is installed in local Ollama /api/tags; this is not a claim that it is currently loaded or inference-ready.";
+                if (HasRemoteMetadata(match)) throw new InvalidDataException("WinLM model inventory exposes remote/cloud routing metadata; inference refused.");
+                provider.Message = "Model is exposed by local DarbotLM/winlm /v1/models; this is not a claim that it is currently loaded or inference-ready.";
             }
             else
             {
@@ -221,24 +220,35 @@ internal static class LocalProviders
                 JsonElement? responseRaw = null;
                 try
                 {
-                    using var response = await Safety.HttpJsonAsync(Safety.Endpoint(request.LocalModelEndpoint), "api/chat", new
+                    using var response = await Safety.HttpJsonAsync(Safety.Endpoint(request.LocalModelEndpoint), "v1/chat/completions", new
                     {
-                        model = request.LocalModel, stream = false, format = ReviewSchema(image.Source.Sha256, batch), think = false,
-                        messages = new[] { new { role = "user", content = ReviewPrompt(image.Source, input, batch), images = new[] { Convert.ToBase64String(overview) } } },
-                        options = new { temperature = 0, num_predict = 2048, num_ctx = 8192, seed = 0 }
+                        model = request.LocalModel, stream = false,
+                        response_format = new { type = "json_object" },
+                        messages = new[] { new
+                        {
+                            role = "user",
+                            content = new object[]
+                            {
+                                new { type = "text", text = ReviewPrompt(image.Source, input, batch) },
+                                new { type = "image_url", image_url = new { url = "data:image/png;base64," + Convert.ToBase64String(overview), detail = "high" } }
+                            }
+                        } },
+                        temperature = 0, max_tokens = 2048, seed = 0
                     }, 4 * 1024 * 1024, batchDeadline.Token).ConfigureAwait(false);
                     responseRaw = response.RootElement.Clone();
                     var root = response.RootElement;
-                    if (root.TryGetProperty("total_duration", out var duration) && duration.TryGetInt64(out long ns)) report.ModelTotalDurationNs = ns;
-                    if (root.TryGetProperty("prompt_eval_count", out var promptCount) && promptCount.TryGetInt32(out int pc)) report.PromptTokens = pc;
-                    if (root.TryGetProperty("eval_count", out var outputCount) && outputCount.TryGetInt32(out int oc)) report.OutputTokens = oc;
-                    if (root.TryGetProperty("done_reason", out var reason)) report.DoneReason = reason.GetString();
-                    if (root.TryGetProperty("error", out var error)) throw new InvalidDataException("Ollama error: " + error);
-                    if (!root.TryGetProperty("done", out var done) || done.ValueKind != JsonValueKind.True)
-                        throw new InvalidDataException("Ollama response was not a completed non-streaming generation.");
-                    if (report.DoneReason == "length") throw new InvalidDataException("Output limit reached; truncated batch rejected.");
-                    if (Safety.Text(root, "model", 256) != request.LocalModel) throw new InvalidDataException("Response model differs from requested model.");
-                    using var parsed = JsonDocument.Parse(Safety.Text(root.GetProperty("message"), "content", 262144), new JsonDocumentOptions { MaxDepth = 32 });
+                    if (root.TryGetProperty("error", out var error)) throw new InvalidDataException("WinLM error: " + error);
+                    if (root.TryGetProperty("usage", out var usage))
+                    {
+                        if (usage.TryGetProperty("prompt_tokens", out var promptTokens) && promptTokens.TryGetInt32(out int pc)) report.PromptTokens = pc;
+                        if (usage.TryGetProperty("completion_tokens", out var completionTokens) && completionTokens.TryGetInt32(out int cc)) report.OutputTokens = cc;
+                    }
+                    if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+                        throw new InvalidDataException("WinLM response has no chat choices.");
+                    var choice = choices[0];
+                    if (choice.TryGetProperty("finish_reason", out var reason)) report.DoneReason = reason.GetString();
+                    if (report.DoneReason == "length") throw new InvalidDataException("WinLM output limit reached; truncated batch rejected.");
+                    using var parsed = JsonDocument.Parse(Safety.Text(choice.GetProperty("message"), "content", 262144), new JsonDocumentOptions { MaxDepth = 32 });
                     var accepted = new Review { SourceImageSha256 = image.Source.Sha256, Model = request.LocalModel };
                     ValidateReview(parsed.RootElement, accepted, tags, report.RequestedTagIds.ToHashSet(StringComparer.Ordinal));
                     report.Status = accepted.Status;

@@ -199,6 +199,31 @@ module DesktopLibrary =
             elif configured.Length > 0 then configured[0]
             else Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DarbotLabs", "Yumlog", "dlm-lib")
 
+    let private detectGenAudioRoot dlm =
+        firstExistingPath [|
+            Environment.GetEnvironmentVariable("GEN_AUDIO_ROOT") |> orEmptyIfNull
+            Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_ROOT") |> orEmptyIfNull
+            @"G:\gen-audio"; @"D:\gen-audio"; @"E:\gen-audio"
+            Path.Combine(dlm, "services", "gen-audio")
+            Path.Combine(dlm, "gen-audio")
+        |]
+
+    let private detectVibeVoiceModel dlm =
+        firstExistingPath [|
+            Environment.GetEnvironmentVariable("GEN_AUDIO_VIBEVOICE_ASR_MODEL") |> orEmptyIfNull
+            Path.Combine(dlm, "models", "vibevoice-asr-hf")
+            Path.Combine(dlm, "models", "VibeVoice-ASR")
+        |]
+
+    let private detectGenAudioPython root =
+        let candidates =
+            [| Environment.GetEnvironmentVariable("GEN_AUDIO_PYTHON") |> orEmptyIfNull
+               Path.Combine(root, ".venv-kokoro-onnx", "Scripts", "python.exe")
+               Path.Combine(root, ".venv", "Scripts", "python.exe")
+               commandOnPath "python"
+               commandOnPath "py" |]
+        candidates |> Array.tryFind existingFile |> Option.defaultValue ""
+
     let private key (path: string) =
         path.ToUpperInvariant() |> Encoding.UTF8.GetBytes |> SHA256.HashData |> Convert.ToHexStringLower
 
@@ -293,11 +318,17 @@ module DesktopLibrary =
     type Workspace(root: string) =
         let folders = StudioProfile.workspaceFolders root
         let profile = StudioProfile.Manager(root, folders)
+        let dlmRoot = detectDlmLibRoot ()
+        let genAudioRoot = detectGenAudioRoot dlmRoot
         let settings =
             { OutputDirectory = folders.Documents; ScreenshotDirectory = folders.Screenshots; CardSize = "studio"
-              DlmLibRoot = detectDlmLibRoot ()
+              DlmLibRoot = dlmRoot
               FfmpegPath = ""; WhisperPath = ""; WhisperModel = ""
-              GenAudioPython = ""; GenAudioRoot = ""; GenAudioEngine = ""; GenAudioVoice = ""; VibeVoiceModel = ""
+              GenAudioPython = detectGenAudioPython genAudioRoot
+              GenAudioRoot = genAudioRoot
+              GenAudioEngine = Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_ENGINE") |> orEmptyIfNull |> fun value -> if String.IsNullOrWhiteSpace(value) then "kokoro_onnx" else value
+              GenAudioVoice = Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_VOICE") |> orEmptyIfNull |> fun value -> if String.IsNullOrWhiteSpace(value) then "kokoro_onnx.af_heart" else value
+              VibeVoiceModel = detectVibeVoiceModel dlmRoot
               ImageAnalysisMode = StudioVision.defaultMode folders.Mode; OmniParserEndpoint = StudioVision.defaultOmniParserEndpoint
               LocalVisionEndpoint = StudioVision.defaultLocalVisionEndpoint; VisionModel = StudioVision.defaultModel
               BitNetEndpoint = "http://127.0.0.1:5118/bitnet"; WingenEndpoint = "http://127.0.0.1:5118/wingen" }
@@ -312,10 +343,29 @@ module DesktopLibrary =
                         ScreenshotDirectory = StudioProfile.migrateScreenshotDirectory folders.Screenshots library.Settings.ScreenshotDirectory
                         OutputDirectory = StudioProfile.migrateOutputDirectory root folders.Documents library.Settings.OutputDirectory
                         DlmLibRoot = if String.IsNullOrWhiteSpace library.Settings.DlmLibRoot then settings.DlmLibRoot else library.Settings.DlmLibRoot
+                        GenAudioPython =
+                            if String.IsNullOrWhiteSpace library.Settings.GenAudioPython
+                               || (StudioProfile.samePath library.Settings.GenAudioRoot settings.GenAudioRoot
+                                   && String.Equals(library.Settings.GenAudioPython, commandOnPath "python", StringComparison.OrdinalIgnoreCase)
+                                   && not (String.IsNullOrWhiteSpace settings.GenAudioPython))
+                            then settings.GenAudioPython
+                            else library.Settings.GenAudioPython
+                        GenAudioRoot = if String.IsNullOrWhiteSpace library.Settings.GenAudioRoot then settings.GenAudioRoot else library.Settings.GenAudioRoot
+                        GenAudioEngine = if String.IsNullOrWhiteSpace library.Settings.GenAudioEngine then settings.GenAudioEngine else library.Settings.GenAudioEngine
+                        GenAudioVoice = if String.IsNullOrWhiteSpace library.Settings.GenAudioVoice then settings.GenAudioVoice else library.Settings.GenAudioVoice
+                        VibeVoiceModel = if String.IsNullOrWhiteSpace library.Settings.VibeVoiceModel then settings.VibeVoiceModel else library.Settings.VibeVoiceModel
                         ImageAnalysisMode = if String.IsNullOrEmpty library.Settings.ImageAnalysisMode then settings.ImageAnalysisMode else library.Settings.ImageAnalysisMode
                         OmniParserEndpoint = if String.IsNullOrEmpty library.Settings.OmniParserEndpoint then settings.OmniParserEndpoint else library.Settings.OmniParserEndpoint
-                        LocalVisionEndpoint = if String.IsNullOrEmpty library.Settings.LocalVisionEndpoint then settings.LocalVisionEndpoint else library.Settings.LocalVisionEndpoint
-                        VisionModel = if String.IsNullOrEmpty library.Settings.VisionModel then settings.VisionModel else library.Settings.VisionModel
+                        LocalVisionEndpoint =
+                            if String.IsNullOrWhiteSpace library.Settings.LocalVisionEndpoint
+                               || String.Equals(library.Settings.LocalVisionEndpoint, "http://127.0.0.1:11434", StringComparison.OrdinalIgnoreCase)
+                            then settings.LocalVisionEndpoint
+                            else library.Settings.LocalVisionEndpoint
+                        VisionModel =
+                            if String.IsNullOrWhiteSpace library.Settings.VisionModel
+                               || String.Equals(library.Settings.VisionModel, "qwen3-vl:2b-instruct", StringComparison.OrdinalIgnoreCase)
+                            then settings.VisionModel
+                            else library.Settings.VisionModel
                         BitNetEndpoint = if String.IsNullOrEmpty library.Settings.BitNetEndpoint then settings.BitNetEndpoint else library.Settings.BitNetEndpoint
                         WingenEndpoint = if String.IsNullOrEmpty library.Settings.WingenEndpoint then settings.WingenEndpoint else library.Settings.WingenEndpoint }
                 SelectedProjectId = orEmptyIfNull library.SelectedProjectId
@@ -404,15 +454,42 @@ module DesktopLibrary =
             let vibeModels =
                 [| Environment.GetEnvironmentVariable("GEN_AUDIO_VIBEVOICE_ASR_MODEL") |> orEmptyIfNull
                    Path.Combine(models, "vibevoice"); Path.Combine(dlm, "vibevoice")
+                   Path.Combine(models, "vibevoice-asr-hf"); Path.Combine(dlm, "models", "vibevoice-asr-hf")
+                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "huggingface", "hub", "models--microsoft--VibeVoice-ASR")
                    if state.Settings.VibeVoiceModel <> "" then state.Settings.VibeVoiceModel |]
                 |> Array.filter existingDirectory |> Array.distinct
+            let genAudioRoot =
+                [| Environment.GetEnvironmentVariable("GEN_AUDIO_ROOT") |> orEmptyIfNull
+                   Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_ROOT") |> orEmptyIfNull
+                   @"G:\gen-audio"; @"D:\gen-audio"; @"E:\gen-audio"
+                   Path.Combine(services, "gen-audio"); Path.Combine(dlm, "gen-audio")
+                   if state.Settings.GenAudioRoot <> "" then state.Settings.GenAudioRoot |]
+                |> Array.filter existingDirectory |> Array.distinct
+                |> Array.tryHead |> Option.defaultValue ""
+            let kokoroPython = Path.Combine(genAudioRoot, ".venv-kokoro-onnx", "Scripts", "python.exe")
+            let selectedPython =
+                if existingFile kokoroPython then kokoroPython
+                else Array.tryHead pythonCandidates |> Option.defaultValue state.Settings.GenAudioPython
+            let voiceCandidates =
+                if existingDirectory (Path.Combine(genAudioRoot, "voices", "kokoro_onnx")) then
+                    Directory.GetFiles(Path.Combine(genAudioRoot, "voices", "kokoro_onnx"), "*.json")
+                    |> Array.map (fun file -> "kokoro_onnx." + Path.GetFileNameWithoutExtension(file))
+                else [||]
+            let selectedVoice =
+                [| Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_VOICE") |> orEmptyIfNull
+                   "kokoro_onnx.af_heart"
+                   yield! voiceCandidates |]
+                |> Array.tryFind (fun voice -> voice = "kokoro_onnx.af_heart" || voiceCandidates |> Array.contains voice)
+                |> Option.defaultValue state.Settings.GenAudioVoice
             let fields =
                 {| dlmLibRoot = dlm
                    ffmpegPath = Array.tryHead ffmpegCandidates |> Option.defaultValue state.Settings.FfmpegPath
                    whisperPath = Array.tryHead whisperCandidates |> Option.defaultValue state.Settings.WhisperPath
                    whisperModel = Array.tryHead whisperModels |> Option.defaultValue state.Settings.WhisperModel
-                   genAudioPython = Array.tryHead pythonCandidates |> Option.defaultValue state.Settings.GenAudioPython
-                   genAudioRoot = Array.tryHead genAudioRoots |> Option.defaultValue state.Settings.GenAudioRoot
+                   genAudioPython = selectedPython
+                   genAudioRoot = genAudioRoot
+                   genAudioEngine = if String.IsNullOrWhiteSpace(state.Settings.GenAudioEngine) then (Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_ENGINE") |> orEmptyIfNull |> fun value -> if value = "" then "kokoro_onnx" else value) else state.Settings.GenAudioEngine
+                   genAudioVoice = if String.IsNullOrWhiteSpace(state.Settings.GenAudioVoice) then selectedVoice else state.Settings.GenAudioVoice
                    vibeVoiceModel = Array.tryHead vibeModels |> Option.defaultValue state.Settings.VibeVoiceModel |}
             {| fields = fields
                candidates =
@@ -423,7 +500,11 @@ module DesktopLibrary =
                        @"E:\dlm-lib"; @"D:\dlm-lib"; @"G:\dlm-lib" |]
                     |> Array.filter (String.IsNullOrWhiteSpace >> not) |> Array.distinct
                    ffmpegPath = ffmpegCandidates; whisperPath = whisperCandidates; whisperModel = whisperModels
-                   genAudioPython = pythonCandidates; genAudioRoot = genAudioRoots; vibeVoiceModel = vibeModels
+                   genAudioPython = [| selectedPython; yield! pythonCandidates |] |> Array.distinct
+                   genAudioRoot = [| genAudioRoot; yield! genAudioRoots |] |> Array.distinct
+                   genAudioEngine = [| fields.genAudioEngine; "kokoro_onnx"; "vibevoice_realtime" |] |> Array.distinct
+                   genAudioVoice = [| fields.genAudioVoice; yield! voiceCandidates |] |> Array.distinct
+                   vibeVoiceModel = [| Path.Combine(models, "vibevoice-asr-hf"); yield! vibeModels |] |> Array.distinct
                    bitNetEndpoint = [| state.Settings.BitNetEndpoint; "http://127.0.0.1:5118/bitnet" |] |> Array.distinct
                    wingenEndpoint = [| state.Settings.WingenEndpoint; "http://127.0.0.1:5118/wingen" |] |> Array.distinct |}
                apimPort = 5118
@@ -1170,6 +1251,8 @@ module DesktopLibrary =
                         WhisperModel = pick detection.fields.whisperModel current.WhisperModel
                         GenAudioPython = pick detection.fields.genAudioPython current.GenAudioPython
                         GenAudioRoot = pick detection.fields.genAudioRoot current.GenAudioRoot
+                        GenAudioEngine = pick detection.fields.genAudioEngine current.GenAudioEngine
+                        GenAudioVoice = pick detection.fields.genAudioVoice current.GenAudioVoice
                         VibeVoiceModel = pick detection.fields.vibeVoiceModel current.VibeVoiceModel
                         BitNetEndpoint = pick "http://127.0.0.1:5118/bitnet" current.BitNetEndpoint
                         WingenEndpoint = pick "http://127.0.0.1:5118/wingen" current.WingenEndpoint }

@@ -143,7 +143,8 @@ internal static class SelfTest
                 using var data = JsonDocument.Parse("{\"sourceImageSha256\":\"different\"}");
                 Refuses(() => LocalProviders.ValidateReview(data.RootElement, new() { SourceImageSha256 = image.Source.Sha256 }, [tag], ["known"]));
             });
-            Check("instruct-model-default", () => Assert(new ImageRequest().LocalModel == "qwen3-vl:2b-instruct"));
+            Check("winlm-model-default", () => Assert(new ImageRequest().LocalModel == "winlm-local"
+                && new ImageRequest().LocalModelEndpoint == "http://127.0.0.1:8004"));
             Check("review-all-parser-regions-not-first-24", () =>
             {
                 var regions = Enumerable.Range(0, 68).Select(i =>
