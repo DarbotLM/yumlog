@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to Yumlog are recorded here. Versions follow `major.minor.patch`, and the product version is
+kept in sync across every app project by `toolbox.ps1 -Step Uprev`.
+
+## 0.9.0 - 2026-12-01
+
+This release moves the product version from the in-source `0.7.2` to `0.9.0` for all components
+(`Yumlog.Native`, `Yumlog.Native.Cli`, `Paperboy`, `Paperboy.Mcp`, `Yumlog.APIM.Service`,
+`Yumlog.WidgetStudio`, `Yumlog.Protocols`, `Wingen.Image.Core`, `wingen.image`, the NPU emulator package, and the
+`Yumlog.Native` MSIX manifest). The last published GitHub release is `v0.7.1`; no `0.8.x` version appears in the
+source history, and `0.7.2` was never tagged. The changes below are the commits since `v0.7.1`.
+
+The `0.9.0` build installed under `%LOCALAPPDATA%\DarbotLabs\Yumlog\0.9.0` was produced from commit `41d87b6`
+(2026-11-25), which is an ancestor of this release. Commits listed from 2026-11-26 onward landed after that build.
+
+### Added
+
+- Graded workspace harvest (`a61dbb3`) and a side-by-side image vision provider comparison in Yumlog Studio (`a34cd20`).
+- Yumlog product website with a dedicated `/wiki/` route, a navigable Studio wiki deck, front/back documentation cards
+  and sidebar section navigation (2026-11-26 to 2026-11-28).
+- Cross-platform Yumshot window attachments with Paperboy integration, plus Wayland and macOS capture verification
+  (2026-11-29).
+- Data-preserving MSIX package revisions (`41d87b6`), verified screenshot gallery and production installation, and
+  bundled media probing required for production installs (2026-11-25).
+- Yumlog Studio card runtime brought forward (`822d86a`).
+
+### Changed
+
+- Wingen image SDK and CLI use the shared `YumlogDotnetTfm` target selection so production builds work on both the
+  .NET 10 and 11 SDKs (`00f4309`, `3f8e52c`).
+- The Studio screenshot gallery resolves per Windows user (`163da68`).
+- Studio smoke and APIM round-trip scripts are StrictMode-safe (`6c2b6ac`, `ea8b6d2`, `26a5683`).
+- Product version and docs updated to 0.9.0 (README, `docs/NATIVE-CLI.md`, Paperboy and Native guides).
+
+### Fixed and hardened
+
+- The production installer verifies every component payload and native assembly against `release-manifest.json`
+  before replacing an existing install (`f2e5dc6`).
+- Paperboy tagging rejects linked (reparse) paths before validation and again at file open, keeping read-only HTTP
+  analysis inside allowlisted roots (`b65be8d`).
+- Harvest similarity graphs are bounded: exact duplicates use star edges and non-exact candidates keep a
+  deterministic global top-N (`fd10ec8`).
+- Paperboy Agent Card JSON repaired so card and extension catalogs parse (`40c45d9`).
+
+## 0.7.1
+
+Last published release. See the `v0.7.1` GitHub release and tag.

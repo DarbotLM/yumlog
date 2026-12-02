@@ -32,6 +32,12 @@ $exe = ".\apps\Yumlog.Native\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.2
 | `models` | List installed on-device models |
 | `speak` | Render narration through gen-audio (`render_speech`) and verify its receipt |
 | `transcribe` | Transcribe a WAV with gen-audio VibeVoice ASR into a receipt and optional SRT |
+| `version` / `--version` | Print `Yumlog <version> (<version>+<commit>)` (0.9.0 prints `Yumlog 0.9.0 (0.9.0+<commit>)`) |
+| `readiness` | Report whether the selected OCR mode is ready (`--ocr` accepts `none`, `auto`, `windows-ai`, `raw-com` or `npu-emulated`) |
+| `handoff` | Analyze existing images and emit a portable, hash-verified handoff (`--input`, `--out-dir`, optional `--resume`) |
+| `extensions list` / `extensions mcp` / `extensions validate` | Inspect and validate the extension catalog (`list`, `mcp`, `validate`) |
+| `update-check` | Compare the running version with the latest GitHub release (details below) |
+| `specs` | Capture a settings page (default `ms-settings:about`) and write a system-specs JSON (details below) |
 
 ### harvest
 
