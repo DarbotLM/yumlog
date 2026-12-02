@@ -18,6 +18,8 @@ kept in sync across every app project by `toolbox.ps1 -Step Uprev`.
 - `Install-YumlogProduction.ps1` stops running `Yumlog.Native`, `Paperboy`,
   `Yumlog.APIM.Service`, and `Yumlog.WidgetStudio` processes before `-Force`
   replacement to prevent file-lock failures during in-place upgrades.
+- Upgraded `plugins/yumshot` to `0.2.0` on **Pillow 13.0.0** and **MCP SDK 2.3.0** (`MCPServer`), plus `platformdirs>=4.14.8`, `pyperclip>=1.11.0`, `pywin32>=312`, and `setuptools>=84.0`.
+- Upgraded `website/` (`yumlog-studio-wiki`) to **github-slugger 2.0.0** (ESM-compatible loader in `semantic-cards.js`) and verified Docusaurus production build.
 - Aligned Gen-Audio Studio Local Tools integration with `DarbotLM/gen-audio v0.8.0`
   and the unified Python 3.15.2 `py315-2026.12.02` speech wheel stack (`DarbotLM/fonnx`).
 

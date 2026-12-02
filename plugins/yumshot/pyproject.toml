@@ -1,23 +1,23 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=84.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "yumlog-yumshot"
-version = "0.1.0"
+version = "0.2.0"
 description = "Share one reviewed app window with a local MCP client"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE.txt"]
 readme = "README.md"
 dependencies = [
-  "Pillow>=12.1",
-  "platformdirs>=4",
-  "pyperclip>=1.9",
-  "mcp>=1.12,<2",
-  "pywin32>=306; sys_platform == 'win32'",
-  "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
-  "pyobjc-framework-ApplicationServices>=10; sys_platform == 'darwin'",
+  "Pillow>=13.0.0",
+  "platformdirs>=4.14.8",
+  "pyperclip>=1.11.0",
+  "mcp>=2.3.0,<3",
+  "pywin32>=312; sys_platform == 'win32'",
+  "pyobjc-framework-Quartz>=13.1; sys_platform == 'darwin'",
+  "pyobjc-framework-ApplicationServices>=13.1; sys_platform == 'darwin'",
   "dbus-next>=0.2.3; sys_platform == 'linux'",
 ]
 

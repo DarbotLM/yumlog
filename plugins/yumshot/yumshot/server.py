@@ -5,13 +5,13 @@ import json
 import sys
 from uuid import UUID
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import ImageContent, TextContent
 from PIL import Image
 
 from .core import attachment_dir, TEXT_LIMIT
 
-server = FastMCP("Yumshot")
+server = MCPServer("Yumshot")
 
 
 def contents(shot_id):

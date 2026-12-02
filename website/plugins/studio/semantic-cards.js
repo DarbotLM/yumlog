@@ -2,7 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
-const Slugger = require('github-slugger');
+const sluggerMod = require('github-slugger');
+const Slugger = sluggerMod.default || sluggerMod;
 const Ajv = require('ajv');
 const addFormats = require('ajv-formats');
 
