@@ -121,6 +121,21 @@ module private Paths =
     let combine root segments =
         Path.Combine(Array.append [| root |] segments)
 
+    let dlmLibRoot (configuration: IConfiguration) =
+        let configured = configuration["DlmLib:Root"]
+        let environmentRoot = Environment.GetEnvironmentVariable("DLM_LIB_ROOT")
+        let normalizeDlm value =
+            if String.IsNullOrWhiteSpace(value) then ""
+            elif String.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(value)), "dlm-lib", StringComparison.OrdinalIgnoreCase) then Path.GetFullPath(value)
+            else Path.GetFullPath(Path.Combine(value, "dlm-lib"))
+        let candidates =
+            [ normalizeDlm configured; normalizeDlm environmentRoot; @"E:\dlm-lib"; @"D:\dlm-lib"; @"G:\dlm-lib"
+              Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DarbotLabs", "Yumlog", "dlm-lib") ]
+            |> List.filter (String.IsNullOrWhiteSpace >> not)
+        candidates
+        |> List.tryFind Directory.Exists
+        |> Option.defaultWith (fun () -> List.head candidates |> Path.GetFullPath)
+
 module private Responses =
     let private endpoint method path description =
         {| method = method; path = path; description = description |}
@@ -133,6 +148,8 @@ module private Responses =
             endpoint "GET" "/ready" "Alias for /readiness."
             endpoint "GET" "/version" "Build, runtime, and process version metadata."
             endpoint "GET" "/capabilities" "Service capabilities and integration contracts."
+            endpoint "GET" "/bitnet" "DLM library and BitNet service readiness."
+            endpoint "GET" "/wingen" "Windows and local wingen.image provider readiness."
             endpoint "GET" "/acp/resources" "Lists legacy Adaptive Context resources (not Agent Client Protocol)."
             endpoint "POST" "/acp/resources/read" "Reads a legacy resource using the local auth envelope."
             endpoint "GET" "/acp/tools" "Lists local tools with validated input schemas."
@@ -166,6 +183,7 @@ module private Responses =
             capability "agent-client-protocol" "implemented" "ACP v1 stdio/HTTP bridge; execution requires an explicitly configured runtime. Permissions default to deny."
             capability "apim-orchestration" "implemented" "Validated local registry dispatch; unavailable OCR/Foundry backends return explicit errors, never accepted placeholders."
             capability "mcp-transports" "implemented" "Stateless Streamable HTTP (JSON/SSE) and legacy connection-routed SSE."
+            capability "dlm-library-discovery" "implemented" "BitNet and local language-model services resolve beneath an operator-controlled dlm-lib root."
             capability "agent-plugin" "implemented" "OpenAI plugin manifest v1 compatibility and executable OpenAPI operations; not a claim of universal plugin certification."
         |]
 
@@ -219,6 +237,8 @@ module private Responses =
             apimRoute "/acp/tools/call" "POST" "apim.route.invoke" "ACP tool invocation route." true
             apimRoute "/acp/resources/read" "POST" "apim.route.invoke" "ACP resource read route." true
             apimRoute "/acp/prompts/get" "POST" "apim.route.invoke" "ACP prompt get route." true
+            apimRoute "/bitnet" "GET" "bitnet.readiness" "DLM library and BitNet service readiness." false
+            apimRoute "/wingen" "GET" "wingen.image.status" "Native wingen.image readiness." false
         |]
 
     let mdkgLayers =
@@ -503,6 +523,40 @@ module Program =
                         uptimeSeconds = state.UptimeSeconds(now)
                         worker = state.Snapshot()
                     |})))
+        |> ignore
+
+        app.MapGet(
+            "/bitnet",
+            Func<IConfiguration, IResult>(fun configuration ->
+                let root = Paths.dlmLibRoot configuration
+                let serviceRoot = Path.Combine(root, "services", "bitnet")
+                let modelsRoot = Path.Combine(root, "models", "bitnet")
+                Results.Ok(
+                    {| schema = "urn:yumlog:bitnet:readiness:v1"
+                       service = "bitnet"
+                       status = if Directory.Exists(serviceRoot) || Directory.Exists(modelsRoot) then "configured" else "unavailable"
+                       port = 5118
+                       endpoint = "http://127.0.0.1:5118/bitnet"
+                       dlmLibRoot = root
+                       serviceRoot = serviceRoot
+                       modelsRoot = modelsRoot
+                       serviceExists = Directory.Exists(serviceRoot)
+                       modelsExist = Directory.Exists(modelsRoot) |})))
+        |> ignore
+
+        app.MapGet(
+            "/wingen",
+            Func<HttpContext, Task<IResult>>(fun ctx ->
+                task {
+                    let! status =
+                        ctx.RequestServices.GetRequiredService<OperationRegistry>()
+                            .InvokeAsync("wingen.image.status", JsonObject(), ctx.RequestAborted)
+                    return Results.Ok(
+                        {| schema = "urn:yumlog:wingen:readiness:v1"
+                           service = "wingen.image"
+                           endpoint = "http://127.0.0.1:5118/wingen"
+                           status = status |})
+                }))
         |> ignore
 
         app.MapGet("/readiness", Func<ServiceRuntimeState, IResult>(readinessResult)) |> ignore

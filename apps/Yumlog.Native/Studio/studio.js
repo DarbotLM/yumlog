@@ -77,6 +77,28 @@ const previews = new Map();
 let imagePreviewSequence = 0;
 let imageVisionStatus = null;
 let harvestResult = null;
+let localToolDetection = null;
+const settingsDefinitions = [
+  ["Workspace", [
+    ["outputDirectory", "Output directory"], ["screenshotDirectory", "Screenshot photo directory"],
+    ["dlmLibRoot", "Distributed language model library (dlm-lib)"]
+  ]],
+  ["Capture and recording", [
+    ["ffmpegPath", "FFmpeg executable"], ["whisperPath", "whisper.cpp executable"], ["whisperModel", "Whisper model file"]
+  ]],
+  ["Audio and narration", [
+    ["genAudioPython", "gen-audio Python executable"], ["genAudioRoot", "gen-audio checkout folder"],
+    ["genAudioEngine", "gen-audio engine"], ["genAudioVoice", "gen-audio voice"],
+    ["vibeVoiceModel", "VibeVoice ASR checkpoint"]
+  ]],
+  ["Image and vision", [
+    ["imageAnalysisMode", "Image analysis mode"], ["omniParserEndpoint", "OmniParser endpoint"],
+    ["localVisionEndpoint", "Local vision endpoint"], ["visionModel", "Local vision model"]
+  ]],
+  ["Native services", [
+    ["bitNetEndpoint", "BitNet APIM endpoint"], ["wingenEndpoint", "Wingen APIM endpoint"]
+  ]]
+];
 
 const source = (snapshot = state) => {
   const recording = (snapshot.videos || []).find(item => item.id === snapshot.selectedId);
@@ -174,6 +196,9 @@ async function run(command, payload = {}) {
     if (command === "visionStatus" || command === "provisionVision") {
       imageVisionStatus = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
       stageKey = "";
+    }
+    if (command === "detectLocalTools") {
+      localToolDetection = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
     }
     if (command === "npuStatus") npuReadiness = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
     if (command === "npuRecognize") npuRecognition = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
@@ -330,13 +355,19 @@ function bytes(value) {
   return value < 1048576 ? Math.round(value / 1024) + " KB" : (value / 1048576).toFixed(1) + " MB";
 }
 
+function settingsPayload() {
+  return Object.fromEntries(settingsDefinitions.flatMap(([, fields]) => fields).map(([key]) => [
+    key, drafts.get("settings:" + key) ?? state.settings[key] ?? ""
+  ]));
+}
+
 function stack(...children) {
   const node = element("div", "stack");
   node.append(...children);
   return node;
 }
 
-function field(label, name, fallback = "", { type = "text", min, max, step, options } = {}) {
+function field(label, name, fallback = "", { type = "text", min, max, step, options, suggestions = [] } = {}) {
   const wrapper = element("label", "field", label);
   const input = element(options ? "select" : type === "textarea" ? "textarea" : "input");
   if (options) {
@@ -349,6 +380,21 @@ function field(label, name, fallback = "", { type = "text", min, max, step, opti
     Object.assign(input, { type, min, max, step });
   }
   input.value = drafts.get(draftKey(name)) ?? fallback;
+  if (!options && suggestions.length) {
+    const listId = "suggestions-" + name;
+    let list = $(listId);
+    if (!list) {
+      list = element("datalist");
+      list.id = listId;
+      document.body.append(list);
+    }
+    list.replaceChildren(...suggestions.filter(Boolean).map(value => {
+      const option = element("option");
+      option.value = value;
+      return option;
+    }));
+    input.setAttribute("list", listId);
+  }
   if (options && !options.includes(input.value)) input.value = options[0] || "";
   const key = draftKey(name);
   input.addEventListener("input", () => drafts.set(key, input.value));
@@ -656,6 +702,7 @@ function switchTab(key) {
 
 function loadTabAssets() {
   if (pending) { deferredTabLoad = true; return; }
+  if (active === "settings" && !localToolDetection) void run("detectLocalTools");
   if (!source()) return;
   if (active === "library" && !atomicLibrary && outputs("atomicLibrary").length) void run("library");
   if (active === "bitcube" && !currentBitcube() && outputs("bitcube").length) {
@@ -2112,10 +2159,70 @@ function renderFront(item) {
       if (item) contents.unshift(facts([["Selected source", item.name], ["Type", kind], ["Path", item.path || "See source card"]]));
       break;
     case "settings":
-      contents = [facts([["Card size", state.settings.cardSize], ["Storage", "Local"],
-        ["FFmpeg", state.settings.ffmpegPath ? "Custom executable" : "Configured or on PATH"],
-        ["Whisper", state.settings.whisperModel && state.settings.whisperPath ? "Configured" : "Optional"]]),
-      element("h3", "", "Output directory"), element("p", "hint", state.settings.outputDirectory || "Loading…")];
+      const layout = element("section", "settings-layout");
+      layout.setAttribute("aria-label", "Yumlog local tool settings");
+      const dock = element("aside", "settings-dock");
+      dock.setAttribute("aria-label", "Settings categories");
+      const search = element("input", "settings-search");
+      search.type = "search";
+      search.placeholder = "Search settings";
+      search.setAttribute("aria-label", "Search settings");
+      const nav = element("nav", "settings-nav");
+      nav.append(element("span", "settings-dock-label", "Categories"));
+      const page = element("div", "settings-page");
+      const titlebar = element("header", "settings-page-header");
+      const pageHeading = element("div", "settings-page-heading");
+      pageHeading.append(element("h2", "", "Local tool settings"));
+      const settingsActions = element("div", "settings-actions");
+      settingsActions.append(act("Auto-detect", "detectLocalTools"),
+        act("Save settings", "saveSettings", settingsPayload, { primary: true }));
+      titlebar.append(pageHeading, settingsActions);
+      for (const [title, definitions] of settingsDefinitions) {
+        const group = element("section", "settings-group");
+        group.id = "settings-group-" + title.toLocaleLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        const groupTitle = element("h3", "", title);
+        group.append(groupTitle);
+        const grid = element("div", "settings-fields");
+        for (const [key, text] of definitions) {
+          const suggestions = localToolDetection?.candidates?.[key] || [];
+          const input = field(text, key, state.settings[key] || "", key === "imageAnalysisMode"
+            ? { options: ["ocr", "vision"] } : { suggestions });
+          input.input.id = "setting-" + key;
+          input.wrapper.classList.add("settings-setting");
+          input.wrapper.dataset.search = (title + " " + text + " " + key).toLocaleLowerCase();
+          grid.append(input.wrapper);
+        }
+        group.append(grid);
+        page.append(group);
+        const jump = button(title, () => group.scrollIntoView({ block: "start", behavior: "smooth" }));
+        jump.className = "settings-nav-button";
+        nav.append(jump);
+      }
+      const noResults = element("p", "settings-no-results", "No settings match your search.");
+      noResults.hidden = true;
+      search.addEventListener("input", () => {
+        const query = search.value.trim().toLocaleLowerCase();
+        let visible = 0;
+        for (const group of page.querySelectorAll(".settings-group")) {
+          let groupVisible = 0;
+          group.querySelectorAll(".settings-setting").forEach(setting => {
+            const match = !query || setting.dataset.search.includes(query);
+            setting.hidden = !match;
+            if (match) groupVisible++;
+          });
+          group.hidden = groupVisible === 0;
+          visible += groupVisible;
+        }
+        noResults.hidden = visible > 0;
+        if (query) page.scrollTop = 0;
+      });
+      const identity = element("div", "settings-dock-identity");
+      identity.append(element("strong", "", "Yumlog"), element("span", "hint", "Local workspace"));
+      dock.append(identity, search, nav);
+      page.prepend(titlebar);
+      page.append(noResults);
+      layout.append(dock, page);
+      contents = [layout];
       break;
   }
   if (!item && !["library", "screenshot", "settings"].includes(active)) contents.unshift(connectedLibrariesSurface());
@@ -2468,19 +2575,14 @@ function renderPane() {
           act("Open output folder", "openOutput")));
       break;
     case "settings": {
-      const labels = { outputDirectory: "Output directory", screenshotDirectory: "Screenshot photo directory", ffmpegPath: "FFmpeg executable",
-        whisperPath: "whisper.cpp executable", whisperModel: "Whisper model file",
-        genAudioPython: "gen-audio Python executable", genAudioRoot: "gen-audio checkout folder (optional)",
-        genAudioEngine: "gen-audio engine (default kokoro_onnx)", genAudioVoice: "gen-audio voice",
-        vibeVoiceModel: "VibeVoice ASR checkpoint folder", omniParserEndpoint: "OmniParser loopback endpoint",
-        localVisionEndpoint: "Local vision-model endpoint", visionModel: "Local vision model" };
-      const fields = Object.entries(labels).map(([key, title]) => [key, field(title, key, state.settings[key] || "")]);
-      fields.push(["imageAnalysisMode", field("Image analysis mode", "imageAnalysisMode", state.settings.imageAnalysisMode || "ocr", { options: ["ocr", "vision"] })]);
-      actions.push(label("Local tools"), ...fields.map(([, value]) => value.wrapper),
-        hint("The photo gallery reads this folder without moving, editing or uploading its images. Missing folders are shown as unavailable, not created."),
-        hint("Leave FFmpeg blank to use Yumlog’s existing configuration or PATH. Leave gen-audio fields blank to use GEN_AUDIO_PYTHON, GEN_AUDIO_ROOT, GEN_AUDIO_VIBEVOICE_ASR_MODEL and the YUMLOG_GEN_AUDIO_* variables."),
-        hint("vision mode adds Windows image description, OmniParser observations and local-model review. Endpoints must remain loopback-only. Review scores are sourced model judgments, not calibrated probabilities."),
-        stack(act("Save settings", "saveSettings", () => Object.fromEntries(fields.map(([key, value]) => [key, value.value()])), { primary: true })));
+      actions.push(label("Configuration"),
+        facts([["Storage", "Local"], ["Image mode", state.settings.imageAnalysisMode || "ocr"],
+          ["FFmpeg", state.settings.ffmpegPath ? "Custom" : "Configured/PATH"],
+          ["Whisper", state.settings.whisperModel && state.settings.whisperPath ? "Configured" : "Optional"]]),
+        section("Local-only boundaries"),
+        hint("The screenshot gallery reads its configured folder without moving or uploading images."),
+        hint("Blank optional tool paths use Yumlog configuration and environment variables. Vision endpoints must remain loopback-only."),
+        hint("Settings are saved per workspace profile; source files are never moved by configuration changes."));
       break;
     }
   }

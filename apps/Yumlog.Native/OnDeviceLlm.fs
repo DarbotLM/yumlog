@@ -94,10 +94,26 @@ module OnDeviceLlm =
     /// probe profile the browser harness uses. Ordered most- to least-preferred.
     let private searchRoots () =
         let local = localAppData ()
+        let environment name =
+            match Environment.GetEnvironmentVariable(name) with
+            | null -> ""
+            | value -> value
+        let dlmRoot value =
+            if String.IsNullOrWhiteSpace(value) then ""
+            elif String.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(value)), "dlm-lib", StringComparison.OrdinalIgnoreCase) then Path.GetFullPath(value)
+            else Path.GetFullPath(Path.Combine(value, "dlm-lib"))
+        let dlmRoots =
+            [ dlmRoot (environment "DLM_LIB_ROOT")
+              dlmRoot (environment "YUMLOG_DLM_LIB")
+              @"E:\dlm-lib"; @"D:\dlm-lib"; @"G:\dlm-lib"
+              Path.Combine(local, "DarbotLabs", "Yumlog", "dlm-lib") ]
+            |> List.filter (String.IsNullOrWhiteSpace >> not)
+            |> List.map (fun root -> Path.Combine(root, "models"))
 
         [ (match Environment.GetEnvironmentVariable(ModelDirVariable) with
            | null -> ""
            | value -> value)
+          yield! dlmRoots
           Path.Combine(local, "Microsoft", "Edge SxS", "User Data")
           Path.Combine(local, "Microsoft", "Edge Dev", "User Data")
           Path.Combine(local, "Microsoft", "Edge Beta", "User Data")

@@ -284,6 +284,10 @@ try {
 
     $headers = @{ "X-Yumlog-APIM-Key" = $ApiKey }
     $capabilities = Invoke-RestMethod -Uri "$BaseUrl/capabilities" -Headers $headers
+    $bitnet = Invoke-RestMethod -Uri "$BaseUrl/bitnet"
+    $wingen = Invoke-RestMethod -Uri "$BaseUrl/wingen"
+    Assert-Protocol ($bitnet.port -eq 5118 -and [IO.Path]::GetFileName($bitnet.dlmLibRoot) -eq 'dlm-lib' -and $bitnet.endpoint -eq 'http://127.0.0.1:5118/bitnet') 'BitNet readiness endpoint did not publish its loopback dlm-lib contract.'
+    Assert-Protocol ($wingen.endpoint -eq 'http://127.0.0.1:5118/wingen' -and $wingen.status.providers.Count -gt 0) 'Wingen readiness endpoint did not return provider diagnostics.'
     $resources = Invoke-RestMethod -Uri "$BaseUrl/acp/resources" -Headers $headers
     $tools = Invoke-RestMethod -Uri "$BaseUrl/acp/tools" -Headers $headers
     $prompts = Invoke-RestMethod -Uri "$BaseUrl/acp/prompts" -Headers $headers
@@ -688,6 +692,9 @@ try {
         serviceProcessId = $process.Id
         healthStatus = $health.status
         capabilitiesStatus = $capabilities.status
+        bitnetStatus = $bitnet.status
+        bitnetDlmRoot = $bitnet.dlmLibRoot
+        wingenStatus = $wingen.status.status
         resourceCount = @($resources.payload.resources).Count
         toolCount = @($tools.payload.tools).Count
         promptCount = @($prompts.payload.prompts).Count

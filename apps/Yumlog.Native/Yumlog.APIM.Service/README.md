@@ -73,6 +73,8 @@ by the service account. Generated filenames never overwrite existing files.
 | Endpoint | Contract |
 |---|---|
 | `GET /health`, `/ready`, `/readiness`, `/version` | Process/worker probes, not backend authentication or availability |
+| `GET /bitnet` | Loopback readiness for BitNet beneath the configured `dlm-lib` model/service root |
+| `GET /wingen` | Real Wingen provider readiness from the native image runtime |
 | `GET /capabilities`, `/protocols` | Legacy and new protocol discovery |
 | `POST /mcp` | Stateless MCP Streamable HTTP; JSON or SSE response |
 | `GET /sse`, `POST /message?sessionId=...` | Legacy MCP connection-routed SSE |
@@ -82,6 +84,11 @@ by the service account. Generated filenames never overwrite existing files.
 | `GET /apim/routes`, `POST /apim/routes/invoke` | Registered local route catalog/dispatch |
 | `POST /api/operations/{name}` | Direct plugin operation, with schema-validated arguments |
 | `GET /.well-known/ai-plugin.json`, `/agent-plugin/v1`, `/openapi.json` | Plugin discovery |
+
+`GET /bitnet` and `GET /wingen` are public loopback readiness aliases only. The
+`/bitnet` contract reports the resolved `DlmLib:Root`, `services\bitnet`, and
+`models\bitnet` without claiming an executable/model is available. `/wingen`
+returns the existing provider receipt; it never provisions a model.
 
 The historical `/acp/resources`, `/acp/tools`, and `/acp/prompts` APIs implement
 **legacy Adaptive Context envelopes, not Agent Client Protocol**. They remain
@@ -200,6 +207,7 @@ not per-call arguments:
 
 | Key | Default |
 |---|---|
+| `DlmLib:Root` | derived from `DLM_LIB_ROOT`, normalized to a `dlm-lib` folder, then local Yumlog data |
 | `WingenImage:EnableProvisioning` | `false` |
 | `WingenImage:OmniParserEndpoint` | `http://127.0.0.1:9157` |
 | `WingenImage:LocalModelEndpoint` | `http://127.0.0.1:11434` |

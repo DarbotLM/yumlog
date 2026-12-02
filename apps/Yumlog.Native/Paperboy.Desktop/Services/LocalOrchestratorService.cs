@@ -6,20 +6,40 @@ public sealed record OrchestratorEndpoint(string Name, string Path, string Kind)
 
 public sealed class LocalOrchestratorService
 {
-    private static readonly string[] CandidateRoots =
-    [
-        @"E:\dayourbot",
-        @"E:\DAYOURBOT",
-        @"E:\dlm-lib",
-        @"E:\DLM-Lib",
-        @"D:\dayourbot",
-        @"D:\dlm-lib"
-    ];
+    private static string[] CandidateRoots()
+    {
+        var configured = new[]
+        {
+            Environment.GetEnvironmentVariable("DLM_LIB_ROOT"),
+            Environment.GetEnvironmentVariable("YUMLOG_DLM_LIB"),
+            @"E:\dlm-lib",
+            @"D:\dlm-lib",
+            @"G:\dlm-lib",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "DarbotLabs", "Yumlog", "dlm-lib"),
+            @"E:\dayourbot",
+            @"D:\dayourbot"
+        };
+
+        return configured
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path =>
+            {
+                var value = path!;
+                return string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(value)), "dlm-lib",
+                    StringComparison.OrdinalIgnoreCase)
+                    || value.Contains("dayourbot", StringComparison.OrdinalIgnoreCase)
+                    ? Path.GetFullPath(value)
+                    : Path.GetFullPath(Path.Combine(value, "dlm-lib"));
+            })
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
 
     public IReadOnlyList<OrchestratorEndpoint> Discover()
     {
         var endpoints = new List<OrchestratorEndpoint>();
-        foreach (var root in CandidateRoots)
+        foreach (var root in CandidateRoots())
         {
             if (!Directory.Exists(root))
             {

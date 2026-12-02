@@ -124,7 +124,7 @@ public sealed class ProtocolHost
             return;
         }
         var path = ctx.Request.Path.Value ?? "";
-        var publicPath = path is "/" or "/health" or "/ready" or "/readiness" or "/version" or "/.well-known/ai-plugin.json" or "/agent-plugin/v1" or "/openapi.json" or "/plugin/logo.svg" or "/plugin/legal";
+        var publicPath = path is "/" or "/health" or "/ready" or "/readiness" or "/version" or "/bitnet" or "/wingen" or "/.well-known/ai-plugin.json" or "/agent-plugin/v1" or "/openapi.json" or "/plugin/logo.svg" or "/plugin/legal";
         var legacyPost = ctx.Request.Method == "POST" && path is "/acp/resources/read" or "/acp/tools/call" or "/acp/prompts/get" or "/apim/routes/invoke";
         if (!publicPath && !legacyPost && !Authorized(ctx))
         {
