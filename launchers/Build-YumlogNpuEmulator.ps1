@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$application = Join-Path $repository 'apps\Yumlog.NpuEmulator'
+$application = Join-Path $repository 'apps\Yumlog.Native\Yumlog.NpuEmulator'
 $manifest = Join-Path $application 'src-tauri\Cargo.toml'
 if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
     throw "NPU emulator manifest is missing: $manifest"

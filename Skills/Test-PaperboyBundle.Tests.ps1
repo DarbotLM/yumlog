@@ -24,10 +24,10 @@ Describe "Paperboy bundle utilities" {
         $result.manifest.totalFiles | Should -Be 1
     }
 
-    Describe "Native Paperboy payload integrity" -Skip:([Environment]::Version.Major -lt 10) {
+    Describe "Native Paperboy payload integrity" -Skip:([Environment]::Version.Major -lt 11) {
         BeforeAll {
             $nativeOutput = Join-Path $script:testDir 'native'
-            & dotnet build (Join-Path $PSScriptRoot '..\apps\Paperboy.Bundles\Paperboy.Bundles.csproj') -c Release -o $nativeOutput --nologo -v quiet
+            & dotnet build (Join-Path $PSScriptRoot '..\apps\Yumlog.Native\Paperboy.Bundles\Paperboy.Bundles.csproj') -c Release -o $nativeOutput --nologo -v quiet
             if ($LASTEXITCODE -ne 0) { throw 'Native Paperboy bundle build failed.' }
             [Reflection.Assembly]::LoadFrom((Join-Path $nativeOutput 'Paperboy.Bundles.dll')) | Out-Null
             $script:nativeBundler = [Paperboy.Desktop.Services.PaperboyBundleService]::new()

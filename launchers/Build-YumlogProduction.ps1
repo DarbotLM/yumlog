@@ -52,7 +52,7 @@ function Get-PayloadDigest {
     }
 }
 
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj') -Name 'Yumlog.Native.Cli'
+Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj') -Name 'Yumlog.Native.Cli'
 Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Yumlog.Native.fsproj') -Name 'Yumlog.Native'
 foreach ($artifact in @('Yumlog.Native.dll', 'Yumlog.Native.exe')) {
     $path = Join-Path $stage "Yumlog.Native\$artifact"
@@ -60,10 +60,10 @@ foreach ($artifact in @('Yumlog.Native.dll', 'Yumlog.Native.exe')) {
         throw "Yumlog.Native publish did not generate the required $artifact."
     }
 }
-Publish-Component -Project (Join-Path $repoRoot 'apps\Paperboy.Desktop\Paperboy.Desktop.csproj') -Name 'Paperboy'
-Publish-Component -Project (Join-Path $repoRoot 'apps\Paperboy.Mcp\Paperboy.Mcp.csproj') -Name 'Paperboy.Mcp'
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj') -Name 'Yumlog.APIM.Service'
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj') -Name 'Yumlog.WidgetStudio'
+Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Paperboy.Desktop\Paperboy.Desktop.csproj') -Name 'Paperboy'
+Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Paperboy.Mcp\Paperboy.Mcp.csproj') -Name 'Paperboy.Mcp'
+Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj') -Name 'Yumlog.APIM.Service'
+Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj') -Name 'Yumlog.WidgetStudio'
 Publish-Component -Project (Join-Path $repoRoot 'apps\wingen.image\wingen.image.csproj') -Name 'wingen.image'
 
 # The Studio folder must not carry a CLI apphost without its dll (see RemoveCliStub* in Yumlog.Native.fsproj).

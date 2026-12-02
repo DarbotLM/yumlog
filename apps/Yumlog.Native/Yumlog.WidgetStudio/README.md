@@ -12,7 +12,7 @@ install widgets, or schedule refreshes.
 
 ## Prerequisites
 
-- .NET SDK 10.0.4xx or 11; `apps\Yumlog.Dotnet.props` selects `net10.0` or `net11.0`.
+- .NET 11 SDK; `apps\Yumlog.Dotnet.props` fixes the unified managed target at `net11.0`.
 - A matching .NET runtime for framework-dependent output. Unlike APIM,
   this project has no Windows-specific target or ASP.NET Core dependency.
 - PowerShell for the examples below, run from the **repository root**. No
@@ -21,12 +21,12 @@ install widgets, or schedule refreshes.
 ## Commands
 
 ```powershell
-dotnet build .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- validate .\apps\Yumlog.WidgetStudio\Samples\paperboy-livetile.widget.json
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- preview .\apps\Yumlog.WidgetStudio\Samples\paperboy-livetile.widget.json .\dist\widgetstudio\paperboy-livetile.preview.html
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- capabilities .\apps\Yumlog.WidgetStudio\Samples\paperboy-capability-mesh.widget.json
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- package .\apps\Yumlog.WidgetStudio\Samples\paperboy-livetile.widget.json .\dist\widgetstudio\paperboy.livetile.apim-symphony.widget.zip
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test
+dotnet build .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release
+dotnet run --project .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- validate .\apps\Yumlog.Native\Yumlog.WidgetStudio\Samples\paperboy-livetile.widget.json
+dotnet run --project .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- preview .\apps\Yumlog.Native\Yumlog.WidgetStudio\Samples\paperboy-livetile.widget.json .\dist\widgetstudio\paperboy-livetile.preview.html
+dotnet run --project .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- capabilities .\apps\Yumlog.Native\Yumlog.WidgetStudio\Samples\paperboy-capability-mesh.widget.json
+dotnet run --project .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- package .\apps\Yumlog.Native\Yumlog.WidgetStudio\Samples\paperboy-livetile.widget.json .\dist\widgetstudio\paperboy.livetile.apim-symphony.widget.zip
+dotnet run --project .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test
 ```
 
 `validate` accepts `--json`. `capabilities` accepts `--json`, `--kind <kind>`

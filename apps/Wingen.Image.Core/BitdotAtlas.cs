@@ -26,8 +26,8 @@ internal sealed class Atlas
     public long CoveredPixels { get; set; }
     public double Coverage { get; set; }
     public string CoverageKind => "geometric-source-pixel-coverage-not-semantic-accuracy";
-    public object Axes => new { x = "source pixels, left to right", y = "source pixels, top to bottom", origin = "top-left", orientation = "first decoded frame, EXIF orientation not applied" };
-    public object Encoding => new
+    public object Axes { get; } = new { x = "source pixels, left to right", y = "source pixels, top to bottom", origin = "top-left", orientation = "first decoded frame, EXIF orientation not applied" };
+    public object Encoding { get; } = new
     {
         method = "native-pixel-grid-average-v1",
         rgba = "RGBA channel means quantized to nearest multiple of 8, clamped to 0..255; alpha is measured separately",

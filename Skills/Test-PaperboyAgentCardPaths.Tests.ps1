@@ -8,7 +8,7 @@ BeforeAll {
     $script:session = Join-Path $script:fixtures 'Harvest\session-20261119-214619'
     $script:harvestCard = Join-Path $script:session 'yumlog-v050-review.agent-card.json'
     $script:harvest = Get-Content -LiteralPath (Join-Path $script:session 'harvest.json') -Raw | ConvertFrom-Json
-    $script:schema = Join-Path $script:repoRoot 'apps\Paperboy.Desktop\Assets\AgentCards\paperboy.video-agent-card.schema.json'
+    $script:schema = Join-Path $script:repoRoot 'apps\Yumlog.Native\Paperboy.Desktop\Assets\AgentCards\paperboy.video-agent-card.schema.json'
 }
 
 Describe "Paperboy agent-card media paths" {

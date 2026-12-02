@@ -202,7 +202,7 @@ if (-not (Test-Path -LiteralPath $assemblyPath)) {
     throw "Packaged native assembly not found in layout: $assemblyPath"
 }
 
-$cliProject = Join-Path $projectDirectory "..\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj"
+$cliProject = Join-Path $projectDirectory "Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj"
 & $DotnetPath publish $cliProject -c $Configuration -r $RuntimeIdentifier --self-contained true -p:PublishSingleFile=false -o $cliPublish --nologo
 if ($LASTEXITCODE -ne 0) {
     throw "Yumlog CLI publish failed with exit code $LASTEXITCODE."

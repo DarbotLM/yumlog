@@ -167,7 +167,7 @@ From a source checkout, build the actual CLI and resolve its output path
 rather than hardcoding a target framework:
 
 ```powershell
-dotnet build .\apps\Yumlog.Native.Cli -c Release
+dotnet build .\apps\Yumlog.Native\Yumlog.Native.Cli -c Release
 $bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
 $cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
 & $cli record --out-file .\session.mp4 --timed-metadata-out .\session.mdkg `

@@ -4,7 +4,7 @@ Windows .NET service hosting `yumlog_apim` local operation dispatch,
 `yumlog_acp` Agent Client Protocol bridging, `yumlog_plugin` OpenAPI operations,
 and MCP HTTP transports. The F# host retains its heartbeat, probes, catalogs,
 and legacy envelope routes; protocol implementations live in the C#
-`apps\Yumlog.Protocols` library. This is **not** an Azure API Management deployment.
+`apps\Yumlog.Native\Yumlog.Protocols` library. This is **not** an Azure API Management deployment.
 
 ## Build and run
 
@@ -18,8 +18,8 @@ and Ollama providers must be separately installed and running on this host.
 No Node, Python, NativeAOT, or external ACP runtime is required for the host itself.
 
 ```powershell
-dotnet build .\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
-dotnet run --project .\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
+dotnet build .\apps\Yumlog.Native\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
+dotnet run --project .\apps\Yumlog.Native\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
 ```
 
 Default origin: `http://127.0.0.1:5118`. Only HTTP loopback bindings are accepted.
@@ -305,7 +305,7 @@ plugin consumers.
 ## Validation
 
 ```powershell
-dotnet build .\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
+dotnet build .\apps\Yumlog.Native\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
 .\launchers\Test-YumlogAPIMRoundTrip.ps1
 .\launchers\Test-YumlogAgentProtocol.ps1
 ```

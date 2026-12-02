@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$ServiceName = 'Yumlog.APIM.Service',
-    [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj'),
+    [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.Native\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj'),
     [string]$PublishDir = (Join-Path $env:ProgramFiles 'Yumlog\APIM'),
     [string]$StateDir = (Join-Path $env:ProgramData 'Yumlog\APIM'),
     [string]$PackagePath,

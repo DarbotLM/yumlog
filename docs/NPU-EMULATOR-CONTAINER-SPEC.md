@@ -7,7 +7,7 @@ Yumlog's Windows AI work should focus on the hard runtime problem: an adaptive, 
 The first implementation lives at:
 
 ```text
-apps\Yumlog.NpuEmulator
+apps\Yumlog.Native\Yumlog.NpuEmulator
 ```
 
 It is a native Rust/Tauri app with a Rust state machine and Tauri command surface.
@@ -166,7 +166,7 @@ Recognition response:
 Rust validation:
 
 ```powershell
-cd apps\Yumlog.NpuEmulator\src-tauri
+cd apps\Yumlog.Native\Yumlog.NpuEmulator\src-tauri
 cargo fmt --check
 cargo test
 cargo check
@@ -175,7 +175,7 @@ cargo check
 NPM/Tauri CLI validation:
 
 ```powershell
-cd apps\Yumlog.NpuEmulator
+cd apps\Yumlog.Native\Yumlog.NpuEmulator
 npm install
 npm run tauri -- --version
 ```

@@ -66,7 +66,7 @@ wiki:
       detail: The native CLI covers capture, recording, analysis, runbooks, and local reasoning. Capturing a real desktop requires operator consent; reading this site never starts a capture.
       links:
         - title: Native CLI source
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native.Cli/Program.fs
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Yumlog.Native.Cli/Program.fs
     - id: gallery
       title: Photo gallery
       glyph: image
@@ -96,9 +96,9 @@ wiki:
       detail: Paperboy MCP supports stdio, stateless Streamable HTTP and SSE. Agent Plugin 1.0 advertises the local OpenAPI contract. ACP is a separate surface; the public wiki is not any of these endpoints.
       links:
         - title: HTTP host source
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Paperboy.Mcp/PaperboyMcpHttpHost.cs
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy.Mcp/PaperboyMcpHttpHost.cs
         - title: ACP / APIM contract
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.APIM.Service/README.md
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Yumlog.APIM.Service/README.md
     - id: widgets
       title: Widgets
       glyph: grid
@@ -111,9 +111,9 @@ wiki:
         Yumlog.WidgetStudio.exe package widget.json widget.zip
       links:
         - title: Widget Studio guide
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.WidgetStudio/README.md
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Yumlog.WidgetStudio/README.md
         - title: Capability schema
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.WidgetStudio/Schemas/widget-studio.capability.schema.json
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Yumlog.WidgetStudio/Schemas/widget-studio.capability.schema.json
     - id: evidence
       title: Evidence
       glyph: layers

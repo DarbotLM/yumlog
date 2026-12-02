@@ -19,7 +19,7 @@ The .NET Windows **Yumlog APIM Service** additionally hosts `yumlog_apim`,
 same v1-compatible plugin/OpenAPI discovery paths. Its operation registry and
 authentication are independent of Paperboy's port 5117 host. `GET /mcp` returns
 405 because the service does not maintain an MCP notification session.
-Use `/protocols` and the [service guide](../apps/Yumlog.APIM.Service/README.md)
+Use `/protocols` and the [service guide](../apps/Yumlog.Native/Yumlog.APIM.Service/README.md)
 for the ACP stdio bridge, runtime allowlists, API key and Windows installation.
 The following Paperboy examples and capabilities remain unchanged.
 
@@ -45,7 +45,7 @@ The following discovery-only example runs from the repository root. It does
 not bind a port, call Foundry, or read a recording:
 
 ```powershell
-dotnet build .\apps\Paperboy.Mcp\Paperboy.Mcp.csproj -c Release
+dotnet build .\apps\Yumlog.Native\Paperboy.Mcp\Paperboy.Mcp.csproj -c Release
 $bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Paperboy.Mcp
 $mcp = Join-Path $bin 'Paperboy.Mcp.exe'
 @(
@@ -127,5 +127,5 @@ queue can return `503` after 15 seconds; some earlier replies in a batch may
 already have been queued. Do not replay the entire batch blindly.
 
 [SDK and framework guide](SDK-FRAMEWORK.md) ·
-[HTTP implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Paperboy.Mcp/PaperboyMcpHttpHost.cs) ·
-[Shared dispatcher and tool schemas](https://github.com/DarbotLM/yumlog/blob/main/apps/Paperboy.Desktop/Mcp/PaperboyMcpServer.cs)
+[HTTP implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy.Mcp/PaperboyMcpHttpHost.cs) ·
+[Shared dispatcher and tool schemas](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy.Desktop/Mcp/PaperboyMcpServer.cs)

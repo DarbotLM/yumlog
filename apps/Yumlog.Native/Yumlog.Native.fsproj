@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Version>0.7.2</Version>
     <AssemblyVersion>0.7.2.0</AssemblyVersion>
@@ -24,7 +24,7 @@
     <YumlogNativePackageDir>$(MSBuildProjectDirectory)\..\..\dist\Yumlog.Native\</YumlogNativePackageDir>
     <YumlogNativePackageLayout>$(YumlogNativePackageDir)layout</YumlogNativePackageLayout>
     <YumlogNativeMsixPath>$(YumlogNativePackageDir)Yumlog.Native_$(Version)_$(RuntimeIdentifier).msix</YumlogNativeMsixPath>
-    <YumlogNativeCliTargetDir>$(MSBuildProjectDirectory)\..\Yumlog.Native.Cli\bin\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\</YumlogNativeCliTargetDir>
+    <YumlogNativeCliTargetDir>$(MSBuildProjectDirectory)\Yumlog.Native.Cli\bin\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\</YumlogNativeCliTargetDir>
     <YumlogMakeAppx Condition="'$(YumlogMakeAppx)' == ''">C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe</YumlogMakeAppx>
     <YumlogSignTool Condition="'$(YumlogSignTool)' == ''">C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe</YumlogSignTool>
   </PropertyGroup>
@@ -40,10 +40,10 @@
          the shared compile list and so must resolve for both projects. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Version="0.15.1" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
-    <PackageReference Include="System.Speech" Version="10.0.0" />
-    <ProjectReference Include="..\Paperboy.Bundles\Paperboy.Bundles.csproj" />
+    <PackageReference Include="System.Speech" Version="11.0.0" />
+    <ProjectReference Include="Paperboy.Bundles\Paperboy.Bundles.csproj" />
     <ProjectReference Include="..\Wingen.Image.Core\Wingen.Image.Core.csproj" />
-    <ProjectReference Include="..\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

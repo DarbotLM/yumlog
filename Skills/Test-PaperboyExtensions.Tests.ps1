@@ -1,12 +1,12 @@
 # Pester tests for the Paperboy discoverable capability/extension contract.
 
 BeforeDiscovery {
-    $script:mcpExe = @('Release', 'Debug' | ForEach-Object { Get-ChildItem -Path (Join-Path $PSScriptRoot "..\apps\Paperboy.Mcp\bin\$_\net*-windows\Paperboy.Mcp.exe") -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending }) | Select-Object -First 1 -ExpandProperty FullName
+    $script:mcpExe = @('Release', 'Debug' | ForEach-Object { Get-ChildItem -Path (Join-Path $PSScriptRoot "..\apps\Yumlog.Native\Paperboy.Mcp\bin\$_\net*-windows\Paperboy.Mcp.exe") -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending }) | Select-Object -First 1 -ExpandProperty FullName
 }
 
 BeforeAll {
     $script:repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-    $script:appRoot = Join-Path $script:repoRoot 'apps\Paperboy.Desktop'
+    $script:appRoot = Join-Path $script:repoRoot 'apps\Yumlog.Native\Paperboy.Desktop'
     $script:extensionsRoot = Join-Path $script:appRoot 'Assets\Extensions'
     $script:schemaPath = Join-Path $script:extensionsRoot 'paperboy.extension.schema.json'
     $script:cardsPath = Join-Path $script:appRoot 'Assets\AgentCards\paperboy.cards.json'
@@ -20,7 +20,7 @@ BeforeAll {
             Where-Object { $_.Name -notlike '*.schema.json' }
     )
 
-    $script:mcpExe = @('Release', 'Debug' | ForEach-Object { Get-ChildItem -Path (Join-Path $script:repoRoot "apps\Paperboy.Mcp\bin\$_\net*-windows\Paperboy.Mcp.exe") -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending }) | Select-Object -First 1 -ExpandProperty FullName
+    $script:mcpExe = @('Release', 'Debug' | ForEach-Object { Get-ChildItem -Path (Join-Path $script:repoRoot "apps\Yumlog.Native\Paperboy.Mcp\bin\$_\net*-windows\Paperboy.Mcp.exe") -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending }) | Select-Object -First 1 -ExpandProperty FullName
 
     function script:Invoke-PaperboyMcp {
         param([Parameter(Mandatory)][object[]]$Requests)

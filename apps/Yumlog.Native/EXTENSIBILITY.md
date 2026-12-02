@@ -21,7 +21,7 @@ it captures frames first, then analyzes them; it is not a background daemon.
 
 ## Build and runtime requirements
 
-The F# project targets **`net10.0-windows10.0.26100.0` / `win-x64`**, uses Windows Forms,
+The F# project targets **`net11.0-windows10.0.26100.0` / `win-x64`**, uses Windows Forms,
 and references **`Microsoft.WindowsAppSDK.AI` 2.3.4**. Build with the .NET 10 SDK (or a compatible
 newer SDK) and restored Windows targeting packs. Framework-dependent output requires the x64
 .NET 10 runtime **and Windows Desktop runtime**; the Windows App SDK payload does not replace
@@ -31,7 +31,7 @@ From the repository root, no installed app alias is needed for discovery:
 
 ```powershell
 dotnet build .\apps\Yumlog.Native\Yumlog.Native.fsproj -c Debug
-$native = '.\apps\Yumlog.Native\bin\Debug\net10.0-windows10.0.26100.0\win-x64\Yumlog.Native.dll'
+$native = '.\apps\Yumlog.Native\bin\Debug\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.dll'
 dotnet $native extensions list --dir .\apps\Yumlog.Native\Samples
 dotnet $native extensions validate --dir .\apps\Yumlog.Native\Samples
 dotnet $native extensions mcp --no-external

@@ -5,7 +5,7 @@ open System.IO
 open Windows.Graphics.Imaging
 open Windows.Storage
 
-/// CPU target of the Yumlog NPU emulator (apps\Yumlog.NpuEmulator, mode "npu-emulated-cpu").
+/// CPU target of the Yumlog NPU emulator (apps\Yumlog.Native\Yumlog.NpuEmulator, mode "npu-emulated-cpu").
 /// When Windows AI TextRecognizer is not Ready (no NPU, or the model is not provisioned),
 /// OCR still runs on any Windows box through the in-box Windows.Media.Ocr engine on the CPU.
 /// This engine reports no per-word confidence; Confidence is 0.0 meaning unmeasured, not rejected.

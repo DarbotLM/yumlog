@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="..\Yumlog.Dotnet.props" />
+  <Import Project="..\..\Yumlog.Dotnet.props" />
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>

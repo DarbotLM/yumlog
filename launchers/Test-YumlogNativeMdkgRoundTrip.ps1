@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
-$Project = Join-Path $RepoRoot 'apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj'
+$Project = Join-Path $RepoRoot 'apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj'
 
 dotnet build $Project -c $Configuration --nologo
 if ($LASTEXITCODE -ne 0) { throw "Native build failed with exit code $LASTEXITCODE." }

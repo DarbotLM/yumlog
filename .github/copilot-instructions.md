@@ -21,7 +21,7 @@ MCP apps, a local APIM/ACP service foundation, and Widget Studio authoring.
 
 ### Ownership boundary
 - Yumlog owns capture, recording, OCR, native domain/configuration/serialization, and MDKG.
-- The standalone Paperboy application owns delivery/orchestration, SDK, executable APIM integration, and widget lifecycle.
+- The Paperboy runtime inside the unified tree owns delivery/orchestration, SDK, executable APIM integration, and widget lifecycle.
 - Retain this checkout's documented Paperboy components and existing commands; ownership is not deprecation.
 - Publish native contract changes here with explicit format/schema compatibility evidence; downstream consumers adopt reviewed commits.
 - Never copy private downstream code or data into this public repository without explicit publication approval.
@@ -30,15 +30,19 @@ MCP apps, a local APIM/ACP service foundation, and Widget Studio authoring.
 - `Skills/`: Reusable PowerShell functions/modules (core functionality)
 - `launchers/`: Top-level PowerShell scripts for user interaction
 - `apps/Yumlog.Native/`: F# implementation library (capture, encode, mdkg, reasoning)
-- `apps/Yumlog.Native.Cli/`: Runnable native CLI entry point
+- `apps/Yumlog.Native/Yumlog.Native.Cli/`: Runnable native CLI entry point
 - `docs/`: `NATIVE-CLI.md`, `ON-DEVICE-REASONING.md`
 - `config/`: Configuration files (`tools.json`, `yumlog.native.json`)
 - `.tools/`: Auto-installed dependencies (FFmpeg)
-- `apps/Yumlog.Native/`: .NET 10 Windows F# CLI, OCR, MDKG, and extension catalog
-- `apps/Paperboy.Desktop/`: .NET 11 WPF UI, capabilities, services, and MCP implementation
-- `apps/Paperboy.Mcp/`: Stdio host reusing the Paperboy implementation
-- `apps/Yumlog.APIM.Service/`: Loopback HTTP/ACP catalogs and envelope scaffolding
-- `apps/Yumlog.WidgetStudio/`: Widget contract validation, preview, and package CLI
+- `apps/Yumlog.Native/`: .NET 11 unified runtime, Studio, OCR, MDKG, and extension catalog
+- `apps/Yumlog.Native/Yumlog.Protocols/`: ACP/APIM/protocol contracts
+- `apps/Yumlog.Native/Yumlog.APIM.Service/`: .NET 11 loopback service
+- `apps/Yumlog.Native/Yumlog.NpuEmulator/`: NPU emulator card application
+- `apps/Yumlog.Native/Paperboy.Bundles/`: shared Paperboy bundle assembly
+- `apps/Yumlog.Native/Paperboy.Desktop/`: .NET 11 WPF UI, capabilities, services, and MCP implementation
+- `apps/Yumlog.Native/Paperboy.Mcp/`: Stdio host reusing the Paperboy implementation
+- `apps/Yumlog.Native/Yumlog.APIM.Service/`: Loopback HTTP/ACP catalogs and envelope scaffolding
+- `apps/Yumlog.Native/Yumlog.WidgetStudio/`: Widget contract validation, preview, and package CLI
 - `snap/`: Small F# capture executable used by `yumlog.cmd` when installed
 
 ### Key Components
@@ -54,7 +58,7 @@ MCP apps, a local APIM/ACP service foundation, and Widget Studio authoring.
 
 ## Working on the native stack
 
-- Build `apps/Yumlog.Native.Cli` for automation and `apps/Yumlog.Native` for the packaged Studio host.
+- Build `apps/Yumlog.Native/Yumlog.Native.Cli` for automation and `apps/Yumlog.Native` for the packaged Studio host; all managed components target .NET 11.
 - Keep the nine Studio modes and their Paperboy flip-card/side-pane contracts aligned with `DesktopLibrary.tabs`.
 - `bin/` and `obj/` are committed despite appearing in `.gitignore`. **Rebuild before trusting `selftest`**; compare `passedCount` and `failedCount` with the emitted `cases` array instead of assuming a fixed count.
 - `selftest` JSON keys are `passed`, `passedCount`, `failedCount`, `cases`.

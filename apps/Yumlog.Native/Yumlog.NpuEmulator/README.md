@@ -16,7 +16,7 @@ The app owns the hard problem Yumlog needs for adaptive intelligence architectur
 ## Development
 
 ```powershell
-cd apps\Yumlog.NpuEmulator
+cd apps\Yumlog.Native\Yumlog.NpuEmulator
 npm install --ignore-scripts
 npm run dev
 ```
@@ -33,7 +33,7 @@ patches that build-only crate in `src-tauri/vendor/phf_generator-randfix` to use
 Rust-only validation:
 
 ```powershell
-cd apps\Yumlog.NpuEmulator
+cd apps\Yumlog.Native\Yumlog.NpuEmulator
 npm run test
 npm run check
 npm run build:exe

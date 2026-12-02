@@ -1024,6 +1024,14 @@ module DesktopLibrary =
                 checkedAsset () |> ignore
 
             match command with
+            | "npuStatus" ->
+                data "NPU-emulated CPU runtime readiness." (NativeOcr.readiness "npu-emulated")
+            | "npuRecognize" ->
+                let item =
+                    if selectedAsset().IsSome then checkedAsset().Asset.Path
+                    else selected () |> Option.map _.Path |> Option.defaultWith (fun () -> invalidOp "Select an image or recording source first.")
+                if not (NativeAnalysis.isImage item) then invalidOp "Select an image source for the NPU-emulated OCR card."
+                data "NPU-emulated CPU OCR completed." (NativeOcr.recognize "npu-emulated-cpu" item)
             | "snapshot" -> result ""
             | "searchScreenshots" ->
                 match payload.TryGetProperty("query") with

@@ -4,13 +4,13 @@
 metadata, and on-device reasoning.
 
 > **Entry point.** The shipping executable is built from
-> `apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj`. `apps\Yumlog.Native` is the
+> `apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj`. `apps\Yumlog.Native` is the
 > library project that holds the implementation modules. Build the `.Cli`
 > project to get a runnable binary.
 
 ```powershell
-dotnet build .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
-$exe = ".\apps\Yumlog.Native.Cli\bin\Release\net10.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
+dotnet build .\apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
+$exe = ".\apps\Yumlog.Native\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
 & $exe --help
 ```
 

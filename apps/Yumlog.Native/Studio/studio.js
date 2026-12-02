@@ -24,10 +24,15 @@ const busyLabels = { import: "Opening recordings…", record: "Recording the des
   decimateLibrary: "Analyzing a bounded library batch locally…", windowsTask: "Opening the requested Windows tool…",
   visionStatus: "Checking Windows AI and local vision providers…", provisionVision: "Requesting Windows AI model provisioning…",
   analyzeImage: "Analyzing image, OmniParser observations and local confidence review…",
-  harvestWorkspace: "Harvesting the configured workspace folder locally…" };
+  harvestWorkspace: "Harvesting the configured workspace folder locally…",
+  npuStatus: "Checking the NPU-emulated CPU runtime…",
+  npuRecognize: "Running NPU-emulated CPU OCR…" };
 
 let state = { videos: [], selectedId: "", selectedProjectId: "", projects: [], workspacePath: "", tabs: [], artifacts: [], settings: { cardSize: "studio" }, paperboy: null };
 let active = "screenshot";
+let workspaceLayer = "studio";
+let npuReadiness = null;
+let npuRecognition = null;
 let flipped = false;
 let request = 0;
 let pending = false;
@@ -142,6 +147,7 @@ async function run(command, payload = {}) {
         if (["select", "selectVideo", "import", "record"].includes(command)) active = "video";
         stageKey = "";
         previews.clear();
+        npuRecognition = null;
         bitcubeAsset = null;
         bitcubeRevision++;
         atomicLibrary = null;
@@ -169,6 +175,8 @@ async function run(command, payload = {}) {
       imageVisionStatus = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
       stageKey = "";
     }
+    if (command === "npuStatus") npuReadiness = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
+    if (command === "npuRecognize") npuRecognition = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
     if (command === "voices") voices = reply.data || [];
     if (command === "agentVoices" || command === "detectAgentVoices") {
       agentVoiceManifest = typeof reply.data === "string" ? JSON.parse(reply.data) : reply.data;
@@ -452,6 +460,168 @@ function setLibrary(open) {
   document.body.dataset.libraryOpen = String(open);
   $("library-toggle").setAttribute("aria-expanded", String(open));
   if (open) $("search").focus();
+}
+
+function setWorkspaceLayer(layer) {
+  if (!["studio", "paperboy", "npu"].includes(layer)) return;
+  if (workspaceLayer !== layer) pauseMedia();
+  workspaceLayer = layer;
+  $("workspace").dataset.activeLayer = layer;
+  document.querySelectorAll("#layer-switcher [data-layer]").forEach(control =>
+    control.setAttribute("aria-pressed", String(control.dataset.layer === layer)));
+  renderWorkspaceLayers();
+  if (layer === "npu" && !npuReadiness && !pending) void run("npuStatus");
+}
+
+function layerHeader(eyebrow, title, description) {
+  const header = element("header", "layer-hero");
+  const copy = element("div");
+  copy.append(element("span", "layer-eyebrow", eyebrow), element("h2", "", title), element("p", "hint", description));
+  header.append(copy);
+  return header;
+}
+
+function renderPaperboyLayer() {
+  const root = $("paperboy-layer");
+  const card = state.paperboy;
+  if (!card) {
+    const shell = element("div", "layer-shell");
+    shell.append(layerHeader("Paperboy delivery", "Agent card layer",
+      "Select a screenshot, recording or connected source to populate the full Paperboy delivery layout."));
+    const blank = element("div", "layer-empty");
+    blank.append(element("span", "layer-glyph", "P"), element("h3", "", "No Paperboy card selected"),
+      element("p", "hint", "The foreground Studio card remains available while this delivery surface waits for a source."));
+    shell.append(blank);
+    root.replaceChildren(shell);
+    return;
+  }
+
+  const shell = element("div", "layer-shell");
+  const hero = layerHeader("Paperboy delivery · AgentCard 3.1", card.title, "Full manifest, delivery role and source-linked artifacts behind Yumlog Studio.");
+  const badge = element("span", "layer-state", card.liveTileState || "unknown");
+  badge.dataset.state = card.liveTileState || "unknown";
+  hero.append(badge);
+
+  const toolbar = element("div", "layer-toolbar");
+  toolbar.append(
+    act("Save card JSON", "exportCard", {}, { primary: true }),
+    act("Copy card JSON", "copyCard"),
+    act("Copy schema", "copySchema"),
+    act("Build Paperboy bundle", "bundle", {}, { enabled: !!source()?.exists }));
+
+  const summary = element("section", "layer-panel layer-summary");
+  summary.append(element("h3", "", "Delivery manifest"),
+    facts([
+      ["State", ({ ready: "Ready", completed: "Analysis saved", partial: "Partial analysis",
+        "not-analyzed": "Not analyzed", "not-supported": "Unsupported source", failed: "Analysis failed" })[card.liveTileState] || "Source unavailable"],
+      ["Artifacts", card.artifacts.filter(item => item.exists).length],
+      ["Card size", card.flipcard.size],
+      ["Source", source()?.name || "Selected source"]
+    ]));
+
+  const flow = element("section", "layer-panel");
+  flow.append(element("h3", "", "Paperboy role map"));
+  const tabs = element("div", "paperboy-role-grid");
+  for (const tab of card.flipcard.tabs || []) {
+    const item = button("", () => {
+      setWorkspaceLayer("studio");
+      switchTab(tab.key);
+    });
+    item.className = "paperboy-role" + (tab.key === active ? " active" : "");
+    item.append(element("span", "paperboy-role-name", tab.label), element("strong", "", tab.role), element("span", "hint", [
+      tab.inputs?.length ? "In: " + tab.inputs.join(", ") : "No declared inputs",
+      tab.outputs?.length ? "Out: " + tab.outputs.join(", ") : "No declared outputs"
+    ].join(" · ")));
+    tabs.append(item);
+  }
+  flow.append(tabs);
+
+  const artifacts = element("section", "layer-panel");
+  artifacts.append(element("h3", "", "Package inputs"));
+  const grid = element("div", "paperboy-artifact-grid");
+  const available = (card.artifacts || []).filter(item => item.exists);
+  for (const item of available.slice(0, 12)) {
+    const tile = element("article", "paperboy-artifact");
+    tile.append(element("strong", "", item.kind || "artifact"),
+      element("span", "", item.name || item.path || "Unnamed artifact"),
+      element("small", "", bytes(Number(item.bytes) || 0)));
+    grid.append(tile);
+  }
+  if (!available.length) grid.append(element("p", "hint", "No generated artifacts yet. The original source remains available to the bundle action."));
+  artifacts.append(grid);
+
+  const contract = element("details", "layer-panel layer-contract");
+  contract.append(element("summary", "", "Full Paperboy card JSON"), element("pre", "code", JSON.stringify(card, null, 2)));
+  shell.append(hero, toolbar, summary, flow, artifacts, contract);
+  root.replaceChildren(shell);
+}
+
+function renderNpuLayer() {
+  const root = $("npu-layer");
+  const item = source();
+  const isImage = item?.exists && sourceKind(item) === "image";
+  const readiness = npuReadiness || {};
+  const ready = readiness.ready ?? readiness.Ready;
+  const recognition = npuRecognition || {};
+  const shell = element("div", "layer-shell");
+  const hero = layerHeader("NPU card · emulated CPU target", "Local visual runtime",
+    "Windows.Media.Ocr runs as the CPU target of Yumlog’s NPU emulator. No model provisioning or remote request is required.");
+  const stateBadge = element("span", "layer-state", ready == null ? "Not checked" : ready ? "Ready" : "Unavailable");
+  stateBadge.dataset.state = ready == null ? "unknown" : ready ? "ready" : "blocked";
+  hero.append(stateBadge);
+
+  const toolbar = element("div", "layer-toolbar");
+  toolbar.append(
+    act("Refresh runtime", "npuStatus"),
+    act("Recognize selected image", "npuRecognize", {}, { primary: true, enabled: isImage && ready !== false }));
+
+  const grid = element("div", "npu-card-grid");
+  const runtime = element("section", "layer-panel npu-runtime-card");
+  runtime.append(element("h3", "", "Runtime card"),
+    facts([
+      ["Provider", recognition.provider || recognition.Provider || "npu-emulated-cpu"],
+      ["Readiness", readiness.code || readiness.Code || "not-checked"],
+      ["OCR lines", (recognition.lines || recognition.Lines || []).length || 0],
+      ["Execution", "Local · CPU emulation"]
+    ]),
+    element("p", "hint", readiness.message || readiness.Message || "Probe the runtime to verify an installed OCR language."));
+
+  const input = element("section", "layer-panel npu-input-card");
+  input.append(element("h3", "", "Selected input"));
+  if (isImage) {
+    const image = element("img", "npu-source-preview");
+    Object.assign(image, { src: media(item.id), alt: item.name, loading: "lazy" });
+    input.append(image, facts([["Source", item.name], ["Size", bytes(item.bytes || 0)],
+      ["Dimensions", item.width && item.height ? `${item.width} × ${item.height}` : "Not measured"]]));
+  } else {
+    input.append(element("div", "npu-no-source"),
+      element("p", "hint", "Select an image from Screenshots or Connected libraries in the foreground Studio card, then return to this layer."));
+  }
+
+  const output = element("section", "layer-panel npu-output-card");
+  output.append(element("h3", "", "Recognized text"));
+  if (recognition.text || recognition.Text) {
+    output.append(element("pre", "npu-recognition", recognition.text || recognition.Text));
+    if ((recognition.lines || recognition.Lines || []).length) {
+      output.append(element("p", "hint", recognition.message || recognition.Message || "OCR completed."));
+    }
+  } else if (recognition.message || recognition.Message) {
+    output.append(element("p", "hint", recognition.message || recognition.Message));
+  } else {
+    output.append(element("p", "hint", "Run recognition on a selected image to populate this NPU card."));
+  }
+
+  grid.append(runtime, input, output);
+  shell.append(hero, toolbar, grid);
+  root.replaceChildren(shell);
+}
+
+function renderWorkspaceLayers() {
+  $("paperboy-layer").hidden = workspaceLayer !== "paperboy";
+  $("npu-layer").hidden = workspaceLayer !== "npu";
+  $("studio-foreground").inert = false;
+  if (workspaceLayer === "paperboy") renderPaperboyLayer();
+  if (workspaceLayer === "npu") renderNpuLayer();
 }
 
 function pauseMedia() {
@@ -2349,6 +2519,7 @@ function render() {
   renderLibrary();
   renderCard();
   renderProfile();
+  renderWorkspaceLayers();
 }
 
 function renderProfile() {
@@ -2462,5 +2633,9 @@ $("project-form")?.addEventListener("submit", event => {
   }
 });
 $("flip").addEventListener("click", () => setFlip(!flipped));
+$("layer-switcher").addEventListener("click", event => {
+  const control = event.target.closest("[data-layer]");
+  if (control) setWorkspaceLayer(control.dataset.layer);
+});
 render();
 run("snapshot");

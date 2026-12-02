@@ -31,7 +31,7 @@ version **0.7.2**.
 ## Requirements and architecture
 
 - Build on Windows with .NET SDK 10.0.4xx or 11. The shared project props select
-  `net10.0-windows` or `net11.0-windows`. Framework-dependent desktop output
+  `net11.0-windows`. Framework-dependent desktop output
   needs the matching Windows Desktop runtime; the MCP project references both
   Windows Desktop and ASP.NET Core.
 - The desktop uses WPF plus Windows Forms `NotifyIcon`; it does not depend on
@@ -61,20 +61,20 @@ manifests and endpoints.
 ## Build
 
 ```powershell
-dotnet build .\apps\Paperboy.Desktop\Paperboy.Desktop.csproj -c Release
-dotnet build .\apps\Paperboy.Mcp\Paperboy.Mcp.csproj -c Release
+dotnet build .\apps\Yumlog.Native\Paperboy.Desktop\Paperboy.Desktop.csproj -c Release
+dotnet build .\apps\Yumlog.Native\Paperboy.Mcp\Paperboy.Mcp.csproj -c Release
 ```
 
 Run the desktop from the repository root:
 
 ```powershell
-dotnet run --project .\apps\Paperboy.Desktop\Paperboy.Desktop.csproj
+dotnet run --project .\apps\Yumlog.Native\Paperboy.Desktop\Paperboy.Desktop.csproj
 ```
 
 ## Publish
 
 ```powershell
-dotnet publish .\apps\Paperboy.Desktop\Paperboy.Desktop.csproj `
+dotnet publish .\apps\Yumlog.Native\Paperboy.Desktop\Paperboy.Desktop.csproj `
   -c Release `
   -r win-x64 `
   --self-contained true `
@@ -85,7 +85,7 @@ dotnet publish .\apps\Paperboy.Desktop\Paperboy.Desktop.csproj `
 The published app appears under:
 
 ```text
-apps\Paperboy.Desktop\bin\Release\net11.0-windows\win-x64\publish\
+apps\Yumlog.Native\Paperboy.Desktop\bin\Release\net11.0-windows\win-x64\publish\
 ```
 
 ## Bundle format
@@ -112,7 +112,7 @@ $bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Paperboy.Mcp
 ```
 
 Build first, then configure the executable above as the client's stdio command.
-For development, `dotnet run --project .\apps\Paperboy.Mcp\Paperboy.Mcp.csproj`
+For development, `dotnet run --project .\apps\Yumlog.Native\Paperboy.Mcp\Paperboy.Mcp.csproj`
 also starts the host; avoid build output on the protocol stream when integrating
 clients. Desktop output additionally supports `Paperboy.exe --mcp` without
 starting its windows or tray.
@@ -162,7 +162,7 @@ resource URIs, MCP bridge status, Foundry Local `/v1/models` health probing,
 Yumlog.Native OCR bridge readiness, and a copyable route manifest.
 
 The HTTP gateway scaffold is implemented separately in
-`apps\Yumlog.APIM.Service`; the desktop does not host it. Tool forwarding and
+`apps\Yumlog.Native\Yumlog.APIM.Service`; the desktop does not host it. Tool forwarding and
 route execution remain placeholders (`forwarded: false` / `executed: false`).
 **Start**, **Stop**, and **Restart** delegate to
 `launchers\Start-YumlogAPIMService.ps1` and

@@ -1,7 +1,7 @@
 #requires -Version 7.2
 [CmdletBinding()]
 param(
-    [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj'),
+    [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.Native\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj'),
     [string]$BaseUrl = "http://127.0.0.1:5119",
     [string]$ApiKey = "local-roundtrip-key",
     [int]$TimeoutSec = 30,

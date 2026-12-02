@@ -31,7 +31,7 @@ darbot.yumlog is a Windows capture and local automation toolkit. It includes the
 
 ## Features
 
-* **Native F# CLI:** `apps\Yumlog.Native.Cli` provides no-PowerShell capture, record, analyze, harvest, follow, orchestrate, runbook, reason, watch, models, selftest, and config commands. Workspace harvest produces per-file evidence receipts, UI inverse-luminance grids, similarity patterns, a semantic object model, and a verified local bundle. See [`docs/NATIVE-CLI.md`](docs/NATIVE-CLI.md).
+* **Native F# CLI:** `apps\Yumlog.Native\Yumlog.Native.Cli` provides no-PowerShell capture, record, analyze, harvest, follow, orchestrate, runbook, reason, watch, models, selftest, and config commands. Workspace harvest produces per-file evidence receipts, UI inverse-luminance grids, similarity patterns, a semantic object model, and a verified local bundle. See [`docs/NATIVE-CLI.md`](docs/NATIVE-CLI.md).
 * **Hardware HEVC Recording:** Windows Graphics Capture into NVENC, with automatic fallback to x265 then FFmpeg (`--backend auto|nvenc|x265|ffmpeg`), including a lossless mode.
 * **MDKG Container Format:** `Mdkg.fs` implements the `.mdkg` binary layered metadata track format for frame-accurate HEVC/MP4 metadata embedding. Layers: `Timing`(1), `OcrText`(2), `UiAffordance`(3), `SemanticGraph`(4), `InputEvent`(5). Unregistered layer IDs are skipped, so the format is forward-compatible. See `apps/Yumlog.Native/hevc-swarm-out/MDKG-SPEC.md`.
 * **Verifiable Runbooks:** `MdkgIntel.fs` turns a recording into ordered steps where every claim carries a resolvable `mdkg://` citation, so a runbook can be checked rather than trusted.
@@ -39,9 +39,9 @@ darbot.yumlog is a Windows capture and local automation toolkit. It includes the
 * **Live Screen Watching:** `watch` observes the screen and narrates on an interval, skipping frames below a change threshold.
 * **Built-in Self Test:** `selftest` runs 17 correctness checks over the container, intelligence layer, and hardware probes, including a negative control on timing coverage.
 * **Screen Recording:** Record the desktop at configurable FPS and duration.
-* **Paperboy:** WPF desktop bundling, model-management and live-tile UI, capability/extension catalogs, and a companion stdio MCP host. See the [Paperboy guide](apps/Paperboy.Desktop/README.md).
-* **APIM/ACP Service:** Local metadata catalogs and authenticated envelope scaffolding, with Windows Service launchers. See [service coverage and limitations](apps/Yumlog.APIM.Service/README.md).
-* **Widget Studio:** Versioned widget contracts, semantic validation, static HTML previews, capability indexes, and package export. See the [authoring guide](apps/Yumlog.WidgetStudio/README.md).
+* **Paperboy:** WPF desktop bundling, model-management and live-tile UI, capability/extension catalogs, and a companion stdio MCP host. See the [Paperboy guide](apps/Yumlog.Native/Paperboy.Desktop/README.md).
+* **APIM/ACP Service:** Local metadata catalogs and authenticated envelope scaffolding, with Windows Service launchers. See [service coverage and limitations](apps/Yumlog.Native/Yumlog.APIM.Service/README.md).
+* **Widget Studio:** Versioned widget contracts, semantic validation, static HTML previews, capability indexes, and package export. See the [authoring guide](apps/Yumlog.Native/Yumlog.WidgetStudio/README.md).
 * **Screenshot Capture:** Capture periodic screenshots at configurable FPS and duration.
 * **Screen Analysis:** Emit JSON image metadata, hashes, dimensions, and OCR provider status.
 * **Follow-Me Manifests:** Capture frame sequences, estimate visual changes, and emit navigation-step manifests.
@@ -141,8 +141,8 @@ manual steps.
 ### Native F# CLI
 
 ```powershell
-dotnet build .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
-$exe = ".\apps\Yumlog.Native.Cli\bin\Release\net10.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
+dotnet build .\apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
+$exe = ".\apps\Yumlog.Native\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
 
 & $exe capture --out-dir .\screenshots --duration 1
 & $exe record  --out-file .\out.mp4 --timed-metadata-out .\out.mdkg --duration 10 --fps 30
@@ -155,7 +155,7 @@ $exe = ".\apps\Yumlog.Native.Cli\bin\Release\net10.0-windows10.0.26100.0\win-x64
 dotnet msbuild .\apps\Yumlog.Native\Yumlog.Native.fsproj -t:PackageMsix -p:Configuration=Release
 ```
 
-The native CLI targets `net10.0-windows10.0.26100.0`. Its capture/analysis commands run without PowerShell, while packaging and validation helpers are PowerShell scripts. OCR uses the managed Windows App SDK AI projections; `raw-com` is a compatibility alias for `windows-ai`, not a separate raw-vtable implementation. OCR readiness depends on runtime registration, package identity, supported hardware, and model availability.
+The native CLI targets `net11.0-windows10.0.26100.0`. Its capture/analysis commands run without PowerShell, while packaging and validation helpers are PowerShell scripts. OCR uses the managed Windows App SDK AI projections; `raw-com` is a compatibility alias for `windows-ai`, not a separate raw-vtable implementation. OCR readiness depends on runtime registration, package identity, supported hardware, and model availability.
 
 The unsigned package build requires Windows SDK `makeappx.exe` and replaces its
 generated layout. Omitting `-NoSign` also creates/reuses a signing certificate
@@ -180,7 +180,7 @@ Invoke-Pester -Path .\Skills\Test-PaperboyBundle.Tests.ps1, .\Skills\Test-Paperb
 .\apps\Yumlog.Native\Test-YumlogNativeExtensibility.ps1
 .\launchers\Test-YumlogNativeMdkgRoundTrip.ps1
 .\launchers\Test-YumlogAPIMRoundTrip.ps1
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test
+dotnet run --project .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test
 ```
 
 Use modern Pester for the Paperboy suites. The older `Test-ScreenSkills.Tests.ps1`

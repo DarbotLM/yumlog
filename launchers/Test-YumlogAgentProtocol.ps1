@@ -78,7 +78,7 @@ if ($AcpFixture) {
     exit 0
 }
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$project = Join-Path $repoRoot 'apps\Paperboy.Mcp\Paperboy.Mcp.csproj'
+$project = Join-Path $repoRoot 'apps\Yumlog.Native\Paperboy.Mcp\Paperboy.Mcp.csproj'
 & $DotnetPath build $project -c Release --nologo
 if ($LASTEXITCODE -ne 0) {
     throw "Paperboy.Mcp build failed with exit code $LASTEXITCODE."

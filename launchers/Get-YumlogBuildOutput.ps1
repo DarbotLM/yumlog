@@ -1,8 +1,8 @@
-# Prints the build output folder of a Yumlog project (for example apps\Yumlog.Native.Cli\bin\Release\<tfm>\<rid>).
+# Prints the build output folder of a Yumlog project (for example apps\Yumlog.Native\Yumlog.Native.Cli\bin\Release\<tfm>\<rid>).
 # A literal TargetFramework/RuntimeIdentifier is read straight from the project file; a computed one
 # (such as $(YumlogDotnetTfm) from apps\Yumlog.Dotnet.props, which follows the active SDK) is resolved
 # with `dotnet msbuild -getProperty:TargetDir`. Launchers and toolbox.ps1 call this instead of hardcoding
-# framework folders, so they work on .NET SDK 10 and 11 alike.
+# framework folders across the unified .NET 11 tree.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Project,
@@ -12,8 +12,15 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $path = if ([IO.Path]::IsPathRooted($Project) -or $Project -match '\.(cs|fs)proj$') { $Project } else {
-    $dir = Join-Path $RepoRoot "apps\$Project"
-    Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -in "$Project.fsproj", "$Project.csproj" } | Select-Object -First 1 -ExpandProperty FullName
+    $directories = @(
+        (Join-Path $RepoRoot "apps\$Project")
+        (Join-Path $RepoRoot "apps\Yumlog.Native\$Project")
+    )
+    $directories |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Container } |
+        ForEach-Object { Get-ChildItem -LiteralPath $_ -File } |
+        Where-Object { $_.Name -in "$Project.fsproj", "$Project.csproj" } |
+        Select-Object -First 1 -ExpandProperty FullName
 }
 if (-not [IO.Path]::IsPathRooted($path)) { $path = Join-Path $RepoRoot $path }
 if (-not $path -or -not (Test-Path -LiteralPath $path)) { throw "Project file not found for '$Project' under $RepoRoot." }

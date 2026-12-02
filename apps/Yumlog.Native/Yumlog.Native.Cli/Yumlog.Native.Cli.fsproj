@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
@@ -30,15 +30,15 @@
          package is portable; the .DirectML / .Cuda variants would be needed for the
          dml or cuda provider options. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Version="0.15.1" />
-    <PackageReference Include="System.Speech" Version="10.0.0" />
+    <PackageReference Include="System.Speech" Version="11.0.0" />
     <ProjectReference Include="..\Paperboy.Bundles\Paperboy.Bundles.csproj" />
-    <ProjectReference Include="..\Wingen.Image.Core\Wingen.Image.Core.csproj" />
+    <ProjectReference Include="..\..\Wingen.Image.Core\Wingen.Image.Core.csproj" />
   </ItemGroup>
 
-  <!-- Single shared source list - see ..\Yumlog.Native\Yumlog.Native.Core.props.
+  <!-- Single shared source list - see ..\Yumlog.Native.Core.props.
        This project deliberately omits NativeUi.fs (WinExe-only). -->
-  <Import Project="..\Yumlog.Native\Yumlog.Native.Core.props" />
-  <Import Project="..\Yumlog.Native\Yumlog.Native.Tail.props" />
+  <Import Project="..\Yumlog.Native.Core.props" />
+  <Import Project="..\Yumlog.Native.Tail.props" />
 
   <ItemGroup>
     <Compile Include="Program.fs" />

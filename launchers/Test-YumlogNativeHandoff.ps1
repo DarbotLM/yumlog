@@ -5,7 +5,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$Project = Join-Path $RepoRoot 'apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj'
+$Project = Join-Path $RepoRoot 'apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj'
 dotnet build $Project -c $Configuration --nologo
 if ($LASTEXITCODE -ne 0) { throw "Native build failed: $LASTEXITCODE" }
 $Dll = Join-Path (& (Join-Path $PSScriptRoot 'Get-YumlogBuildOutput.ps1') -Project Yumlog.Native.Cli -Configuration $Configuration -RepoRoot $RepoRoot) 'Yumlog.Native.Cli.dll'

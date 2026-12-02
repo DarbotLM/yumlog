@@ -22,7 +22,7 @@
 
   <ItemGroup>
     <!-- WMI/CIM reads for SystemSpecs.fs (both projects compile it). -->
-    <PackageReference Include="System.Management" Version="10.0.0" />
+    <PackageReference Include="System.Management" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>

@@ -26,8 +26,8 @@ Paperboy is Yumlog's lightweight courier layer: it can sample recordings with
 half-step navigation and can pack files into small manifest-backed bundles that
 are easy to copy, attach, or "toss" to another workspace.
 
-Yumlog includes a native Windows APIM service under `apps\Yumlog.APIM.Service`
-with protocol implementations in `apps\Yumlog.Protocols`: executable local
+Yumlog includes a native Windows APIM service under `apps\Yumlog.Native\Yumlog.APIM.Service`
+with protocol implementations in `apps\Yumlog.Native\Yumlog.Protocols`: executable local
 APIM routes, an Agent Client Protocol bridge, Agent Plugin 1.0-compatible
 OpenAPI operations, stateless Streamable HTTP MCP and connection-routed SSE.
 The listener is loopback-only; installed services use an API key and explicit
@@ -58,10 +58,10 @@ Run the examples below from the repository root on Windows.
 | Component | Purpose | Documentation |
 |---|---|---|
 | `apps\Yumlog.Native` | F# capture, recording, OCR, MDKG, and extension catalog | [Extension contract](apps/Yumlog.Native/EXTENSIBILITY.md) and [MDKG format](apps/Yumlog.Native/hevc-swarm-out/MDKG-SPEC.md) |
-| `apps\Paperboy.Desktop` | WPF bundle UI, model manager, live tile, tray, and capability catalog | [Paperboy guide](apps/Paperboy.Desktop/README.md) |
-| `apps\Paperboy.Mcp` | Paperboy stdio MCP host | [MCP configuration](apps/Paperboy.Desktop/README.md) |
-| `apps\Yumlog.APIM.Service`, `apps\Yumlog.Protocols` | Windows service with ACP, APIM, plugin and MCP transports | [Service guide](apps/Yumlog.APIM.Service/README.md) |
-| `apps\Yumlog.WidgetStudio` | Widget manifest validation, HTML preview, and package export | [Widget Studio guide](apps/Yumlog.WidgetStudio/README.md) |
+| `apps\Yumlog.Native\Paperboy.Desktop` | WPF bundle UI, model manager, live tile, tray, and capability catalog | [Paperboy guide](apps/Yumlog.Native/Paperboy.Desktop/README.md) |
+| `apps\Yumlog.Native\Paperboy.Mcp` | Paperboy stdio MCP host | [MCP configuration](apps/Yumlog.Native/Paperboy.Desktop/README.md) |
+| `apps\Yumlog.Native\Yumlog.APIM.Service`, `apps\Yumlog.Native\Yumlog.Protocols` | Windows service with ACP, APIM, plugin and MCP transports | [Service guide](apps/Yumlog.Native/Yumlog.APIM.Service/README.md) |
+| `apps\Yumlog.Native\Yumlog.WidgetStudio` | Widget manifest validation, HTML preview, and package export | [Widget Studio guide](apps/Yumlog.Native/Yumlog.WidgetStudio/README.md) |
 | `Skills`, `launchers`, `snap` | PowerShell utilities, packaging/service launchers, and fast screenshot executable | [Development guide](Tasklist.md) |
 
 Use the .NET SDK versions required by the component projects: Paperboy, APIM,
@@ -99,13 +99,13 @@ read local recordings/configuration.
 ```powershell
 # Analyze existing images, copy sources, and emit a portable verified handoff.
 # No desktop capture or OCR model provisioning with --ocr none.
-dotnet run --project .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- handoff --input .\screenshots --out-dir .\yumlogs\handoff-one --ocr none
+dotnet run --project .\apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- handoff --input .\screenshots --out-dir .\yumlogs\handoff-one --ocr none
 
 # Reuse only if the original inputs/options and every completed output match.
-dotnet run --project .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- handoff --input .\screenshots --out-dir .\yumlogs\handoff-one --ocr none --resume
+dotnet run --project .\apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- handoff --input .\screenshots --out-dir .\yumlogs\handoff-one --ocr none --resume
 
 # Analyze an existing folder into a graded semantic model and verified local bundle.
-dotnet run --project .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- harvest --input .\screenshots --out-dir .\yumlogs\harvest --max-files 500
+dotnet run --project .\apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- harvest --input .\screenshots --out-dir .\yumlogs\harvest --max-files 500
 ```
 
 The versioned `handoff.json` identifies copied frames, `analysis.json`, and
@@ -303,12 +303,12 @@ explicit capability/model requirements rather than silently inferred output.
 
 #### Using the native F# CLI
 
-The runnable binary is built from `apps\Yumlog.Native.Cli`. The `apps\Yumlog.Native` project is the implementation library.
+The runnable binary is built from `apps\Yumlog.Native\Yumlog.Native.Cli`. The `apps\Yumlog.Native` project is the implementation library.
 
 ```powershell
 # Build the native CLI
-dotnet build .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
-$exe = ".\apps\Yumlog.Native.Cli\bin\Release\net10.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
+dotnet build .\apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
+$exe = ".\apps\Yumlog.Native\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
 
 # Capture a fast all-monitor screenshot sequence
 & $exe capture --out-dir .\screenshots --duration 1
@@ -406,10 +406,10 @@ The format is independent of MP4 and can be embedded as a `mett` timed-metadata 
 
 #### NPU Emulator Container app
 
-`apps\Yumlog.NpuEmulator` is the Rust/Tauri host for Yumlog's adaptive NPU-emulation runtime. It models the hard parts of Windows AI `systemAIModels`-style execution directly: feature readiness, model provisioning, container worker state, CPU-native emulated NPU execution targets, and trace capture for repeatable ground-truth analysis.
+`apps\Yumlog.Native\Yumlog.NpuEmulator` is the Rust/Tauri host for Yumlog's adaptive NPU-emulation runtime. It models the hard parts of Windows AI `systemAIModels`-style execution directly: feature readiness, model provisioning, container worker state, CPU-native emulated NPU execution targets, and trace capture for repeatable ground-truth analysis.
 
 ```powershell
-cd apps\Yumlog.NpuEmulator
+cd apps\Yumlog.Native\Yumlog.NpuEmulator
 npm install
 npm run tauri dev
 
@@ -433,7 +433,7 @@ before running install or OCR helpers.
 
 ```powershell
 # Build the APIM service
-dotnet build .\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
+dotnet build .\apps\Yumlog.Native\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
 
 # Run a temporary local round-trip validation on http://127.0.0.1:5119
 .\launchers\Test-YumlogAPIMRoundTrip.ps1
@@ -464,7 +464,7 @@ mode exposes ACP stdio. Runtime sign-in is never inferred or started automatical
 The existing `/acp/resources`, `/acp/tools`, `/acp/prompts` envelopes remain
 available and are distinct from Agent Client Protocol. Plugin discovery is
 available at `/agent-plugin/v1` and `/.well-known/ai-plugin.json`, with
-OpenAPI at `/openapi.json`. The [service guide](apps/Yumlog.APIM.Service/README.md)
+OpenAPI at `/openapi.json`. The [service guide](apps/Yumlog.Native/Yumlog.APIM.Service/README.md)
 details runtime configuration, permissions and Windows installation.
 
 
@@ -473,9 +473,9 @@ details runtime configuration, permissions and Windows installation.
 #### Native extension catalog
 
 ```powershell
-dotnet run --project .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- extensions list
-dotnet run --project .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- extensions validate --dir .\apps\Yumlog.Native\Samples
-dotnet run --project .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- extensions mcp
+dotnet run --project .\apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- extensions list
+dotnet run --project .\apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- extensions validate --dir .\apps\Yumlog.Native\Samples
+dotnet run --project .\apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release -- extensions mcp
 ```
 
 The catalog combines built-in capability descriptors with optional JSON extension
@@ -485,9 +485,9 @@ execute the declared extensions. See the [extension guide](apps/Yumlog.Native/EX
 #### Widget Studio
 
 ```powershell
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- validate .\apps\Yumlog.WidgetStudio\Samples\paperboy-capability-mesh.widget.json
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- preview .\apps\Yumlog.WidgetStudio\Samples\paperboy-livetile.widget.json .\dist\widgetstudio\paperboy.preview.html
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test
+dotnet run --project .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- validate .\apps\Yumlog.Native\Yumlog.WidgetStudio\Samples\paperboy-capability-mesh.widget.json
+dotnet run --project .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- preview .\apps\Yumlog.Native\Yumlog.WidgetStudio\Samples\paperboy-livetile.widget.json .\dist\widgetstudio\paperboy.preview.html
+dotnet run --project .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test
 ```
 
 Widget Studio supports schema versions `1.0` and `1.1`, semantic validation,
@@ -548,11 +548,11 @@ timestamps, and SHA-256 hashes. They are ordinary ZIP archives with a
 
 ```powershell
 # Build the Windows-native .NET 11 desktop app
-dotnet build .\apps\Paperboy.Desktop\Paperboy.Desktop.csproj -c Release
-dotnet build .\apps\Paperboy.Mcp\Paperboy.Mcp.csproj -c Release
+dotnet build .\apps\Yumlog.Native\Paperboy.Desktop\Paperboy.Desktop.csproj -c Release
+dotnet build .\apps\Yumlog.Native\Paperboy.Mcp\Paperboy.Mcp.csproj -c Release
 
 # Publish a self-contained win-x64 app folder
-dotnet publish .\apps\Paperboy.Desktop\Paperboy.Desktop.csproj `
+dotnet publish .\apps\Yumlog.Native\Paperboy.Desktop\Paperboy.Desktop.csproj `
   -c Release `
   -r win-x64 `
   --self-contained true `
@@ -661,7 +661,7 @@ Invoke-Pester -Path .\Skills\Test-PaperboyBundle.Tests.ps1, .\Skills\Test-Paperb
 .\launchers\Test-YumlogNativeMdkgRoundTrip.ps1
 .\launchers\Test-YumlogNativeHandoff.ps1
 .\launchers\Test-YumlogAPIMRoundTrip.ps1
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test
+dotnet run --project .\apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test
 ```
 
 The Paperboy suites use modern Pester syntax; see the component guide for the

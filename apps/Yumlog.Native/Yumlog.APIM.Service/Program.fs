@@ -247,8 +247,8 @@ module private Responses =
 
     let integrationContracts root =
         [|
-            contractComponent root "Yumlog.Native CLI" [| "apps"; "Yumlog.Native"; "Yumlog.Native.fsproj" |] true "Read-only native capture/record/analyze CLI contract for future APIM operations."
-            contractComponent root "Paperboy.Mcp stdio host" [| "apps"; "Paperboy.Mcp"; "Paperboy.Mcp.csproj" |] true "Read-only MCP and bundle contract for future agent delivery flows."
+            contractComponent root "Yumlog.Native CLI" [| "apps"; "Yumlog.Native"; "Yumlog.Native.Cli"; "Yumlog.Native.Cli.fsproj" |] true "Read-only native capture/record/analyze CLI contract for future APIM operations."
+            contractComponent root "Paperboy.Mcp stdio host" [| "apps"; "Yumlog.Native"; "Paperboy.Mcp"; "Paperboy.Mcp.csproj" |] true "Read-only MCP and bundle contract for future agent delivery flows."
             contractComponent root "Launchers directory" [| "launchers" |] true "Windows Service install/start/stop entry points live here."
         |]
 
