@@ -15,6 +15,11 @@ kept in sync across every app project by `toolbox.ps1 -Step Uprev`.
   loopback-only provider diagnostics and DLM-root discovery.
 - Direct Windows App SDK packages are aligned at 2.7.0, ONNX Runtime GenAI at
   0.20.0, and WebView2 at 1.0.4370.26 across native and Wingen projects.
+- `Install-YumlogProduction.ps1` stops running `Yumlog.Native`, `Paperboy`,
+  `Yumlog.APIM.Service`, and `Yumlog.WidgetStudio` processes before `-Force`
+  replacement to prevent file-lock failures during in-place upgrades.
+- Aligned Gen-Audio Studio Local Tools integration with `DarbotLM/gen-audio v0.8.0`
+  and the unified Python 3.15.2 `py315-2026.12.02` speech wheel stack (`DarbotLM/fonnx`).
 
 ## 0.9.0 - 2026-12-01
 
