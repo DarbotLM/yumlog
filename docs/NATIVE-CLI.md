@@ -79,11 +79,26 @@ The script goes to gen-audio on stdin as UTF-8. Yumlog accepts a WAV only when i
 rate, and duration match the JSON receipt gen-audio prints. A non-zero gen-audio exit fails the
 command with the tail of gen-audio's stderr.
 
-Defaults come from the environment when a flag is omitted: `GEN_AUDIO_PYTHON` (else `python`),
-`GEN_AUDIO_ROOT` (its `src` is prepended to `PYTHONPATH`), `YUMLOG_GEN_AUDIO_ENGINE` (else `kokoro_onnx`),
-`YUMLOG_GEN_AUDIO_VOICE`, `YUMLOG_GEN_AUDIO_LANGUAGE` (else `en-us`), `GEN_AUDIO_VIBEVOICE_ASR_MODEL`,
-and `YUMLOG_GEN_AUDIO_DEVICE` (else `cpu`). Studio exposes the same settings, plus
-"Transcribe with gen-audio VibeVoice" on the Transcript tab and "Render with gen-audio" on the Voices tab.
+Defaults come from the environment when a flag is omitted: `GEN_AUDIO_PYTHON`,
+`GEN_AUDIO_ROOT` (its `src` is prepended to `PYTHONPATH`), `YUMLOG_GEN_AUDIO_ENGINE`
+(else `kokoro_onnx`), `YUMLOG_GEN_AUDIO_VOICE`, `YUMLOG_GEN_AUDIO_LANGUAGE`
+(else `en-us`), `GEN_AUDIO_VIBEVOICE_ASR_MODEL`, and `YUMLOG_GEN_AUDIO_DEVICE`
+(else `cpu`). Studio additionally scans the configured `DLM_LIB_ROOT` and common
+gen-audio checkout locations. A detected `G:\gen-audio` checkout selects its
+`.venv-kokoro-onnx\Scripts\python.exe`, `kokoro_onnx`, and
+`kokoro_onnx.af_heart` defaults. VibeVoice ASR is left unset unless an actual
+checkpoint folder is present, conventionally
+`<dlm-lib>\models\vibevoice-asr-hf`.
+
+Studio exposes editable detected paths in a searchable Local Tools page, plus
+"Transcribe with gen-audio VibeVoice" on Transcript and "Render with gen-audio"
+on Voices. Saving a DLM library root creates its `models` and `services`
+subfolders without moving model files.
+
+Wingen local review defaults to the DarbotLM/winlm OpenAI-compatible runtime at
+`http://127.0.0.1:8004` with model alias `winlm-local`. It reads `/v1/models` for
+readiness and sends image review batches to `/v1/chat/completions`; the existing
+source-linked evidence and confidence/provenance contract is unchanged.
 
 `launchers\Test-YumlogGenAudio.ps1` checks this boundary against a stdlib-only stub in
 `qa\gen-audio-stub` (no models needed). Pass `-LiveRoot <gen-audio checkout> -LiveVoice <id>` to render real speech too.

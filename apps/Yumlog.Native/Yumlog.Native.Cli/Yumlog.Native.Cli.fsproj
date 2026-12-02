@@ -21,9 +21,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.7.0" />
-    <!-- Pinned to the versions NuGet already resolves. The AI package requests
-         Foundation 2.3.2 / InteractiveExperiences 2.1.1, which were never published,
-         so restore silently floats upward (NU1603). Pinning makes restore deterministic. -->
+    <!-- Keep the Windows App SDK AI/Foundation/InteractiveExperiences line aligned
+         so restore and packaged runtime assets remain deterministic. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.0" />
     <!-- CPU execution provider for the on-device model (OnDeviceLlm.fs). The base

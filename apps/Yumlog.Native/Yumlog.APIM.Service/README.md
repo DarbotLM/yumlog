@@ -26,7 +26,10 @@ Default origin: `http://127.0.0.1:5118`. Only HTTP loopback bindings are accepte
 `--urls` overrides the listener; `Kestrel:Endpoints` overrides are rejected.
 `--settings C:\path\service.json` loads persistent operator configuration after
 the bundled settings. Environment variables and command-line options take
-precedence. Use `Yumlog__Root` / `Yumlog:Root` to override root discovery.
+precedence. Use `Yumlog__Root` / `Yumlog:Root` to override root discovery and
+`DLM_LIB_ROOT` for the distributed model/service library. A parent workspace
+value is normalized to `<parent>\dlm-lib`; it is never treated as the library
+root itself.
 
 Console shutdown uses Ctrl+C. `--Service:StopOnStdinClose true` additionally
 enables orderly shutdown on redirected stdin EOF for supervised console hosts

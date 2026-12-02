@@ -3,6 +3,19 @@
 All notable changes to Yumlog are recorded here. Versions follow `major.minor.patch`, and the product version is
 kept in sync across every app project by `toolbox.ps1 -Step Uprev`.
 
+## Unreleased
+
+### Changed
+
+- Studio Local Tools now auto-detects a `dlm-lib`, bundled/PATH FFmpeg, gen-audio
+  checkout/Python, Kokoro engine/voice, and a real VibeVoice ASR checkpoint.
+- Wingen local image review uses the DarbotLM/winlm OpenAI-compatible runtime at
+  `127.0.0.1:8004` with the stable `winlm-local` alias.
+- Native/APIM readiness includes `/bitnet` and `/wingen` on port 5118, with
+  loopback-only provider diagnostics and DLM-root discovery.
+- Direct Windows App SDK packages are aligned at 2.7.0, ONNX Runtime GenAI at
+  0.20.0, and WebView2 at 1.0.4370.26 across native and Wingen projects.
+
 ## 0.9.0 - 2026-12-01
 
 This release moves the product version from the in-source `0.7.2` to `0.9.0` for all components
