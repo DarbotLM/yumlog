@@ -109,6 +109,15 @@ if (Test-Path -LiteralPath $versionRoot) {
     if (-not $Force) {
         throw "Version $($manifest.version) is already installed at $versionRoot. Use -Force to replace it."
     }
+    # Stop any running Yumlog processes rooted in the version being replaced so DLL locks do not fail reinstall.
+    $locking = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -and $_.Path.StartsWith("$versionRoot\", [StringComparison]::OrdinalIgnoreCase) } catch { $false }
+    })
+    foreach ($proc in $locking) {
+        Write-Host "Stopping running Yumlog process $($proc.ProcessName) (PID $($proc.Id)) before replacing $versionRoot..."
+        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    }
+    if ($locking.Count -gt 0) { Start-Sleep -Milliseconds 750 }
     Remove-Item -LiteralPath $versionRoot -Recurse -Force
 }
 
