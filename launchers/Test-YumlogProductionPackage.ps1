@@ -116,6 +116,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Bundled FFmpeg smoke test failed."
 }
 foreach ($component in @('Yumlog.Native', 'Yumlog.Native.Cli')) {
+    & (Join-Path $PSScriptRoot 'Get-YumlogFfmpeg.ps1') -Destination (Join-Path $PackagePath "$component\.tools\ffmpeg") -VerifyOnly | Out-Null
     $probe = Join-Path $PackagePath "$component\.tools\ffmpeg\bin\ffprobe.exe"
     if (-not (Test-Path -LiteralPath $probe -PathType Leaf)) {
         throw "Bundled FFprobe is missing from $component."

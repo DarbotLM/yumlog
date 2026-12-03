@@ -129,24 +129,8 @@ if ($hasProductionPayload) {
         throw "The production payload must be a Yumlog $version release: $ProductionPackagePath"
     }
 }
-$ffmpeg = if ($hasProductionPayload) { Join-Path $ProductionPackagePath "Yumlog.Native\.tools\ffmpeg\bin\ffmpeg.exe" } else { $null }
-if (-not $ffmpeg -or -not (Test-Path -LiteralPath $ffmpeg -PathType Leaf)) {
-    $ffmpeg = Join-Path $repoRoot ".tools\ffmpeg\bin\ffmpeg.exe"
-}
-if (-not (Test-Path -LiteralPath $ffmpeg -PathType Leaf)) {
-    $onPath = Get-Command ffmpeg.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($onPath) {
-        $item = Get-Item -LiteralPath $onPath.Source
-        $ffmpeg = if ($item.LinkType -eq "SymbolicLink" -and $item.Target) { [IO.Path]::GetFullPath([IO.Path]::Combine((Split-Path -Parent $item.FullName), @($item.Target)[0])) } else { $item.FullName }
-    }
-}
-if (-not (Test-Path -LiteralPath $ffmpeg -PathType Leaf)) {
-    throw "FFmpeg is missing. Build the production payload or run launchers\install.ps1 first."
-}
-$ffprobe = Join-Path (Split-Path -Parent $ffmpeg) "ffprobe.exe"
-if (-not (Test-Path -LiteralPath $ffprobe -PathType Leaf)) {
-    throw "FFprobe is missing beside FFmpeg. Stage a complete FFmpeg distribution and rebuild the production package."
-}
+$ffmpegRoot = if ($hasProductionPayload) { Join-Path $ProductionPackagePath 'Yumlog.Native\.tools\ffmpeg' } else { Join-Path $repoRoot '.tools\ffmpeg' }
+$ffmpegRelease = & (Join-Path $PSScriptRoot 'Get-YumlogFfmpeg.ps1') -Destination $ffmpegRoot -VerifyOnly:$hasProductionPayload
 $configSource = if ($hasProductionPayload) { Join-Path $ProductionPackagePath "config" } else { Join-Path $repoRoot "config" }
 $configPath = Join-Path $configSource "yumlog.native.json"
 Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json | Out-Null
@@ -215,12 +199,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $layoutDirectory "Yumlog.Native.Cli.
     throw "Packaged console assembly was not found in layout."
 }
 
-$ffmpegDestination = Join-Path $layoutDirectory ".tools\ffmpeg\bin"
-New-Item -ItemType Directory -Path $ffmpegDestination -Force | Out-Null
-# Keep FFprobe and any sibling runtime DLLs alongside FFmpeg.
-Get-ChildItem -LiteralPath (Split-Path -Parent $ffmpeg) -File -Force |
-    Where-Object { $_.Name -in @("ffmpeg.exe", "ffprobe.exe") -or $_.Extension -eq ".dll" } |
-    Copy-Item -Destination $ffmpegDestination -Force
+foreach ($file in $ffmpegRelease.files.PSObject.Properties) {
+    $destination = Join-Path (Join-Path $layoutDirectory '.tools\ffmpeg') $file.Name
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination)) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $ffmpegRoot $file.Name) -Destination $destination -Force
+}
 Copy-Item -LiteralPath $configSource -Destination (Join-Path $layoutDirectory "config") -Recurse -Force
 $imagePublish = Join-Path $layoutDirectory "Wingen.Image"
 if ($hasProductionPayload -and (Test-Path -LiteralPath (Join-Path $ProductionPackagePath "wingen.image\wingen.image.exe"))) {

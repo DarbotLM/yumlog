@@ -38,19 +38,16 @@ module NativeRecording =
             ascend (Some(DirectoryInfo(startDir))) 0
 
     let private candidatePaths (config: RecordConfig) =
-        [ Some config.FFmpegPath
-          Environment.GetEnvironmentVariable("FFMPEG_PATH") |> Option.ofObj
-          Some(Path.Combine(Environment.CurrentDirectory, ".tools", "ffmpeg", "bin", "ffmpeg.exe"))
-          Some(Path.Combine(AppContext.BaseDirectory, ".tools", "ffmpeg", "bin", "ffmpeg.exe"))
-          // Installed layout: <version>\.tools beside the component folders.
-          Some(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", ".tools", "ffmpeg", "bin", "ffmpeg.exe")))
-          // Shared tools beside the version folders (DarbotLabs\Yumlog\tools) survive upgrades.
-          Some(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "tools", "ffmpeg", "bin", "ffmpeg.exe")))
-          searchToolsDirectories Environment.CurrentDirectory
-          searchToolsDirectories AppContext.BaseDirectory
-          Some "ffmpeg" ]
-        |> List.choose id
-        |> List.filter (fun value -> not (String.IsNullOrWhiteSpace(value)))
+        seq {
+            yield config.FFmpegPath
+            yield Environment.GetEnvironmentVariable("FFMPEG_PATH") |> orEmptyIfNull
+            yield Path.Combine(AppContext.BaseDirectory, ".tools", "ffmpeg", "bin", "ffmpeg.exe")
+            yield Path.Combine(Environment.CurrentDirectory, ".tools", "ffmpeg", "bin", "ffmpeg.exe")
+            yield Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", ".tools", "ffmpeg", "bin", "ffmpeg.exe"))
+            yield Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "tools", "ffmpeg", "bin", "ffmpeg.exe"))
+            yield! searchToolsDirectories Environment.CurrentDirectory |> Option.toList
+            yield! searchToolsDirectories AppContext.BaseDirectory |> Option.toList
+        }
 
     /// FFmpeg encoder names identify an implementation, not a bitstream codec.
     /// RecordResult.Codec must name the codec so it agrees with ffprobe's codec_name.
@@ -63,13 +60,8 @@ module NativeRecording =
 
     let internal resolveFfmpeg config =
         candidatePaths config
-        |> List.tryFind (fun candidate -> candidate <> "ffmpeg" && File.Exists(candidate))
-        |> Option.defaultWith (fun () ->
-            // Fall back to PATH resolution only if nothing concrete was found.
-            if candidatePaths config |> List.contains "ffmpeg" then
-                "ffmpeg"
-            else
-                failwith "FFmpeg was not found. Set --ffmpeg or FFMPEG_PATH, or run the installer.")
+        |> Seq.tryFind File.Exists
+        |> Option.defaultValue "ffmpeg"
 
     let private recordWithFfmpeg (config: RecordConfig) =
         let outFile = Path.GetFullPath(config.OutFile)

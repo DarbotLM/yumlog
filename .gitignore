@@ -31,10 +31,7 @@ tests/
 *.log
 ffmpeg_error.log
 ffmpeg_output.log
-.tools/ffmpeg/bin/ffmpeg-*-essentials_build/
-.tools/ffmpeg/bin/*.zip
-# ffmpeg.exe and ffprobe.exe are auto-installed by launchers; never commit binaries
-.tools/ffmpeg/bin/*.exe
+/.tools/ffmpeg/
 
 # snap binary output (build from snap/ source with: dotnet publish)
 .tools/snap/

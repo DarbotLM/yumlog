@@ -340,6 +340,7 @@ module DesktopLibrary =
             { library with
                 Settings =
                     { library.Settings with
+                        FfmpegPath = StudioProfile.migrateFfmpegPath library.Settings.FfmpegPath
                         ScreenshotDirectory = StudioProfile.migrateScreenshotDirectory folders.Screenshots library.Settings.ScreenshotDirectory
                         OutputDirectory = StudioProfile.migrateOutputDirectory root folders.Documents library.Settings.OutputDirectory
                         DlmLibRoot = if String.IsNullOrWhiteSpace library.Settings.DlmLibRoot then settings.DlmLibRoot else library.Settings.DlmLibRoot
