@@ -24,8 +24,17 @@ module.exports = function studioPlugin(context) {
     ],
     async loadContent() {
       const release = await loadRelease();
+      const file = 'Yumlog.Native.appinstaller';
+      release.appInstallerUrl = new URL(siteConfig.baseUrl + file, siteConfig.url).href;
       const cards = await buildSemanticCards({siteDir, siteConfig, assets, release});
-      exports = cards.files;
+      const descriptor = `<?xml version="1.0" encoding="utf-8"?>
+<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2018"
+  Version="${release.msixVersion}" Uri="${release.appInstallerUrl}">
+  <MainPackage Name="DarbotLabs.Yumlog.Native" Publisher="CN=Darbot Labs"
+    Version="${release.msixVersion}" ProcessorArchitecture="x64" Uri="${release.msix.url}" />
+</AppInstaller>
+`;
+      exports = {...cards.files, [file]: descriptor};
       return {release, cards};
     },
     async contentLoaded({content, actions}) {

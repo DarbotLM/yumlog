@@ -59,7 +59,7 @@ module.exports = {
         { to: '/', label: 'Website', position: 'left', exact: true },
         { type: 'search', position: 'left', className: 'site-search-container' },
         { type: 'custom-card-size', position: 'right' },
-        { href: 'https://github.com/DarbotLM/yumlog/releases/latest', label: 'Install Studio', position: 'right' },
+        { href: 'https://darbotlm.github.io/yumlog/Yumlog.Native.appinstaller', label: 'Install Studio', position: 'right' },
         { href: 'https://github.com/DarbotLM/yumlog', label: 'GitHub', position: 'right' },
       ],
     },

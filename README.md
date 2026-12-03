@@ -255,6 +255,8 @@ a `release-manifest.json` and a `yumlog` command shim at `Yumlog.Native.Cli\yuml
 compares that with the latest GitHub release. The `Yumlog Studio` window belongs to `Yumlog.Native.exe`.
 Studio uses the bundled FFmpeg and ffprobe 9.1 under the installed `Yumlog.Native` component. On upgrade, Studio moves a saved path from an earlier Yumlog installation to the current bundled tools. Custom FFmpeg paths are preserved.
 
+Install the signed Windows package from [Yumlog Pages](https://darbotlm.github.io/yumlog/Yumlog.Native.appinstaller). The descriptor downloads the x64 MSIX from the matching [GitHub release](https://github.com/DarbotLM/yumlog/releases/latest). Version 0.9.5 uses the self-issued Darbot Labs publisher certificate and requires that the device already trust that publisher.
+
 The Windows app named **Yumlog Native** is a separate MSIX identity. Updating the
 portable folder alone does not update that Start entry or a pin to it. Build
 and update the existing package family with the existing launchers:
