@@ -53,7 +53,20 @@ if (Test-Path -LiteralPath $layout) {
     Remove-Item -LiteralPath $layout -Recurse -Force
 }
 [IO.Directory]::CreateDirectory((Join-Path $layout 'Assets')) | Out-Null
-Copy-Item -Path (Join-Path $payload '*') -Destination $layout -Recurse -Force
+$payloadItems = Get-ChildItem -LiteralPath $payload
+if ($Product -eq 'YumlogNpuEmulator') {
+    # A Cargo release directory also contains compiler caches and link artifacts.
+    # Package the executable and CEF runtime without bundling those build outputs.
+    $cargoDirectories = @('build', 'deps', 'examples', 'incremental', '.fingerprint')
+    $linkExtensions = @('.d', '.pdb', '.rlib', '.rmeta', '.lib', '.exp')
+    $payloadItems = $payloadItems | Where-Object {
+        if ($_.PSIsContainer) { $_.Name -notin $cargoDirectories }
+        else { $_.Extension -notin $linkExtensions -and $_.Name -notlike '.cargo-*' -and $_.Name -ne 'CMakeLists.txt' }
+    }
+}
+foreach ($item in $payloadItems) {
+    Copy-Item -LiteralPath $item.FullName -Destination $layout -Recurse -Force
+}
 $assetRoot = Join-Path $repoRoot 'apps\Yumlog.Native\Assets'
 Copy-Item -LiteralPath @(
     (Join-Path $assetRoot 'StoreLogo.png'),

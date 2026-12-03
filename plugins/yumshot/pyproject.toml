@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "yumlog-yumshot"
 version = "0.2.0"
 description = "Share one reviewed app window with a local MCP client"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE.txt"]
 readme = "README.md"

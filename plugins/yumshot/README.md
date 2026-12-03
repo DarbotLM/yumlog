@@ -11,7 +11,7 @@ uv tool install ./plugins/yumshot
 uv tool update-shell
 ```
 
-Restart the terminal and any MCP host that needs the updated PATH. Python 3.10+ with Tk is required for the preview (`yumlog-yumshot 0.2.0` uses Pillow 13+ and MCP SDK 2.3+ `MCPServer`). An alternative is `python -m pip install ./plugins/yumshot` in an activated virtual environment. Use the installed executable's absolute path in clients that have a different PATH.
+Restart the terminal and any MCP host that needs the updated PATH. Python 3.11+ with Tk is required for the preview (`yumlog-yumshot 0.2.0` uses Pillow 13+ and MCP SDK 2.3+ `MCPServer`). An alternative is `python -m pip install ./plugins/yumshot` in an activated virtual environment. Use the installed executable's absolute path in clients that have a different PATH.
 
 | Desktop | Window selection and text | Setup |
 | --- | --- | --- |

@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
     [string]$OutputRoot,
     [string]$DotnetPath = 'dotnet'
@@ -10,6 +11,7 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 # The version comes from Yumlog.Native.fsproj (bumped by toolbox.ps1), never from this script.
 $version = & (Join-Path $PSScriptRoot 'Get-YumlogVersion.ps1') -RepoRoot $repoRoot
 if (-not $OutputRoot) { $OutputRoot = Join-Path $repoRoot "dist\Yumlog-$version" }
+$OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
 $stage = Join-Path $OutputRoot 'staging'
 $packageRoot = Join-Path $OutputRoot 'package'
 

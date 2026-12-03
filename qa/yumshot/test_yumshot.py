@@ -61,10 +61,10 @@ class AttachmentTests(unittest.IsolatedAsyncioTestCase):
             tools = await client.list_tools()
             self.assertEqual({t.name for t in tools.tools}, {"yumshot_attach", "yumshot_capture"})
             reply = await client.call_tool("yumshot_attach", {"shot_id": directory.name})
-            self.assertFalse(reply.isError)
+            self.assertFalse(reply.is_error)
             description, frame = reply.content
             self.assertEqual(json.loads(description.text)["windowText"], self.shot.text)
             with Image.open(io.BytesIO(base64.b64decode(frame.data))) as image:
                 self.assertEqual(image.getpixel((20, 20)), (255, 0, 0))
             bad = await client.call_tool("yumshot_capture", {"delay_seconds": -1})
-            self.assertTrue(bad.isError)
+            self.assertTrue(bad.is_error)

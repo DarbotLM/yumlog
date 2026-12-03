@@ -12,13 +12,13 @@ name = "yumlog_npu_runtime"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "=3.0.0-alpha.4", features = [] }
+tauri-build = { version = "=3.0.0-alpha.7", git = "https://github.com/DarbotLM/tauri", tag = "v3.0.0-alpha.7", features = [] }
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-tauri = { version = "=3.0.0-alpha.6", features = [] }
-tauri-runtime-cef = { version = "=3.0.0-alpha.7", features = [] }
+tauri = { version = "=3.0.0-alpha.7", git = "https://github.com/DarbotLM/tauri", tag = "v3.0.0-alpha.7", features = [] }
+tauri-runtime-cef = { version = "=3.0.0-alpha.7", git = "https://github.com/DarbotLM/tauri", tag = "v3.0.0-alpha.7", features = [] }
 
 [features]
 default = ["custom-protocol"]
