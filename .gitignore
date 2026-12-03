@@ -1,6 +1,7 @@
 # Node.js / JavaScript
 node_modules/
 package-lock.json
+!qa/studio-smoke/package-lock.json
 package.json
 playwright.config.ts
 !apps/Yumlog.Native/Yumlog.NpuEmulator/package.json
