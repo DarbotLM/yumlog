@@ -76,7 +76,7 @@ try {
                         -Product YumlogNpuEmulator `
                         -PayloadPath (Join-Path $target 'release') `
                         -Version $version `
-                        -OutputRoot $OutputRoot | Out-Null
+                        -OutputRoot $OutputRoot -NoSign | Out-Null
                 }
             }
             'Dev' { & (Join-Path $application 'node_modules\.bin\tauri.cmd') dev }

@@ -55,13 +55,21 @@ if (Test-Path -LiteralPath $layout) {
 [IO.Directory]::CreateDirectory((Join-Path $layout 'Assets')) | Out-Null
 $payloadItems = Get-ChildItem -LiteralPath $payload
 if ($Product -eq 'YumlogNpuEmulator') {
-    # A Cargo release directory also contains compiler caches and link artifacts.
-    # Package the executable and CEF runtime without bundling those build outputs.
-    $cargoDirectories = @('build', 'deps', 'examples', 'incremental', '.fingerprint')
-    $linkExtensions = @('.d', '.pdb', '.rlib', '.rmeta', '.lib', '.exp')
-    $payloadItems = $payloadItems | Where-Object {
-        if ($_.PSIsContainer) { $_.Name -notin $cargoDirectories }
-        else { $_.Extension -notin $linkExtensions -and $_.Name -notlike '.cargo-*' -and $_.Name -ne 'CMakeLists.txt' }
+    $required = @($definition.Exe, 'libcef.dll', 'chrome_elf.dll', 'icudtl.dat', 'v8_context_snapshot.bin',
+        'chrome_100_percent.pak', 'chrome_200_percent.pak', 'resources.pak', 'CREDITS.html',
+        'd3dcompiler_47.dll', 'dxcompiler.dll', 'vk_swiftshader.dll', 'vk_swiftshader_icd.json',
+        'vulkan-1.dll', 'bootstrap.exe', 'bootstrapc.exe')
+    $payloadItems = foreach ($name in $required) {
+        $file = Get-Item -LiteralPath (Join-Path $payload $name) -ErrorAction Stop
+        if ($file.Length -le 0) { throw "Empty runtime file $name" }
+        $file
+    }
+    $localeDir = Join-Path $layout 'locales'
+    [IO.Directory]::CreateDirectory($localeDir) | Out-Null
+    foreach ($name in 'en-US.pak', 'en-US_FEMININE.pak', 'en-US_MASCULINE.pak', 'en-US_NEUTER.pak') {
+        $locale = Get-Item -LiteralPath (Join-Path $payload "locales/$name") -ErrorAction Stop
+        if ($locale.Length -le 0) { throw "Empty locale file $name" }
+        Copy-Item -LiteralPath $locale.FullName -Destination $localeDir
     }
 }
 foreach ($item in $payloadItems) {
@@ -116,14 +124,8 @@ if (-not $NoSign) {
         Where-Object { $_.Subject -eq $publisher -and $_.HasPrivateKey } |
         Sort-Object NotAfter -Descending | Select-Object -First 1
     if (-not $certificate) {
-        $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject $publisher `
-            -FriendlyName "$Product MSIX Code Signing" -CertStoreLocation Cert:\CurrentUser\My `
-            -KeyExportPolicy Exportable -KeyUsage DigitalSignature -HashAlgorithm SHA256
+        throw "No signing certificate with a private key was found for $publisher. Use -NoSign to build an unsigned MSIX."
     }
-    $certificatePath = Join-Path $OutputRoot "$($definition.Identity).cer"
-    Export-Certificate -Cert $certificate -FilePath $certificatePath -Force | Out-Null
-    Import-Certificate -FilePath $certificatePath -CertStoreLocation Cert:\CurrentUser\TrustedPeople | Out-Null
-    Import-Certificate -FilePath $certificatePath -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
     & (Find-SdkTool 'signtool.exe') sign /fd SHA256 /sha1 $certificate.Thumbprint $package
     if ($LASTEXITCODE -ne 0) { throw "MSIX signing failed for $Product." }
 }
