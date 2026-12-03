@@ -247,12 +247,13 @@ and preserves the user's native configuration. Package acceptance verifies all
 six component versions and payload digests, then runs the installed CLI and
 Widget Studio self-tests. It does not modify system-wide certificate or service state.
 
-The current release is **0.9.0** (see [CHANGELOG.md](CHANGELOG.md)). A per-user install lands in
-`%LOCALAPPDATA%\DarbotLabs\Yumlog\0.9.0`, with one folder per component (`Yumlog.Native`,
+The current release is **0.9.5** (see [CHANGELOG.md](CHANGELOG.md)). A per-user install lands in
+`%LOCALAPPDATA%\DarbotLabs\Yumlog\0.9.5`, with one folder per component (`Yumlog.Native`,
 `Yumlog.Native.Cli`, `Paperboy`, `Paperboy.Mcp`, `Yumlog.APIM.Service`, `Yumlog.WidgetStudio`),
 a `release-manifest.json` and a `yumlog` command shim at `Yumlog.Native.Cli\yumlog.cmd`. `yumlog --version`,
-`yumlog version` and `Yumlog.Native.Cli --version` print `Yumlog 0.9.0 (0.9.0+<commit>)`, and `yumlog update-check`
+`yumlog version` and `Yumlog.Native.Cli --version` print `Yumlog 0.9.5 (0.9.5+<commit>)`, and `yumlog update-check`
 compares that with the latest GitHub release. The `Yumlog Studio` window belongs to `Yumlog.Native.exe`.
+Studio uses the bundled FFmpeg and ffprobe 9.1 under the installed `Yumlog.Native` component. On upgrade, Studio moves a saved path from an earlier Yumlog installation to the current bundled tools. Custom FFmpeg paths are preserved.
 
 The Windows app named **Yumlog Native** is a separate MSIX identity. Updating the
 portable folder alone does not update that Start entry or a pin to it. Build
@@ -270,7 +271,7 @@ the installed identity and executable versions. For an explicit package outside
 a checkout, pass both `-PackagePath` and `-ExpectedVersion`. A four-part expected
 version requires that exact package revision. Windows requires a new revision
 for changed package contents: use `Build-YumlogNativeMsix.ps1 -PackageRevision 1`
-to package app version `0.9.0` as `0.9.0.1` without changing its app version or
+to package app version `0.9.5` as `0.9.5.1` without changing its app version or
 removing user data. Signing requires a
 certificate trusted by the installing machine; the build does not change trust.
 

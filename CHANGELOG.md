@@ -3,7 +3,11 @@
 All notable changes to Yumlog are recorded here. Versions follow `major.minor.patch`, and the product version is
 kept in sync across every app project by `toolbox.ps1 -Step Uprev`.
 
-## Unreleased
+## 0.9.5 - 2026-12-03
+
+- Studio updates its saved FFmpeg directory when upgrading from an earlier managed Yumlog installation. Custom FFmpeg locations are preserved.
+- Windows production packages include a verified FFmpeg 9.1 full build and the matching ffprobe. Studio and its CLI use the bundled tools.
+- Studio, its native components and the NPU emulator share product version 0.9.5. The separately versioned Yumshot plugin ships as 0.2.0.
 
 ### Changed
 
