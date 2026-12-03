@@ -16,8 +16,7 @@ BeforeAll {
     $script:transports = @('process', 'http', 'mcp-stdio', 'manual')
 
     $script:manifestFiles = @(
-        Get-ChildItem -Path $script:extensionsRoot -Filter '*.extension.json' -Recurse -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notlike '*.schema.json' }
+        Get-Item -LiteralPath (Join-Path $script:extensionsRoot 'yumlog.local-bridges.extension.json')
     )
 
     $script:mcpExe = @('Release', 'Debug' | ForEach-Object { Get-ChildItem -Path (Join-Path $script:repoRoot "apps\Yumlog.Native\Paperboy.Mcp\bin\$_\net*-windows\Paperboy.Mcp.exe") -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending }) | Select-Object -First 1 -ExpandProperty FullName

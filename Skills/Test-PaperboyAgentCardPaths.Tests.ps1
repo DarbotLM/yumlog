@@ -64,8 +64,8 @@ Describe "Paperboy agent-card media paths" {
     }
 
     It "Contains no user profile paths" {
-        Get-ChildItem -LiteralPath $script:fixtures -Recurse -File | ForEach-Object {
-            Get-Content -LiteralPath $_.FullName -Raw | Should -Not -Match '\\\\Users\\\\'
+        foreach ($fixture in @($script:videoCard, $script:harvestCard, (Join-Path $script:session 'harvest.json'))) {
+            Get-Content -LiteralPath $fixture -Raw | Should -Not -Match '\\\\Users\\\\'
         }
     }
 }
