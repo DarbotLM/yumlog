@@ -20,7 +20,7 @@ const headingLayers = {
   'Tools and outputs': 'format-outputs',
   'Tools and artifacts': 'format-outputs',
   'Tools and workspace configuration': 'format-outputs',
-  'Four layers': 'format-outputs',
+  'Revision-five layers': 'format-outputs',
   'Tools and integration': 'agents-tools',
   'Tools, agents and SDK': 'agents-tools',
   'Agents, SDK and Paperboy': 'agents-tools',

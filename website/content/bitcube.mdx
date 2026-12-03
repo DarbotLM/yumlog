@@ -2,15 +2,10 @@
 
 #### What bitcube is
 
-The bitcube mode exposes a structured audio-derived representation using
-Gen-Audio's `library_r3` asset model. Instead of presenting only a WAV or a
-single visualization, it retains a cube document, its identity and method
-information, and the defined signal, tonality, confidence and quality
-layers.
-
-It is an analysis artifact attached to an audio source. It is not a new
-recording, a transcript, a general-purpose embedding database, or a promise
-that a model understood the speaker's meaning.
+A bitcube describes how a WAV changes over time. Gen-Audio 0.9.5 produces a
+revision-five cube (`library_r5`) with eight layers. Each cube records the
+source audio, interval, method and revision alongside the measurements. Yumlog
+also supports a four-layer fallback (`library_r3`).
 
 #### The problem it solves
 
@@ -27,11 +22,19 @@ covered intervals are compatible.
 
 #### How it works
 
-The native host requires an existing WAV, locates the bundled builder
-script, resolves the configured Python/Gen-Audio environment and launches
-the builder as a child process. It requests an asset document, a cube JSON
-document and a PNG representation. The reader checks required identity
-and document fields and the expected layer names before exposing the asset.
+Studio's **Build bitcube** command runs its bundled Python script on the WAV.
+The script first calls `gen_audio.cube_layers.library_cube` in the configured
+Python environment. With Gen-Audio 0.9.5, this produces revision 5. The asset
+records `builder: gen_audio.cube_layers` and its cube records
+`provenance.layer_method: library_r5`.
+
+If the library cannot be imported or its call fails, the script uses the bundled
+revision-three formulas and records `builder: vendored_library_r3`. Read the
+cube's `cube_revision` and `provenance.layer_method` before comparing layers.
+
+The installed Gen-Audio 0.9.5 host can also analyze a WAV directly with
+`wingen.audio.exe bitcube`. This native command writes revision-five analysis
+and can export the cube preview and spectrogram. [Gen-Audio native commands](https://github.com/DarbotLM/gen-audio/blob/v0.9.5/docs/WINGEN_AUDIO.md)
 
 Project ingestion may attempt this automatically after extracting audio.
 An optional cube build failure does not necessarily invalidate the
@@ -53,12 +56,10 @@ method to interpret the numbers.
 
 #### Prerequisites and boundaries
 
-The builder, a usable Python executable and the configured Gen-Audio
-environment must be available. A native Studio executable alone does not
-prove those dependencies are installed. The published host imposes a
-180-second builder timeout and reports failure rather than fabricating a
-placeholder asset. Missing statistics should remain missing, not become
-zeroes inserted by a consumer.
+Studio needs its bundled builder and a usable Python environment with the audio
+analysis dependencies. Select the Gen-Audio 0.9.5 environment in Studio's
+settings to use its eight-layer analysis. Studio limits the child process to
+180 seconds and reports a timeout as a build failure.
 
 ### Instructions
 
@@ -69,8 +70,8 @@ zeroes inserted by a consumer.
 3. Check the configured Python/Gen-Audio paths and builder availability.
 4. Run Build bitcube and inspect the actual completion/error result.
 5. Review the asset identity, revision, covered interval and method fields.
-6. Inspect the four layers and retain both JSON documents and the preview
-   when they were produced.
+6. Inspect the layer names and order in the cube document. Keep the WAV,
+   both JSON files and any generated PNG together.
 
 #### Review before comparison
 
@@ -84,14 +85,24 @@ times out, inspect the input and provider requirements before retrying.
 If required fields or layers are missing, keep the failure visible and do
 not invent a cube structure simply to satisfy downstream code.
 
-### Four layers
+### Revision-five layers
 
-| Layer | Review focus | Do not assume |
-|---|---|---|
-| signal | The defined signal measurements and coverage | Speech recognition or source authenticity |
-| tonality | Audio-derived tonal representation | A person's emotion or intent |
-| confidence | The method's confidence-layer values | Calibrated correctness of unrelated claims |
-| quality | Defined quality measurements and method | A universal publication or compliance verdict |
+| Plane | Measurement |
+|---|---|
+| Signal | Spectral signal strength over time and frequency |
+| Timbre | Brightness estimated from the spectral centroid |
+| Tonality | Tonal structure in the signal |
+| Confidence | The method's estimate of usable signal relative to the noise floor |
+| Quality | The method's estimate of speech clarity |
+| Pitch | Estimated fundamental frequency in voiced frames |
+| Pace | Detected acoustic onsets per second |
+| Volume | Windowed root mean square level in dBFS |
+
+The four-layer fallback orders its planes as Signal, Tonality, Confidence and
+Quality. In both modes, the Studio asset envelope exposes four compatibility
+records in its top-level `layers` array. Read `bitcube.cube.json`, or the
+embedded `cube` document, for the full analysis. A verified Yumlog Studio
+introduction produced all eight revision-five layers over 7,295 ms.
 
 Where present, aggregate statistics such as mean, p90 and active fraction
 describe the corresponding representation. Check how they were produced
