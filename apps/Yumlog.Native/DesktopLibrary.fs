@@ -187,16 +187,21 @@ module DesktopLibrary =
         else Path.GetFullPath(Path.Combine(value, "dlm-lib"))
 
     let private detectDlmLibRoot () =
-        let configured =
+        // An explicitly configured root (DLM_LIB_ROOT / YUMLOG_DLM_LIB) wins even when it does not exist yet.
+        // Otherwise use an existing well-known root, and finally the per-user LocalAppData root, so a
+        // machine-specific drive letter is never chosen as a default.
+        let explicitRoots =
             [| asDlmLibPath (Environment.GetEnvironmentVariable("DLM_LIB_ROOT") |> orEmptyIfNull)
-               asDlmLibPath (Environment.GetEnvironmentVariable("YUMLOG_DLM_LIB") |> orEmptyIfNull)
+               asDlmLibPath (Environment.GetEnvironmentVariable("YUMLOG_DLM_LIB") |> orEmptyIfNull) |]
+            |> Array.filter (String.IsNullOrWhiteSpace >> not)
+        let configured =
+            [| yield! explicitRoots
                @"E:\dlm-lib"; @"D:\dlm-lib"; @"G:\dlm-lib"
                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "dlm-lib") |]
-            |> Array.filter (String.IsNullOrWhiteSpace >> not)
         firstExistingPath configured
         |> fun path ->
             if path <> "" then path
-            elif configured.Length > 0 then configured[0]
+            elif explicitRoots.Length > 0 then explicitRoots[0]
             else Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DarbotLabs", "Yumlog", "dlm-lib")
 
     let private detectGenAudioRoot dlm =
