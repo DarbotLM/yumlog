@@ -449,10 +449,13 @@ const geometry = await page.locator("#card").evaluate(node => ({
   width: node.getBoundingClientRect().width,
   screen: document.documentElement.clientWidth,
   overflow: document.documentElement.scrollWidth,
-  layout: getComputedStyle(node.querySelector(".card-body")).display
+  layout: getComputedStyle(node.querySelector(".card-body")).display,
+  columns: getComputedStyle(node.querySelector(".card-body")).gridTemplateColumns.split(" ").length
 }));
 assert.ok(geometry.width <= geometry.screen && geometry.overflow === geometry.screen);
-assert.equal(geometry.layout, "block");
+// Compact layout (42a0134 "Compress Yumlog Studio viewport layout") stacks faces and side pane in a one-column, two-row grid; "block" was the pre-42a0134 layout.
+assert.equal(geometry.layout, "grid");
+assert.equal(geometry.columns, 1, "Compact layout must stack the card body in a single column");
 await go("Screenshot");
 await page.getByRole("searchbox", { name: "Find a photo" }).fill("photo-00");
 await page.locator(".photo-tile").click();
