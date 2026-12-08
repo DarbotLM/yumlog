@@ -28,7 +28,10 @@ apps/Yumlog.Native/*.nuget.g.targets
 target/
 Cargo.lock
 !apps/Yumlog.Native/src-tauri/Cargo.lock
+# Generated schemas are build output in the current and both former Tauri layouts.
 apps/Yumlog.Native/src-tauri/gen/
+apps/Yumlog.Native/Yumlog.NpuEmulator/src-tauri/gen/
+apps/Yumlog.NpuEmulator/src-tauri/gen/
 
 # Playwright
 playwright-report/
