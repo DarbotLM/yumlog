@@ -167,9 +167,9 @@ From a source checkout, build the actual CLI and resolve its output path
 rather than hardcoding a target framework:
 
 ```powershell
-dotnet build .\apps\Yumlog.Native\Yumlog.Native.Cli -c Release
-$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
-$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+.\toolbox.ps1 -Step Gate -SkipCargo
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native
+$cli = Join-Path $bin 'Yumlog.Native.exe'
 & $cli record --out-file .\session.mp4 --timed-metadata-out .\session.mdkg `
   --duration 10 --fps 30 --backend nvenc
 ```

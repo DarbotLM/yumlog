@@ -29,21 +29,15 @@ MCP apps, a local APIM/ACP service foundation, and Widget Studio authoring.
 ### Directory Structure
 - `Skills/`: Reusable PowerShell functions/modules (core functionality)
 - `launchers/`: Top-level PowerShell scripts for user interaction
-- `apps/Yumlog.Native/`: F# implementation library (capture, encode, mdkg, reasoning)
-- `apps/Yumlog.Native/Yumlog.Native.Cli/`: Runnable native CLI entry point
+- `apps/Yumlog.Native/Yumlog.Native.fsproj`: the single F# project for the Yumlog Studio/CLI executable
 - `docs/`: `NATIVE-CLI.md`, `ON-DEVICE-REASONING.md`
 - `config/`: Configuration files (`tools.json`, `yumlog.native.json`)
 - `.tools/`: Auto-installed dependencies (FFmpeg)
-- `apps/Yumlog.Native/`: .NET 11 unified runtime, Studio, OCR, MDKG, and extension catalog
-- `apps/Yumlog.Native/Yumlog.Protocols/`: ACP/APIM/protocol contracts
-- `apps/Yumlog.Native/Yumlog.APIM.Service/`: .NET 11 loopback service
-- `apps/Yumlog.Native/Yumlog.NpuEmulator/`: NPU emulator card application
-- `apps/Yumlog.Native/Paperboy.Bundles/`: shared Paperboy bundle assembly
-- `apps/Yumlog.Native/Paperboy.Desktop/`: .NET 11 WPF UI, capabilities, services, and MCP implementation
-- `apps/Yumlog.Native/Paperboy.Mcp/`: Stdio host reusing the Paperboy implementation
-- `apps/Yumlog.Native/Yumlog.APIM.Service/`: Loopback HTTP/ACP catalogs and envelope scaffolding
-- `apps/Yumlog.Native/Yumlog.WidgetStudio/`: Widget contract validation, preview, and package CLI
-- `snap/`: Small F# capture executable used by `yumlog.cmd` when installed
+- `apps/Yumlog.Native/NativeServiceHost.fs`, `Protocol*.fs`: F# APIM/ACP/MCP implementation compiled into Yumlog.Native.dll; Studio and API share Yumlog.Native.exe
+- `apps/Yumlog.Native/Paperboy/`: Paperboy WPF, bundle, capability, and MCP modules
+- `apps/Yumlog.Native/Wingen/`: image-analysis modules
+- `apps/Yumlog.Native/WidgetStudio/`: widget validation, preview, and package modules
+- `apps/Yumlog.Native/src-tauri/`: NPU emulator build asset driven by the repository launcher
 
 ### Key Components
 1. **Record-Screen.ps1**: Desktop video recording using FFmpeg
@@ -58,7 +52,7 @@ MCP apps, a local APIM/ACP service foundation, and Widget Studio authoring.
 
 ## Working on the native stack
 
-- Build `apps/Yumlog.Native/Yumlog.Native.Cli` for automation and `apps/Yumlog.Native` for the packaged Studio host; all managed components target .NET 11.
+- Build `apps/Yumlog.Native/Yumlog.Native.fsproj` for both Studio and CLI automation; all managed components target .NET 11.
 - Keep the nine Studio modes and their Paperboy flip-card/side-pane contracts aligned with `DesktopLibrary.tabs`.
 - `bin/` and `obj/` are committed despite appearing in `.gitignore`. **Rebuild before trusting `selftest`**; compare `passedCount` and `failedCount` with the emitted `cases` array instead of assuming a fixed count.
 - `selftest` JSON keys are `passed`, `passedCount`, `failedCount`, `cases`.
@@ -89,13 +83,17 @@ Prefer control experiments over single passing cases. Frame-rate reporting is ve
 - Support command-line parameter overrides
 - Use relative paths for portability
 
-### Testing
-- Use Pester for unit tests
-- Tests should be in `*.Tests.ps1` files
-- Test files should be self-contained
-- Paperboy suites use modern Pester; the older screen-skills suite uses Pester 3 syntax and mock files
-- Run native extensibility and MDKG round-trip scripts for native contract changes
-- Run APIM's temporary loopback round-trip script and Widget Studio `self-test` for their respective changes
+### Agent rules (mandatory)
+- **No new Python test scripts.** Do not add `test_*.py`, `*_test.py`, `unittest`/`pytest` files, or Python smoke harnesses anywhere in this repository.
+- **No new test scripts of any kind.** Do not add `*.Tests.ps1`, `Test-*.ps1`, `*.test.*`, or `qa/` harnesses. The repository ships builds and launches, not test suites.
+- **Improve and enhance existing code.** Edit the existing file, module, or script that already owns the behavior. Do not create parallel copies, `-v2`/`-new`/`-fixed` variants, scratch scripts, or temporary worktrees/build directories in the repo.
+- **Use the PowerShell build scripts, not ad-hoc commands.** Build, package, install, and launch only through the existing scripts: `toolbox.ps1` and `launchers/Build-*.ps1`, `Install-*.ps1`, `Start-*.ps1`, `Invoke-*.ps1`. Do not hand-run `dotnet build`, `cargo`, `npm`, or `msbuild` as a substitute; if a script lacks a capability, extend the script.
+- Build output stays out of the tree: `Release/`, `Debug/`, `bin/`, `obj/`, `dist/`, and `target/` are ignored and must never be committed.
+
+### Builds and launches
+- Prefer builds and launches over test scripts
+- Run the native extensibility script for native contract changes
+- Validate APIM against `Yumlog.Native.exe --service` on an isolated loopback port; use Widget Studio `self-test` for widget changes
 - Never install a Windows Service, register MSIX packages, provision OCR models, or capture a user's desktop as an ordinary unit-test step
 
 ### FFmpeg Integration
@@ -117,14 +115,14 @@ Prefer control experiments over single passing cases. Frame-rate reporting is ve
 2. Wire the component's CLI, capability registry, or launcher as appropriate
 3. Keep typed contracts, schema validation, and declared invocation behavior consistent
 4. Preserve existing defaults and document capability/runtime requirements
-5. Extend the existing component test suite
+5. Extend the existing native or Widget Studio self-test in the owning source file; do not create a new test script
 6. Update README.md, Tasklist.md, and the affected component guide
 
 ### Modifying Core Functionality
 1. Update the relevant Skills/*.ps1 file
 2. Ensure backward compatibility or document breaking changes
-3. Update tests to cover new behavior
-4. Test with various parameter combinations
+3. Extend the owning component's existing in-code self-test when executable coverage is needed
+4. Exercise the existing PowerShell build/validation entry point with focused scenarios
 5. Update documentation
 
 ### Adding Configuration Options
@@ -142,10 +140,10 @@ Prefer control experiments over single passing cases. Frame-rate reporting is ve
 
 ## Testing Strategy
 
-- Unit tests for individual Skills functions
-- Integration tests for launcher scripts
-- Manual testing for FFmpeg integration
-- Cross-version testing with Pester 3.4.0 and 5.x
+- Use the native in-code self-test and Widget Studio self-test for repeatable managed validation.
+- Use `toolbox.ps1 Gate` as the primary build and validation entry point.
+- Use focused existing PowerShell launchers only for the contract they already own.
+- Keep FFmpeg, Windows package, OCR provisioning, and desktop-capture validation opt-in.
 
 ## Performance Considerations
 

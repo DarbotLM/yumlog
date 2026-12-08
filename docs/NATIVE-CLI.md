@@ -1,16 +1,16 @@
 # Yumlog Native CLI Reference
 
-`Yumlog.Native.Cli` is the no-PowerShell entry point for capture, recording,
+`Yumlog.Native` is the unified no-PowerShell entry point for Studio, CLI capture, recording,
 metadata, and on-device reasoning.
 
-> **Entry point.** The shipping executable is built from
-> `apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj`. `apps\Yumlog.Native` is the
-> library project that holds the implementation modules. Build the `.Cli`
-> project to get a runnable binary.
+> **Entry point.** The single shipping executable is built from
+> `apps\Yumlog.Native\Yumlog.Native.fsproj`. Launch with no arguments to open
+> Studio, pass `--service` / `--acp` for headless hosting, or pass any CLI command
+> directly.
 
 ```powershell
-dotnet build .\apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
-$exe = ".\apps\Yumlog.Native\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
+.\toolbox.ps1 -Step Gate -SkipCargo
+$exe = Join-Path (& .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native -Configuration Release) 'Yumlog.Native.exe'
 & $exe --help
 ```
 
@@ -25,14 +25,15 @@ $exe = ".\apps\Yumlog.Native\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.2
 | `follow` | Change-gated frame sequence plus a follow manifest |
 | `orchestrate` | Run a multi-step plan file |
 | `config show` / `config init` | Inspect or scaffold `config\yumlog.native.json` |
-| `selftest` | Built-in correctness suite (17 checks) |
+| `widget` | Validate, preview, index, package, or self-test widget projects |
+| `selftest` | Current built-in correctness suite |
 | `runbook` | Turn an `.mdkg` sidecar into a cited, replayable runbook |
 | `reason` | Answer a question about a recording using an on-device LLM |
 | `watch` | Live screen observation with periodic narration |
 | `models` | List installed on-device models |
 | `speak` | Render narration through gen-audio (`render_speech`) and verify its receipt |
 | `transcribe` | Transcribe a WAV with gen-audio VibeVoice ASR into a receipt and optional SRT |
-| `version` / `--version` | Print `Yumlog <version> (<version>+<commit>)` (0.9.5 prints `Yumlog 0.9.5 (0.9.5+<commit>)`) |
+| `version` / `--version` | Print `Yumlog <version> (<version>+<commit>)` (0.9.6 prints `Yumlog 0.9.6 (0.9.6+<commit>)`) |
 | `readiness` | Report whether the selected OCR mode is ready (`--ocr` accepts `none`, `auto`, `windows-ai`, `raw-com` or `npu-emulated`) |
 | `handoff` | Analyze existing images and emit a portable, hash-verified handoff (`--input`, `--out-dir`, optional `--resume`) |
 | `extensions list` / `extensions mcp` / `extensions validate` | Inspect and validate the extension catalog (`list`, `mcp`, `validate`) |
@@ -42,7 +43,7 @@ $exe = ".\apps\Yumlog.Native\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.2
 ### harvest
 
 ```powershell
-Yumlog.Native.Cli harvest --input C:\workspace\pictures `
+Yumlog.Native harvest --input C:\workspace\pictures `
   [--out-dir C:\workspace\pictures.yumlog-harvest] [--ffmpeg C:\tools\ffmpeg.exe]
   [--max-files 500]
 ```
@@ -99,9 +100,6 @@ Wingen local review defaults to the DarbotLM/winlm OpenAI-compatible runtime at
 `http://127.0.0.1:8004` with model alias `winlm-local`. It reads `/v1/models` for
 readiness and sends image review batches to `/v1/chat/completions`; the existing
 source-linked evidence and confidence/provenance contract is unchanged.
-
-`launchers\Test-YumlogGenAudio.ps1` checks this boundary against a stdlib-only stub in
-`qa\gen-audio-stub` (no models needed). Pass `-LiveRoot <gen-audio checkout> -LiveVoice <id>` to render real speech too.
 
 ### record
 
@@ -211,8 +209,8 @@ override. `config init --force` rewrites the file.
 ## update-check and specs (0.7.0)
 
 ```powershell
-Yumlog.Native.Cli update-check [--repo owner/name] [--api url] [--timeout-ms n] [--json-out path]
-Yumlog.Native.Cli specs [--out-dir path] [--capture-method auto|printwindow|screen] [--collect-only true] [--json-out path]
+Yumlog.Native update-check [--repo owner/name] [--api url] [--timeout-ms n] [--json-out path]
+Yumlog.Native specs [--out-dir path] [--capture-method auto|printwindow|screen] [--collect-only true] [--json-out path]
 Yumlog.Native.exe --capture-specs   # Studio: capture Settings > System > About into the library after launch
 ```
 

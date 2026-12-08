@@ -33,7 +33,7 @@ module.exports = {
   trailingSlash: true,
   onBrokenLinks: 'throw',
   markdown: { format: 'detect', hooks: { onBrokenMarkdownLinks: 'throw' } },
-  staticDirectories: ['../apps/Yumlog.Native/Studio/branding'],
+  staticDirectories: ['../apps/Yumlog.Native/Assets/branding'],
   customFields: { studio: { schema: wiki.schema, sourceBase: wiki.sourceBase, assets: wiki.assets } },
   presets: [['classic', {
     docs: {

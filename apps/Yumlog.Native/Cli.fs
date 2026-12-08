@@ -5,46 +5,54 @@ open System
 module Cli =
     let private usage =
         """
-Yumlog.Native.Cli
+Yumlog.Native
 
 Usage:
-  Yumlog.Native.Cli capture [--config path] [--out-dir path] [--fps n] [--duration n] [--count n] [--primary]
-  Yumlog.Native.Cli record [--duration-preset 5s|15s|30s|1m|2m|3m|5m|10m|15m|30m|45m|60m|90m|120m] [--frame-rate-preset 24|25|30|50|60|120] [--config path] [--out-file path] [--fps n] [--duration n]
-                           [--backend auto|nvenc|x265|ffmpeg] [--encoder libx265|libx264] [--codec hevc|h264]
-                           [--ffmpeg path] [--lossless true|false] [--preset name]
-                           [--container mp4] [--x265 path] [--capture-backend wgc]
-                           [--monitor-index n] [--disable-capture-border true|false]
-                           [--timed-metadata-out path]
-  Yumlog.Native.Cli analyze [--config path] [--input path] [--ocr none|auto|windows-ai|raw-com|npu-emulated] [--json-out path]
-  Yumlog.Native.Cli follow [--config path] [--out-dir path] [--fps n] [--duration n] [--change-threshold n] [--ocr mode]
-  Yumlog.Native.Cli handoff --input path --out-dir path [--ocr none|auto|windows-ai|raw-com|npu-emulated] [--resume]
-  Yumlog.Native.Cli harvest --input workspace [--out-dir dir] [--ffmpeg path] [--max-files n]
-  Yumlog.Native.Cli readiness --ocr none|auto|windows-ai|raw-com|npu-emulated
-  Yumlog.Native.Cli orchestrate --plan path
-  Yumlog.Native.Cli config show [--config path]
-  Yumlog.Native.Cli config init [--config path] [--force]
-  Yumlog.Native.Cli extensions list [--config path] [--dir path] [--kind kind] [--name text] [--no-builtin] [--no-external]
-  Yumlog.Native.Cli extensions mcp [--config path] [--dir path] [--no-builtin] [--no-external]
-  Yumlog.Native.Cli extensions validate [--config path] [--dir path] [--pattern glob]
-  Yumlog.Native.Cli selftest [--config path] [--sample-out path.mdkg]
-  Yumlog.Native.Cli runbook --input path.mdkg [--json-out path] [--markdown-out path]
-  Yumlog.Native.Cli reason --input path.mdkg [--question text] [--model dir]
-                           [--provider cpu|auto|webgpu|dml|cuda] [--high-water 0..1]
-                           [--max-tokens n] [--max-segments n] [--json-out path]
-  Yumlog.Native.Cli watch [--duration n] [--fps n] [--change-threshold n] [--ocr none|auto]
-                          [--narrate-every seconds] [--question text] [--out dir]
-                          [--model dir] [--provider cpu|auto] [--high-water 0..1]
-                          [--max-tokens n] [--json-out path]
-  Yumlog.Native.Cli models
-  Yumlog.Native.Cli speak (--text text | --text-file path) --out-file path.wav [--engine id] [--voice id]
-                          [--language code] [--python path] [--gen-audio-root dir] [--json-out path]
-  Yumlog.Native.Cli transcribe --input audio.wav [--model vibevoice-asr-dir] [--device cpu|cuda]
-                               [--srt-out path] [--json-out path] [--python path] [--gen-audio-root dir]
-  Yumlog.Native.Cli version | --version
-  Yumlog.Native.Cli update-check [--repo owner/name] [--api url] [--timeout-ms n] [--json-out path]
-  Yumlog.Native.Cli specs [--out-dir path] [--uri ms-settings:about] [--window-title text] [--window-class name]
-                          [--wait-ms n] [--settle-ms n] [--capture-method auto|printwindow|screen]
-                          [--collect-only true] [--json-out path]
+  Yumlog.Native capture [--config path] [--out-dir path] [--fps n] [--duration n] [--count n] [--primary]
+  Yumlog.Native record [--duration-preset 5s|15s|30s|1m|2m|3m|5m|10m|15m|30m|45m|60m|90m|120m] [--frame-rate-preset 24|25|30|50|60|120] [--config path] [--out-file path] [--fps n] [--duration n]
+                       [--backend auto|nvenc|x265|ffmpeg] [--encoder libx265|libx264] [--codec hevc|h264]
+                       [--ffmpeg path] [--lossless true|false] [--preset name]
+                       [--container mp4] [--x265 path] [--capture-backend wgc]
+                       [--monitor-index n] [--disable-capture-border true|false]
+                       [--timed-metadata-out path]
+  Yumlog.Native analyze [--config path] [--input path] [--ocr none|auto|windows-ai|raw-com|npu-emulated] [--json-out path]
+  Yumlog.Native follow [--config path] [--out-dir path] [--fps n] [--duration n] [--change-threshold n] [--ocr mode]
+  Yumlog.Native handoff --input path --out-dir path [--ocr none|auto|windows-ai|raw-com|npu-emulated] [--resume]
+  Yumlog.Native harvest --input workspace [--out-dir dir] [--ffmpeg path] [--max-files n]
+  Yumlog.Native readiness --ocr none|auto|windows-ai|raw-com|npu-emulated
+  Yumlog.Native orchestrate --plan path
+  Yumlog.Native config show [--config path]
+  Yumlog.Native config init [--config path] [--force]
+  Yumlog.Native extensions list [--config path] [--dir path] [--kind kind] [--name text] [--no-builtin] [--no-external]
+  Yumlog.Native extensions mcp [--config path] [--dir path] [--no-builtin] [--no-external]
+  Yumlog.Native extensions validate [--config path] [--dir path] [--pattern glob]
+  Yumlog.Native review-import --root path [--verify]
+  Yumlog.Native widget <validate|preview|capabilities|package|self-test> [...]
+  Yumlog.Native image <status|provision|analyze|eval|version|selftest> [...]
+  Yumlog.Native paperboy
+  Yumlog.Native paperboy-mcp [--http] [--url http://127.0.0.1:5117] [--ndjson|--content-length]
+  Yumlog.Native selftest [--config path] [--sample-out path.mdkg]
+  Yumlog.Native runbook --input path.mdkg [--json-out path] [--markdown-out path]
+  Yumlog.Native reason --input path.mdkg [--question text] [--model dir]
+                       [--provider cpu|auto|webgpu|dml|cuda] [--high-water 0..1]
+                       [--max-tokens n] [--max-segments n] [--json-out path]
+  Yumlog.Native watch [--duration n] [--fps n] [--change-threshold n] [--ocr none|auto]
+                      [--narrate-every seconds] [--question text] [--out dir]
+                      [--model dir] [--provider cpu|auto] [--high-water 0..1]
+                      [--max-tokens n] [--json-out path]
+  Yumlog.Native models
+  Yumlog.Native speak (--text text | --text-file path) --out-file path.wav [--engine id] [--voice id]
+                      [--language code] [--python path] [--gen-audio-root dir] [--json-out path]
+  Yumlog.Native transcribe --input audio.wav [--model vibevoice-asr-dir] [--device cpu|cuda]
+                           [--srt-out path] [--json-out path] [--python path] [--gen-audio-root dir]
+  Yumlog.Native version | --version
+  Yumlog.Native update-check [--repo owner/name] [--api url] [--timeout-ms n] [--json-out path]
+  Yumlog.Native specs [--out-dir path] [--uri ms-settings:about] [--window-title text] [--window-class name]
+                      [--wait-ms n] [--settle-ms n] [--capture-method auto|printwindow|screen]
+                      [--collect-only true] [--json-out path]
+  Yumlog.Native [--studio] [--capture-specs]   Launch Yumlog Studio desktop UI
+  Yumlog.Native --service [--urls url] [--settings path]
+  Yumlog.Native --acp [--runtime name] [--settings path]
 
 update-check, specs:
   Settings come from the "update" and "specs" sections of config\yumlog.native.json, then
@@ -66,7 +74,7 @@ OCR (--ocr):
 
 config:
   Without --config, config\yumlog.native.json is read from the working directory, then from the
-  installed <version>\config folder beside Yumlog.Native.Cli\ and Yumlog.Native\.
+  installed <version>\config folder beside Yumlog.Native\.
 
 Extension kinds:
   model, agent, tool, skill, workflow, connector, plugin, extension, mcp-server, api, continuous-ai
@@ -83,6 +91,7 @@ Extension kinds:
             | "--primary" :: rest -> loop rest configPath (Map.add "primary" "true" options)
             | "--no-builtin" :: rest -> loop rest configPath (Map.add "no-builtin" "true" options)
             | "--no-external" :: rest -> loop rest configPath (Map.add "no-external" "true" options)
+            | "--verify" :: rest -> loop rest configPath (Map.add "verify" "true" options)
             | "--plan" :: value :: rest -> loop rest configPath (Map.add "plan" value options)
             | option :: value :: rest when option.StartsWith("--") ->
                 loop rest configPath (Map.add (option.Substring(2)) value options)
@@ -222,6 +231,16 @@ Extension kinds:
                 options |> Map.tryFind name |> Option.defaultValue ""
             let query: ExtensionQuery = { Kind = get "kind"; Name = get "name" }
             ExtensionsShow(NativeConfig.mergeExtensions appConfig.Extensions options, query, configPath)
+        | "review-import" :: args ->
+            let _, options = parseOptions args
+            ensureOptions "review-import" [ "root"; "verify" ] options
+            let root =
+                options
+                |> Map.tryFind "root"
+                |> Option.defaultWith (fun () -> invalidArg "root" "Missing --root review folder.")
+            ReviewImport(root, options.ContainsKey "verify")
+        | "widget" :: args ->
+            Widget(List.toArray args)
         | "selftest" :: args ->
             let configPath, options = parseOptions args
             ensureOptions "selftest" [ "sample-out" ] options

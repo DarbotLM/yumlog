@@ -471,8 +471,8 @@
                     <strong># Install FFmpeg (if needed)</strong><br>
                     .\launchers\install.ps1<br><br>
                     
-                    <strong># Run tests</strong><br>
-                    Invoke-Pester -Path .\Skills\Test-PaperboyBundle.Tests.ps1, .\Skills\Test-PaperboyExtensions.Tests.ps1 -Output Detailed
+                    <strong># Build</strong><br>
+                    .\launchers\Build-YumlogProduction.ps1
                 </div>
             </div>
             
@@ -494,7 +494,7 @@
                     <p style="font-size: 13px; color: #666; margin-bottom: 8px;">
                         mdkg is a binary container. Run this to emit the runbook JSON this panel reads:
                     </p>
-                    <div class="command-display" id="mdkgExportCmd">.\apps\Yumlog.Native\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe runbook --input .\myvideo.mdkg --json-out .\myvideo.runbook.json</div>
+                    <div class="command-display" id="mdkgExportCmd">yumlog runbook --input .\myvideo.mdkg --json-out .\myvideo.runbook.json</div>
                 </div>
 
                 <div class="control-group">

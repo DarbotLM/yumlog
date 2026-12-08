@@ -111,6 +111,17 @@ if ($version -notmatch '^\d+\.\d+\.\d+$' -or $packageVersion -ne "$version.0" -o
     $identity.ProcessorArchitecture -ne "x64" -or $application.Count -ne 1 -or $application[0].Executable -ne "$assemblyName.exe") {
     throw "The MSIX manifest must match the project version and the existing Yumlog Native package identity."
 }
+if (-not $PSBoundParameters.ContainsKey('PackageRevision')) {
+    $installed = Get-AppxPackage -Name $packageIdentityName -ErrorAction Stop |
+        Where-Object { $_.Publisher -eq $publisher -and ([version]$_.Version).ToString(3) -eq $version } |
+        Sort-Object { [version]$_.Version } -Descending | Select-Object -First 1
+    if ($installed) {
+        $revision = ([version]$installed.Version).Revision
+        if ($revision -ge 65535) { throw 'MSIX revision is exhausted; increment the app version before rebuilding.' }
+        $PackageRevision = $revision + 1
+        Write-Host "Using package revision $PackageRevision to update installed $($installed.Version) in place."
+    }
+}
 $packageVersion = "$version.$PackageRevision"
 $identity.Version = $packageVersion
 
@@ -139,12 +150,11 @@ $OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
 if ($OutputRoot -eq [IO.Path]::GetPathRoot($OutputRoot)) { throw "OutputRoot cannot be a filesystem root." }
 New-Item -ItemType Directory -Path $OutputRoot -Force | Out-Null
 $publishDirectory = Join-Path $OutputRoot "publish\Yumlog.Native"
-$cliPublish = Join-Path $OutputRoot "publish\Yumlog.Native.Cli"
 $layoutDirectory = Join-Path $OutputRoot "layout"
 $packageFileName = "{0}_{1}_{2}.msix" -f $packageIdentityName, $packageVersion, "x64"
 $packagePath = Join-Path $OutputRoot $packageFileName
 
-foreach ($directory in @($publishDirectory, $cliPublish, $layoutDirectory)) {
+foreach ($directory in @($publishDirectory, $layoutDirectory)) {
     if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
 }
 & $DotnetPath publish $projectFullPath `
@@ -174,7 +184,9 @@ $assetsSource = Join-Path $projectDirectory "Assets"
 if (Test-Path -LiteralPath $assetsSource) {
     $assetsDestination = Join-Path $layoutDirectory "Assets"
     New-Item -ItemType Directory -Path $assetsDestination -Force | Out-Null
-    Copy-Item -Path (Join-Path $assetsSource "*") -Destination $assetsDestination -Recurse -Force
+    foreach ($assetName in @('StoreLogo.png', 'Square44x44Logo.png', 'Square150x150Logo.png', 'Yumlog.ico')) {
+        Copy-Item -LiteralPath (Join-Path $assetsSource $assetName) -Destination $assetsDestination -Force
+    }
 }
 
 $exePath = Join-Path $layoutDirectory "$assemblyName.exe"
@@ -186,36 +198,13 @@ if (-not (Test-Path -LiteralPath $assemblyPath)) {
     throw "Packaged native assembly not found in layout: $assemblyPath"
 }
 
-$cliProject = Join-Path $projectDirectory "Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj"
-& $DotnetPath publish $cliProject -c $Configuration -r $RuntimeIdentifier --self-contained true -p:PublishSingleFile=false -o $cliPublish --nologo
-if ($LASTEXITCODE -ne 0) {
-    throw "Yumlog CLI publish failed with exit code $LASTEXITCODE."
-}
-Copy-Item -Path (Join-Path $cliPublish "*") -Destination $layoutDirectory -Recurse -Force
-if (-not (Test-Path -LiteralPath (Join-Path $layoutDirectory "Yumlog.Native.Cli.exe"))) {
-    throw "Packaged console executable was not found in layout."
-}
-if (-not (Test-Path -LiteralPath (Join-Path $layoutDirectory "Yumlog.Native.Cli.dll"))) {
-    throw "Packaged console assembly was not found in layout."
-}
-
 foreach ($file in $ffmpegRelease.files.PSObject.Properties) {
     $destination = Join-Path (Join-Path $layoutDirectory '.tools\ffmpeg') $file.Name
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination)) | Out-Null
     Copy-Item -LiteralPath (Join-Path $ffmpegRoot $file.Name) -Destination $destination -Force
 }
 Copy-Item -LiteralPath $configSource -Destination (Join-Path $layoutDirectory "config") -Recurse -Force
-$imagePublish = Join-Path $layoutDirectory "Wingen.Image"
-if ($hasProductionPayload -and (Test-Path -LiteralPath (Join-Path $ProductionPackagePath "wingen.image\wingen.image.exe"))) {
-    Copy-Item -LiteralPath (Join-Path $ProductionPackagePath "wingen.image") -Destination $imagePublish -Recurse -Force
-} else {
-    & $DotnetPath publish (Join-Path $repoRoot "apps\wingen.image\wingen.image.csproj") -c $Configuration -r $RuntimeIdentifier --self-contained true -p:PublishSingleFile=false -o $imagePublish --nologo
-    if ($LASTEXITCODE -ne 0) { throw "wingen.image publish failed with exit code $LASTEXITCODE." }
-}
-if (-not (Test-Path -LiteralPath (Join-Path $imagePublish "wingen.image.exe"))) {
-    throw "Packaged wingen.image runtime is missing."
-}
-foreach ($artifact in @("$assemblyName.exe", "$assemblyName.dll", "Yumlog.Native.Cli.exe", "Yumlog.Native.Cli.dll")) {
+foreach ($artifact in @("$assemblyName.exe", "$assemblyName.dll")) {
     $fileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $layoutDirectory $artifact)).FileVersion
     if ($fileVersion -ne "$version.0") { throw "Unexpected binary version '$fileVersion' for $artifact; expected $version.0." }
 }

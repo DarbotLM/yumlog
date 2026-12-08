@@ -24,7 +24,7 @@ $deadline = [DateTimeOffset]::UtcNow.AddSeconds($TimeoutSec)
 do {
     try {
         $health = Invoke-RestMethod -Uri $HealthUrl -TimeoutSec 2
-        if ($health.status -ne 'healthy' -or $health.service -ne 'Yumlog.APIM.Service') {
+        if ($health.status -ne 'healthy' -or $health.service -notin @('Yumlog.Native', 'Yumlog.APIM.Service')) {
             throw 'The health endpoint did not identify a healthy Yumlog APIM service.'
         }
         $expectedProcess = (Get-CimInstance Win32_Service -Filter "Name='$ServiceName'").ProcessId

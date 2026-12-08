@@ -134,8 +134,8 @@ See [the agent protocol guide](/yumlog/docs/AGENT-PLUGIN/) and
 #### Explicit provider configuration
 
 ```powershell
-$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
-$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native
+$cli = Join-Path $bin 'Yumlog.Native.exe'
 & $cli transcribe --input .\approved-audio.wav `
   --model C:\Models\VibeVoice-ASR --device cpu `
   --srt-out .\transcript.srt --json-out .\transcript.json `

@@ -138,9 +138,9 @@ consent from a user's request to browse documentation.
 #### Inspect native declarations from a checkout
 
 ```powershell
-dotnet build .\apps\Yumlog.Native\Yumlog.Native.Cli -c Release
-$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
-$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+.\toolbox.ps1 -Step Gate -SkipCargo
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native
+$cli = Join-Path $bin 'Yumlog.Native.exe'
 & $cli extensions list --no-external
 & $cli extensions validate --dir .\apps\Yumlog.Native\Samples
 ```

@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repository = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$application = Join-Path $repository 'apps\Yumlog.Native\Yumlog.NpuEmulator'
+$application = Join-Path $repository 'apps\Yumlog.Native'
 $manifest = Join-Path $application 'src-tauri\Cargo.toml'
 if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
     throw "NPU emulator manifest is missing: $manifest"
@@ -18,7 +18,7 @@ $version = (Get-Content -LiteralPath (Join-Path $application 'package.json') -Ra
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid NPU emulator version: $version" }
 if (-not $OutputRoot) { $OutputRoot = Join-Path $repository "dist\YumlogNpuEmulator-$version" }
 
-if (-not $ShortTargetRoot) { $ShortTargetRoot = Join-Path $repository 'target\npu' }
+if (-not $ShortTargetRoot) { $ShortTargetRoot = Join-Path $repository 'dist\build\npu' }
 $target = [IO.Path]::GetFullPath($ShortTargetRoot)
 if ($target.Length -ge 32) {
     throw "NPU emulator target root must stay under 32 characters; pass -ShortTargetRoot if needed. Got $target"

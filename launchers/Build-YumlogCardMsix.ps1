@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Paperboy', 'YumlogNpuEmulator')]
+    [ValidateSet('YumlogNpuEmulator')]
     [string]$Product,
     [Parameter(Mandatory)]
     [string]$PayloadPath,
@@ -22,15 +22,6 @@ if (-not (Test-Path -LiteralPath $payload -PathType Container)) {
     throw "MSIX payload must be a directory: $payload"
 }
 $definition = switch ($Product) {
-    'Paperboy' {
-        @{
-            Identity = 'DarbotLabs.Paperboy'
-            Display = 'Paperboy'
-            Exe = 'Paperboy.exe'
-            AppId = 'PaperboyDesktop'
-            Description = 'Yumlog Paperboy card-container for bundle, agent-card, model, and APIM workflows.'
-        }
-    }
     'YumlogNpuEmulator' {
         @{
             Identity = 'DarbotLabs.YumlogNpuEmulator'

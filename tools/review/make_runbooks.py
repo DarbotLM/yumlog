@@ -3,7 +3,8 @@ from pathlib import Path
 if len(sys.argv)<2: sys.exit('usage: make_runbooks.py <review-folder>')
 root=Path(sys.argv[1]).resolve()
 install=Path(os.environ['LOCALAPPDATA'])/'DarbotLabs/Yumlog'
-cli=Path(os.environ.get('YUMLOG_CLI_ROOT') or Path((install/'current.txt').read_text(encoding='utf-8-sig').strip())/'Yumlog.Native.Cli')/'Yumlog.Native.Cli.exe'
+cli_dir=Path(os.environ.get('YUMLOG_CLI_ROOT') or Path((install/'current.txt').read_text(encoding='utf-8-sig').strip())/'Yumlog.Native')
+cli=cli_dir/'Yumlog.Native.exe' if (cli_dir/'Yumlog.Native.exe').exists() else cli_dir/'Yumlog.Native.Cli.exe'
 reports=[]
 for file in sorted(root.glob('*-evidence.mdkg')):
  name=file.stem.removesuffix('-evidence')

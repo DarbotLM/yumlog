@@ -137,8 +137,8 @@ evidence source and should be labelled accordingly.
 #### Read rather than recapture
 
 ```powershell
-$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
-$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native
+$cli = Join-Path $bin 'Yumlog.Native.exe'
 & $cli runbook --input .\session.mdkg `
   --json-out .\runbook.json --markdown-out .\runbook.md
 ```

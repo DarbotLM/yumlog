@@ -87,8 +87,9 @@ module NativeOrchestration =
                 failwith "Could not locate the Yumlog.Native entry assembly path for orchestration."
             | assembly -> assembly.Location
 
-        if not (String.Equals(Path.GetFileNameWithoutExtension(assemblyPath), "Yumlog.Native.Cli", StringComparison.OrdinalIgnoreCase)) then
-            failwith "Orchestration is available through Yumlog.Native.Cli to keep the desktop UI isolated from automation runs."
+        let assemblyName = Path.GetFileNameWithoutExtension(assemblyPath)
+        if not (String.Equals(assemblyName, "Yumlog.Native", StringComparison.OrdinalIgnoreCase)) then
+            failwith "Orchestration requires the Yumlog.Native entry assembly."
 
         match Environment.ProcessPath with
         | null | "" ->

@@ -4,17 +4,19 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProjectDir = Resolve-Path $PSScriptRoot
-$Project = Join-Path $ProjectDir 'Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj'
+$Project = Join-Path $ProjectDir 'Yumlog.Native.fsproj'
 
 dotnet build $Project -c $Configuration --nologo
 if ($LASTEXITCODE -ne 0) { throw "Native build failed with exit code $LASTEXITCODE." }
 
-$Dll = Join-Path $ProjectDir "Yumlog.Native.Cli\bin\$Configuration\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.dll"
+$RepoRoot = Resolve-Path (Join-Path $ProjectDir '..\..')
+$OutputDir = & (Join-Path $RepoRoot 'launchers\Get-YumlogBuildOutput.ps1') -Project $Project -Configuration $Configuration
+$Dll = Join-Path $OutputDir 'Yumlog.Native.dll'
 if (-not (Test-Path $Dll)) {
-    throw "Yumlog.Native.Cli.dll was not produced at $Dll"
+    throw "Yumlog.Native.dll was not produced at $Dll"
 }
 
-$WorkDir = Join-Path $ProjectDir 'obj\ExtensibilityTests'
+$WorkDir = Join-Path $RepoRoot 'dist\build\obj\ExtensibilityTests'
 $ManifestDir = Join-Path $WorkDir 'extensions'
 $BrokenDir = Join-Path $WorkDir 'broken'
 Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue

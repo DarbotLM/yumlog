@@ -19,7 +19,7 @@ The .NET Windows **Yumlog APIM Service** additionally hosts `yumlog_apim`,
 same v1-compatible plugin/OpenAPI discovery paths. Its operation registry and
 authentication are independent of Paperboy's port 5117 host. `GET /mcp` returns
 405 because the service does not maintain an MCP notification session.
-Use `/protocols` and the [service guide](../apps/Yumlog.Native/Yumlog.APIM.Service/README.md)
+Use `/protocols` and the [runtime guide](NATIVE-RUNTIME.md)
 for the ACP stdio bridge, runtime allowlists, API key and Windows installation.
 The following Paperboy examples and capabilities remain unchanged.
 
@@ -29,7 +29,7 @@ The following Paperboy examples and capabilities remain unchanged.
 | Streamable HTTP | `POST /mcp`, `Content-Type: application/json` | Independent requests; no session creation, cookies, or `Mcp-Session-Id` required |
 | SSE over Streamable HTTP | `POST /mcp` accepting `text/event-stream`; optional `GET /mcp` for a keepalive stream | POST responses belong to the POST; the separate GET is not a mailbox or resumable event log |
 | Legacy HTTP + SSE | `GET /sse`, then POST JSON-RPC to the URL in its `endpoint` event | A temporary channel per connection; responses arrive as `message` events on that connection |
-| stdio | Launch `Paperboy.Mcp.exe --ndjson` | One JSON-RPC object per UTF-8 line; no HTTP listener |
+| stdio | Launch `Yumlog.Native.exe paperboy-mcp --ndjson` | One JSON-RPC object per UTF-8 line; no HTTP listener |
 
 Plugin version `1.0`, OpenAPI version `3.1.0`, and MCP protocol dates are
 different version numbers. This host negotiates `2025-06-18`, `2025-03-26`,
@@ -45,14 +45,14 @@ The following discovery-only example runs from the repository root. It does
 not bind a port, call Foundry, or read a recording:
 
 ```powershell
-dotnet build .\apps\Yumlog.Native\Paperboy.Mcp\Paperboy.Mcp.csproj -c Release
-$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Paperboy.Mcp
-$mcp = Join-Path $bin 'Paperboy.Mcp.exe'
+.\toolbox.ps1 -Step Gate -SkipCargo
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native
+$mcp = Join-Path $bin 'Yumlog.Native.exe'
 @(
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"docs-client","version":"1.0"}}}'
     '{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}'
     '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
-) | & $mcp --ndjson
+) | & $mcp paperboy-mcp --ndjson
 ```
 
 Expect responses with IDs `1` and `2`, not a response to the notification.
@@ -127,5 +127,5 @@ queue can return `503` after 15 seconds; some earlier replies in a batch may
 already have been queued. Do not replay the entire batch blindly.
 
 [SDK and framework guide](SDK-FRAMEWORK.md) ·
-[HTTP implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy.Mcp/PaperboyMcpHttpHost.cs) ·
+[HTTP implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy/PaperboyMcpHttpHost.cs) ·
 [Shared dispatcher and tool schemas](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy.Desktop/Mcp/PaperboyMcpServer.cs)

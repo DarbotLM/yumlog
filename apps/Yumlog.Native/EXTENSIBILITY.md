@@ -31,7 +31,7 @@ From the repository root, no installed app alias is needed for discovery:
 
 ```powershell
 dotnet build .\apps\Yumlog.Native\Yumlog.Native.fsproj -c Debug
-$native = '.\apps\Yumlog.Native\bin\Debug\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.dll'
+$native = '.\dist\build\bin\Yumlog.Native\Debug\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.dll'
 dotnet $native extensions list --dir .\apps\Yumlog.Native\Samples
 dotnet $native extensions validate --dir .\apps\Yumlog.Native\Samples
 dotnet $native extensions mcp --no-external
@@ -39,7 +39,7 @@ dotnet $native extensions mcp --no-external
 
 ### Package identity and OCR
 
-`Package.appxmanifest` declares `DarbotLabs.Yumlog.Native` version `0.9.5.0`, x64,
+`Package.appxmanifest` declares `DarbotLabs.Yumlog.Native` version `0.9.6.0`, x64,
 `packagedClassicApp` / `mediumIL`, `runFullTrust`, `systemAIModels`, and the `Yumlog.Native.exe`
 execution alias. Its OS declarations are `MinVersion=10.0.22621.0` and
 `MaxVersionTested=10.0.26226.0`; those declarations alone do not guarantee AI availability.
@@ -64,8 +64,6 @@ Packaging/install helpers under `launchers` are manual, side-effecting operation
 | `Install-YumlogNativeMsix.ps1` | Registers the chosen/latest MSIX with `Add-AppxPackage`; `-BuildIfMissing` may invoke the signing build, and `-Reinstall` first removes the existing package. |
 | `Install-YumlogNativeMsixElevated.ps1` / `Start-YumlogNativeMsixElevatedInstall.ps1` | Elevated certificate trust and package installation, with transcript output; the latter launches a UAC elevation prompt. |
 | `Invoke-YumlogNativePackaged.ps1` | Invokes the registered alias with `-YumlogArgs`; `-InstallLatest` may build/install, with optional `-Reinstall`. |
-| `Test-YumlogNativeOcr.ps1` | Runs packaged `analyze` on an existing image and reports OCR availability; may provision the model and optionally install the package. |
-
 These launchers currently default to `S:\Yumlog` packaging paths; the OCR helper also has
 machine-specific image/output defaults. Pass explicit paths when using another checkout.
 `Install-YumlogNativeMsix.ps1 -BuildIfMissing` calls the builder with its defaults, so build
@@ -288,11 +286,9 @@ Constructors (`identifier`, `invocation`, `capability`, `manifest`) validate thr
 ```powershell
 # From the repository root:
 .\apps\Yumlog.Native\Test-YumlogNativeExtensibility.ps1
-.\launchers\Test-YumlogNativeMdkgRoundTrip.ps1
-.\launchers\Test-YumlogNativeHandoff.ps1
 ```
 
-Mirrors `launchers/Test-YumlogNativeMdkgRoundTrip.ps1`: it builds the project, generates an F#
+It builds the project, generates an F#
 script against the built assembly, and checks kind coverage, manifest loading, invalid-manifest
 reporting, legacy config normalization, filters, the MCP projection, and the MDKG round trip, then
 smoke-tests the three CLI commands.

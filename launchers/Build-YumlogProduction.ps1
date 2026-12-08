@@ -54,7 +54,6 @@ function Get-PayloadDigest {
     }
 }
 
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj') -Name 'Yumlog.Native.Cli'
 Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Yumlog.Native.fsproj') -Name 'Yumlog.Native'
 foreach ($artifact in @('Yumlog.Native.dll', 'Yumlog.Native.exe')) {
     $path = Join-Path $stage "Yumlog.Native\$artifact"
@@ -62,28 +61,15 @@ foreach ($artifact in @('Yumlog.Native.dll', 'Yumlog.Native.exe')) {
         throw "Yumlog.Native publish did not generate the required $artifact."
     }
 }
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Paperboy.Desktop\Paperboy.Desktop.csproj') -Name 'Paperboy'
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Paperboy.Mcp\Paperboy.Mcp.csproj') -Name 'Paperboy.Mcp'
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj') -Name 'Yumlog.APIM.Service'
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj') -Name 'Yumlog.WidgetStudio'
-Publish-Component -Project (Join-Path $repoRoot 'apps\wingen.image\wingen.image.csproj') -Name 'wingen.image'
-
-# The Studio folder must not carry a CLI apphost without its dll (see RemoveCliStub* in Yumlog.Native.fsproj).
-$stub = Join-Path $stage 'Yumlog.Native\Yumlog.Native.Cli.exe'
-if ((Test-Path -LiteralPath $stub) -and -not (Test-Path -LiteralPath (Join-Path $stage 'Yumlog.Native\Yumlog.Native.Cli.dll'))) {
-    throw "Yumlog.Native publish still contains a CLI stub without its assembly: $stub"
-}
-# `yumlog` on the user PATH (the installer adds the Yumlog.Native.Cli folder) forwards to the real CLI.
-Set-Content -LiteralPath (Join-Path $stage 'Yumlog.Native.Cli\yumlog.cmd') -Value "@echo off`r`n`"%~dp0Yumlog.Native.Cli.exe`" %*`r`n" -Encoding ascii -NoNewline
+# `yumlog` on the user PATH (the installer adds the Yumlog.Native folder) forwards to the unified CLI/Studio host.
+Set-Content -LiteralPath (Join-Path $stage 'Yumlog.Native\yumlog.cmd') -Value "@echo off`r`nif `"%~1`"==`"`" (`r`n  `"%~dp0Yumlog.Native.exe`" --help`r`n  exit /b`r`n)`r`n`"%~dp0Yumlog.Native.exe`" %*`r`n" -Encoding ascii -NoNewline
 
 $toolsRoot = Join-Path $repoRoot '.tools\ffmpeg'
 $ffmpegRelease = & (Join-Path $PSScriptRoot 'Get-YumlogFfmpeg.ps1') -Destination $toolsRoot
-foreach ($nativeRoot in @('Yumlog.Native', 'Yumlog.Native.Cli')) {
-    foreach ($file in $ffmpegRelease.files.PSObject.Properties) {
-        $target = Join-Path (Join-Path $stage "$nativeRoot\.tools\ffmpeg") $file.Name
-        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
-        Copy-Item -LiteralPath (Join-Path $toolsRoot $file.Name) -Destination $target -Force
-    }
+foreach ($file in $ffmpegRelease.files.PSObject.Properties) {
+    $target = Join-Path (Join-Path $stage 'Yumlog.Native\.tools\ffmpeg') $file.Name
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $toolsRoot $file.Name) -Destination $target -Force
 }
 
 Copy-Item -LiteralPath (Join-Path $repoRoot 'config') -Destination (Join-Path $stage 'config') -Recurse -Force
@@ -93,13 +79,25 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'NOTICE.md') -Destination $stage -Fo
 
 $exes = @(
     'Yumlog.Native\Yumlog.Native.exe'
-    'Yumlog.Native.Cli\Yumlog.Native.Cli.exe'
-    'Paperboy\Paperboy.exe'
-    'Paperboy.Mcp\Paperboy.Mcp.exe'
-    'Yumlog.APIM.Service\Yumlog.APIM.Service.exe'
-    'Yumlog.WidgetStudio\Yumlog.WidgetStudio.exe'
-    'wingen.image\wingen.image.exe'
 )
+
+$nativeExe = Join-Path $stage $exes[0]
+$yumlogShim = Join-Path $stage 'Yumlog.Native\yumlog.cmd'
+$shimHelp = & $yumlogShim 2>&1
+if ($LASTEXITCODE -ne 0 -or ($shimHelp -join [Environment]::NewLine) -notmatch 'Usage:') {
+    throw 'The published yumlog shim does not return CLI help for an empty invocation.'
+}
+foreach ($arguments in @(
+    @('--version'),
+    @('selftest'),
+    @('widget', 'self-test'),
+    @('image', 'selftest')
+)) {
+    & $nativeExe @arguments | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Published Yumlog mode failed: $($arguments -join ' ')"
+    }
+}
 
 $manifest = [ordered]@{
     schema = 'urn:yumlog:release:v1'
@@ -124,7 +122,6 @@ $manifest = [ordered]@{
     }
     nativeAssemblies = @(
         'Yumlog.Native\Yumlog.Native.dll'
-        'Yumlog.Native.Cli\Yumlog.Native.Cli.dll'
     ) | ForEach-Object {
         $path = Join-Path $stage $_
         [ordered]@{

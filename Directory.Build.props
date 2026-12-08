@@ -1,0 +1,11 @@
+<Project>
+  <!-- Single managed build root for the one Yumlog project. -->
+  <PropertyGroup>
+    <YumlogDotnetTfm>net11.0</YumlogDotnetTfm>
+    <YumlogExtensionsVersion>11.0.0</YumlogExtensionsVersion>
+    <YumlogRepoRoot>$(MSBuildThisFileDirectory)</YumlogRepoRoot>
+    <YumlogBuildRoot>$(YumlogRepoRoot)dist\build\</YumlogBuildRoot>
+    <BaseIntermediateOutputPath>$(YumlogBuildRoot)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(YumlogBuildRoot)bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

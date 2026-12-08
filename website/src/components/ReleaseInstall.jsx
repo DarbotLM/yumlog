@@ -31,9 +31,9 @@ export default function ReleaseInstall() {
     <h3 id={releaseSections[2].id}>MSIX alternative</h3>
     <p><a href={release.appInstallerUrl}>Install signed Native Studio with Windows App Installer</a>.
       Yumlog Pages hosts the installer descriptor and GitHub Releases hosts the signed package.
-      The 0.9.5 package is signed by Darbot Labs using a self-issued certificate. Windows must already trust that publisher on the installation device.
+      The 0.9.6 package is signed by Darbot Labs using a self-issued certificate. Windows must already trust that publisher on the installation device.
       Never disable signature checks or trust a certificate merely to make installation succeed.
       The <a href={release.msixInstaller}>versioned MSIX installer</a> describes package checks.
-      Native MSIX does not include the separate Paperboy, APIM and Widget Studio executables.</p>
+      The Native MSIX contains Studio, Paperboy, APIM/ACP, MCP, Widget Studio, and Wingen as modes of the single Yumlog executable.</p>
   </>;
 }

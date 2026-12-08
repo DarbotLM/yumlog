@@ -15,32 +15,6 @@ module StudioBitCube =
           PngPath: string
           Uid: string }
 
-    let private assemblyDirectory () =
-        let location = typeof<BuildResult>.Assembly.Location
-        if String.IsNullOrWhiteSpace location then AppContext.BaseDirectory
-        else orEmptyIfNull (Path.GetDirectoryName(location))
-
-    let private scriptCandidates (appRoot: string) =
-        let names = StudioContract.builderRelativePath
-        let bases = [| assemblyDirectory (); AppContext.BaseDirectory; appRoot |]
-        bases
-        |> Array.collect (fun root ->
-            [| Path.Combine(root, names)
-               Path.Combine(root, "Studio", "bitcube", "build_cube.py") |])
-        |> Array.distinct
-
-    let scriptPath appRoot =
-        scriptCandidates appRoot
-        |> Array.tryFind File.Exists
-        |> Option.defaultWith (fun () ->
-            invalidOp "The bitcube builder (Studio/bitcube/build_cube.py) is missing from this install.")
-
-    let schemaPath appRoot =
-        [| Path.Combine(AppContext.BaseDirectory, StudioContract.schemaRelativePath)
-           Path.Combine(appRoot, StudioContract.schemaRelativePath)
-           Path.Combine(AppContext.BaseDirectory, "Studio", "schemas", "asset-object.schema.json") |]
-        |> Array.tryFind File.Exists
-
     let private pythonExecutable (settings: GenAudio.Settings) =
         let resolved = GenAudio.resolve settings
         if String.IsNullOrWhiteSpace resolved.Python then "python" else resolved.Python
@@ -149,16 +123,17 @@ module StudioBitCube =
     let build (appRoot: string) (settings: GenAudio.Settings) (wav: string) (outputDirectory: string) (stem: string) (label: string) =
         if not (File.Exists(wav)) then invalidOp "Extract the audio track before building a bitcube."
         Directory.CreateDirectory(outputDirectory) |> ignore
-        let script = scriptPath appRoot
+        let script = NativeAssets.readBytes StudioContract.builderResource
         let assetPath = Path.Combine(outputDirectory, "bitcube.json")
         let cubeJson = Path.Combine(outputDirectory, "bitcube.cube.json")
         let png = Path.Combine(outputDirectory, "bitcube.png")
         let resolved = GenAudio.resolve settings
         let info =
             ProcessStartInfo(pythonExecutable settings, UseShellExecute = false, CreateNoWindow = true,
-                             RedirectStandardOutput = true, RedirectStandardError = true,
+                             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                              StandardOutputEncoding = UTF8Encoding(false), StandardErrorEncoding = UTF8Encoding(false))
-        info.ArgumentList.Add(script)
+        info.ArgumentList.Add("-c")
+        info.ArgumentList.Add("import sys; __file__='yumlog://runtime/bitcube/build_cube.py'; __yumlog_source__=sys.stdin.buffer.read(); exec(compile(__yumlog_source__, __file__, 'exec'))")
         info.ArgumentList.Add(wav)
         info.ArgumentList.Add("--out")
         info.ArgumentList.Add(assetPath)
@@ -193,6 +168,8 @@ module StudioBitCube =
         use _tracked = ChildProcesses.track child
         let stdout = child.StandardOutput.ReadToEndAsync()
         let stderr = child.StandardError.ReadToEndAsync()
+        child.StandardInput.BaseStream.Write(script, 0, script.Length)
+        child.StandardInput.Close()
         if not (child.WaitForExit(180000)) then
             (try child.Kill(true) with _ -> ())
             invalidOp "Bitcube generation timed out after 180 seconds."

@@ -2,8 +2,8 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$ServiceName = 'Yumlog.APIM.Service',
-    [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.Native\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj'),
-    [string]$PublishDir = (Join-Path $env:ProgramFiles 'Yumlog\APIM'),
+    [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.Native\Yumlog.Native.fsproj'),
+    [string]$PublishDir = (Join-Path $env:ProgramFiles 'Yumlog\Native'),
     [string]$StateDir = (Join-Path $env:ProgramData 'Yumlog\APIM'),
     [string]$PackagePath,
     [string]$ClientSid,
@@ -48,16 +48,16 @@ New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
 if ($PackagePath) {
     $PackagePath = (Resolve-Path -LiteralPath $PackagePath).Path
     $manifest = Get-Content -LiteralPath (Join-Path $PackagePath 'release-manifest.json') -Raw | ConvertFrom-Json
-    $component = @($manifest.components | Where-Object path -eq 'Yumlog.APIM.Service\Yumlog.APIM.Service.exe')
+    $component = @($manifest.components | Where-Object path -eq 'Yumlog.Native\Yumlog.Native.exe')
     if ($manifest.schema -ne 'urn:yumlog:release:v1' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$' -or $component.Count -ne 1) {
-        throw 'PackagePath must contain a production release with exactly one Yumlog APIM service component.'
+        throw 'PackagePath must contain a production release with exactly one Yumlog Native runtime component.'
     }
-    $source = Join-Path $PackagePath 'Yumlog.APIM.Service'
-    $sourceExe = Join-Path $source 'Yumlog.APIM.Service.exe'
+    $source = Join-Path $PackagePath 'Yumlog.Native'
+    $sourceExe = Join-Path $source 'Yumlog.Native.exe'
     if ((Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash -ne $component[0].sha256) {
         throw 'The packaged service executable does not match its release manifest.'
     }
-    $runtime = Get-Content -LiteralPath (Join-Path $source 'Yumlog.APIM.Service.runtimeconfig.json') -Raw | ConvertFrom-Json
+    $runtime = Get-Content -LiteralPath (Join-Path $source 'Yumlog.Native.runtimeconfig.json') -Raw | ConvertFrom-Json
     if ($runtime.runtimeOptions.tfm -ne 'net11.0') { throw 'The Windows service package must target .NET 11.' }
     $files = @(Get-ChildItem -LiteralPath $source -File -Recurse | Sort-Object FullName)
     $digestInput = [Text.StringBuilder]::new()
@@ -77,12 +77,12 @@ if ($PackagePath) {
     }
 }
 
-$exePath = Join-Path $releaseDir 'Yumlog.APIM.Service.exe'
+$exePath = Join-Path $releaseDir 'Yumlog.Native.exe'
 if (-not (Test-Path -LiteralPath $exePath)) {
     throw "Expected service executable was not created: $exePath"
 }
-if (-not [Diagnostics.EventLog]::SourceExists('Yumlog.APIM.Service')) {
-    [Diagnostics.EventLog]::CreateEventSource('Yumlog.APIM.Service', 'Application')
+if (-not [Diagnostics.EventLog]::SourceExists('Yumlog.Native')) {
+    [Diagnostics.EventLog]::CreateEventSource('Yumlog.Native', 'Application')
 }
 
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
@@ -134,7 +134,7 @@ if (-not (Test-Path -LiteralPath $settingsPath)) {
     if (-not $settings.Auth.ApiKey) { $settings.Auth.ApiKey = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() }
     $settings | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $settingsPath -Encoding UTF8
 }
-$binPath = "`"$exePath`" --urls `"$Urls`" --settings `"$settingsPath`" --Service:Name `"$ServiceName`""
+$binPath = "`"$exePath`" --service --urls `"$Urls`" --settings `"$settingsPath`" --Service:Name `"$ServiceName`""
 
 $created = $false
 try {
@@ -145,7 +145,7 @@ try {
         }
         & sc.exe config $ServiceName binPath= $binPath
     } else {
-        & sc.exe create $ServiceName binPath= $binPath start= auto obj= 'NT AUTHORITY\LocalService' DisplayName= 'Yumlog APIM Service'
+        & sc.exe create $ServiceName binPath= $binPath start= auto obj= 'NT AUTHORITY\LocalService' DisplayName= 'Yumlog Native'
     }
     if ($LASTEXITCODE -ne 0) { throw "sc.exe failed with exit code $LASTEXITCODE." }
     $created = -not $existing

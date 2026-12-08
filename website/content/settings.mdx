@@ -149,8 +149,8 @@ Read [Agent Plugin boundaries](/yumlog/docs/AGENT-PLUGIN/),
 #### Read the native configuration
 
 ```powershell
-$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
-$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native
+$cli = Join-Path $bin 'Yumlog.Native.exe'
 & $cli config show
 ```
 

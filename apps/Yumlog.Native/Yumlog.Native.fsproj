@@ -1,16 +1,21 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
 
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
+    <OutputType>Exe</OutputType>
     <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <Version>0.9.5</Version>
-    <AssemblyVersion>0.9.5.0</AssemblyVersion>
-    <FileVersion>0.9.5.0</FileVersion>
+    <Version>0.9.6</Version>
+    <AssemblyVersion>0.9.6.0</AssemblyVersion>
+    <FileVersion>0.9.6.0</FileVersion>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
     <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
     <AssemblyName>Yumlog.Native</AssemblyName>
     <ApplicationIcon>Assets\Yumlog.ico</ApplicationIcon>
     <RootNamespace>Yumlog.Native</RootNamespace>
@@ -20,29 +25,28 @@
     <Optimize>true</Optimize>
     <Deterministic>true</Deterministic>
     <Authors>Darbot Labs</Authors>
-    <Description>Native .NET F# screen capture, recording, analysis, and follow-me orchestration for Yumlog.</Description>
+    <Description>Native .NET F# screen capture, recording, analysis, CLI, and follow-me Studio host for Yumlog.</Description>
     <YumlogNativePackageDir>$(MSBuildProjectDirectory)\..\..\dist\Yumlog.Native\</YumlogNativePackageDir>
     <YumlogNativePackageLayout>$(YumlogNativePackageDir)layout</YumlogNativePackageLayout>
     <YumlogNativeMsixPath>$(YumlogNativePackageDir)Yumlog.Native_$(Version)_$(RuntimeIdentifier).msix</YumlogNativeMsixPath>
-    <YumlogNativeCliTargetDir>$(MSBuildProjectDirectory)\Yumlog.Native.Cli\bin\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)\</YumlogNativeCliTargetDir>
     <YumlogMakeAppx Condition="'$(YumlogMakeAppx)' == ''">C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe</YumlogMakeAppx>
     <YumlogSignTool Condition="'$(YumlogSignTool)' == ''">C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe</YumlogSignTool>
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.7.0" />
     <!-- Keep the Windows App SDK AI/Foundation/InteractiveExperiences line aligned
          so restore and packaged runtime assets remain deterministic. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.0" />
-    <!-- CPU execution provider for the on-device model (OnDeviceLlm.fs), which is in
-         the shared compile list and so must resolve for both projects. -->
+    <!-- CPU execution provider for the on-device model (OnDeviceLlm.fs). -->
     <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Version="0.20.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <!-- WMI/CIM reads for SystemSpecs.fs. -->
+    <PackageReference Include="System.Management" Version="11.0.0" />
     <PackageReference Include="System.Speech" Version="11.0.0" />
-    <ProjectReference Include="Paperboy.Bundles\Paperboy.Bundles.csproj" />
-    <ProjectReference Include="..\Wingen.Image.Core\Wingen.Image.Core.csproj" />
-    <ProjectReference Include="Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -53,22 +57,124 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <!-- The Windows App SDK tooling adds the manifest logos as Content without a copy rule; projects that
-         reference Yumlog.Native (qa\studio-smoke) then fail with MSB3030 looking for them in this output. -->
+         reference Yumlog.Native then fail with MSB3030 looking for them in this output. -->
     <Content Update="Assets\*.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Yumlog.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Schemas\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Samples\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Paperboy\Assets\**\*" Link="Assets\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Paperboy\Ui\*.xaml" Link="Paperboy\Ui\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- Desktop dependencies stay out of the shared CLI compile lists. -->
-  <Import Project="Yumlog.Native.Core.props" />
-  <Import Project="Yumlog.Native.Tail.props" />
-
   <ItemGroup>
-    <Compile Include="VoiceTools\StudioDiarization.fs" />
+    <Compile Include="Domain.fs" />
+    <Compile Include="NativeAssets.fs" />
+    <Compile Include="ChildProcesses.fs" />
+    <Compile Include="GenAudio.fs" />
+    <Compile Include="Json.fs" />
+    <Compile Include="AgentCard31.fs" />
+    <Compile Include="UpdateCheck.fs" />
+    <Compile Include="StudioProfile.fs" />
+    <Compile Include="SystemSpecs.fs" />
+    <Compile Include="Mdkg.fs" />
+    <Compile Include="MdkgIntel.fs" />
+    <Compile Include="ReviewImport.fs" />
+    <Compile Include="StudioContract.fs" />
+    <Compile Include="SelfTest.fs" />
+    <Compile Include="Config.fs" />
+    <Compile Include="Capture.fs" />
+    <Compile Include="RuntimeIdentity.fs" />
+    <Compile Include="WinAppRuntime.fs" />
+    <Compile Include="RawWinRt.fs" />
+    <Compile Include="WgcCapture.fs" />
+    <Compile Include="NvencHevc.fs" />
+    <Compile Include="X265Encoder.fs" />
+    <Compile Include="Encoder.fs" />
+    <Compile Include="HevcMux.fs" />
+    <Compile Include="Recording.fs" />
+    <Compile Include="WindowsAiOcr.fs" />
+    <Compile Include="NpuEmulatedOcr.fs" />
+    <Compile Include="Ocr.fs" />
+    <Compile Include="Analysis.fs" />
+    <Compile Include="Navigation.fs" />
+    <Compile Include="Handoff.fs" />
+    <Compile Include="Orchestration.fs" />
+    <Compile Include="Extensibility.fs" />
+    <Compile Include="OnDeviceLlm.fs" />
+    <Compile Include="DesktopMedia.fs" />
+    <Compile Include="StudioLibraries.fs" />
+    <Compile Include="Wingen\Contracts.fs" />
+    <Compile Include="Wingen\CloudPaths.fs" />
+    <Compile Include="Wingen\Safety.fs" />
+    <Compile Include="Wingen\WindowsProviders.fs" />
+    <Compile Include="Wingen\LocalProviders.fs" />
+    <Compile Include="Wingen\BitdotAtlas.fs" />
+    <Compile Include="Wingen\WingenImageRuntime.fs" />
+    <Compile Include="Wingen\ImageEvaluation.fs" />
+    <Compile Include="Wingen\CliParser.fs" />
+    <Compile Include="Wingen\SelfTest.fs" />
+    <Compile Include="Wingen\Cli.fs" />
+    <Compile Include="Paperboy\Cards\AgentCard.fs" />
+    <Compile Include="Paperboy\Cards\AgentCardCatalog.fs" />
+    <Compile Include="Paperboy\Services\LocalOrchestratorService.fs" />
+    <Compile Include="Paperboy\Services\PaperboyModelManagerService.fs" />
+    <Compile Include="Paperboy\Services\FoundryLocalPipelineService.fs" />
+    <Compile Include="Paperboy\Services\PaperboyBundleService.fs" />
+    <Compile Include="Paperboy\Capabilities\PaperboyCapabilityContract.fs" />
+    <Compile Include="Paperboy\Capabilities\PaperboyExtensionSchema.fs" />
+    <Compile Include="Paperboy\Capabilities\PaperboyCapabilityRegistry.fs" />
+    <Compile Include="Paperboy\Capabilities\PaperboyCapabilityInvoker.fs" />
+    <Compile Include="Paperboy\Mcp\PaperboyMcpToolCatalog.fs" />
+    <Compile Include="Paperboy\Mcp\PaperboyMcpServer.fs" />
+    <Compile Include="Paperboy\PaperboyMcpHttpHost.fs" />
+    <Compile Include="Paperboy\PaperboyMode.fs" />
+    <Compile Include="StudioVision.fs" />
+    <Compile Include="StudioBitCube.fs" />
+    <Compile Include="StudioSemantic.fs" />
+    <Compile Include="StudioHarvest.fs" />
+    <Compile Include="Cli.fs" />
+    <Compile Include="StudioDiarization.fs" />
     <Compile Include="StudioAgentVoices.fs" />
     <Compile Include="DesktopLibrary.fs" />
     <Compile Include="NativeUi.fs" />
+    <Compile Include="ProtocolJson.fs" />
+    <Compile Include="ProtocolRuntimeJob.fs" />
+    <Compile Include="ProtocolImages.fs" />
+    <Compile Include="ProtocolOperations.fs" />
+    <Compile Include="ProtocolAcp.fs" />
+    <Compile Include="ProtocolHost.fs" />
+    <Compile Include="NativeServiceHost.fs" />
+    <Compile Include="WidgetStudio\WidgetCapabilityModel.fs" />
+    <Compile Include="WidgetStudio\WidgetStudioModel.fs" />
+    <Compile Include="WidgetStudio\WidgetStudioValidator.fs" />
+    <Compile Include="WidgetStudio\WidgetPreviewRenderer.fs" />
+    <Compile Include="WidgetStudio\WidgetPackageExporter.fs" />
+    <Compile Include="WidgetStudio\WidgetStudioSelfTest.fs" />
+    <Compile Include="WidgetStudio\WidgetStudioCli.fs" />
+    <Compile Include="Paperboy\Ui\UiRuntime.fs" />
+    <Compile Include="Paperboy\Ui\WidgetWindow.fs" />
+    <Compile Include="Paperboy\Ui\MainWindow.fs" />
+    <Compile Include="Paperboy\Ui\TrayIconController.fs" />
+    <Compile Include="Paperboy\Ui\PaperboyUi.fs" />
     <Compile Include="Program.fs" />
-    <Content Include="Studio\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Assets\build_cube.py" LogicalName="Yumlog.Native.Assets.bitcube/build_cube.py" />
+    <EmbeddedResource Include="Assets\asset-object.schema.json" LogicalName="Yumlog.Native.Assets.schemas/asset-object.schema.json" />
+    <EmbeddedResource Include="..\..\config\media-presets.json" LogicalName="Yumlog.MediaPresets.json" />
+    <EmbeddedResource Include="..\..\config\agentcards\ac3.1\agent-card.schema.json" LogicalName="Yumlog.AgentCard31.Schema.json" />
+    <EmbeddedResource Include="..\..\config\agentcards\decimation-profile.json" LogicalName="Yumlog.AgentCard31.Profile.json" />
+    <EmbeddedResource Include="Assets\studio.html" LogicalName="Yumlog.Native.Assets.index.html" />
+    <EmbeddedResource Include="Assets\studio.js" LogicalName="Yumlog.Native.Assets.studio.js" />
+    <EmbeddedResource Include="Assets\studio.css" LogicalName="Yumlog.Native.Assets.studio.css" />
+    <EmbeddedResource Include="Assets\branding\yls-header-icon.svg" LogicalName="Yumlog.Native.Assets.branding/yls-header-icon.svg" />
+    <EmbeddedResource Include="Assets\paperboy-source-card.schema.json" LogicalName="Yumlog.Native.Assets.paperboy-source-card.schema.json" />
+    <EmbeddedResource Include="Assets\paperboy-video-card.schema.json" LogicalName="Yumlog.Native.Assets.paperboy-video-card.schema.json" />
+    <EmbeddedResource Include="Schemas\widget-studio.project.schema.json" LogicalName="Yumlog.Native.Assets.schemas/widget-studio.project.schema.json" />
+    <EmbeddedResource Include="Schemas\widget-studio.capability.schema.json" LogicalName="Yumlog.Native.Assets.schemas/widget-studio.capability.schema.json" />
+    <EmbeddedResource Include="Samples\*.widget.json" LogicalName="Yumlog.Native.Assets.samples/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Samples\fixtures\microsoft-ignite\microsoft-ignite.widget.json" LogicalName="Yumlog.Native.Assets.samples/microsoft-ignite.widget.json" />
+    <EmbeddedResource Include="Samples\fixtures\microsoft-ignite\microsoft-ignite.widget.zip" LogicalName="Yumlog.Native.Assets.samples/microsoft-ignite.widget.zip" />
+    <EmbeddedResource Include="Samples\fixtures\microsoft-ignite\preview\index.html" LogicalName="Yumlog.Native.Assets.samples/microsoft-ignite.preview.html" />
   </ItemGroup>
 
   <!-- The WebView2 package adds its WPF adapter even for WinForms hosts. -->
@@ -78,23 +184,8 @@
     </ItemGroup>
   </Target>
 
-  <!-- The CLI ProjectReference only orders the build. The SDK still copies the CLI's apphost, deps.json and
-       runtimeconfig.json (never its dll) next to Yumlog.Native.exe, and that stub Yumlog.Native.Cli.exe fails with
-       "The application to execute does not exist: ...\Yumlog.Native\Yumlog.Native.Cli.dll". The real CLI ships in
-       its own Yumlog.Native.Cli folder, so keep the stub out of the build and publish outputs. -->
-  <ItemGroup>
-    <YumlogCliStubName Include="Yumlog.Native.Cli.exe;Yumlog.Native.Cli.deps.json;Yumlog.Native.Cli.runtimeconfig.json;Yumlog.Native.Cli.pdb" />
-  </ItemGroup>
-  <Target Name="RemoveCliStubFromBuildOutput" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(DesignTimeBuild)' != 'true' and !Exists('$(TargetDir)Yumlog.Native.Cli.dll')">
-    <Delete Files="@(YumlogCliStubName->'$(TargetDir)%(Identity)')" />
-  </Target>
-  <Target Name="RemoveCliStubFromPublish" AfterTargets="ComputeResolvedFilesToPublishList">
-    <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)').StartsWith('Yumlog.Native.Cli.'))" />
-    </ItemGroup>
-  </Target>
-  <Target Name="RemoveCliStubFromPublishDir" AfterTargets="Publish" Condition="!Exists('$(PublishDir)Yumlog.Native.Cli.dll')">
-    <Delete Files="@(YumlogCliStubName->'$(PublishDir)%(Identity)')" />
+  <Target Name="RemoveFrameworkDependentRuntimeHostFiles" AfterTargets="Build" Condition="'$(SelfContained)' != 'true'">
+    <Delete Files="$(TargetDir)hostfxr.dll;$(TargetDir)hostpolicy.dll" />
   </Target>
 
   <Target Name="VerifyNativeDesktopOutputs" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
@@ -112,17 +203,11 @@
 
     <ItemGroup>
       <YumlogNativePayload Include="$(TargetDir)**\*.*" />
-      <YumlogNativeCliPayload Include="$(YumlogNativeCliTargetDir)**\*.*" />
     </ItemGroup>
 
     <Copy
       SourceFiles="@(YumlogNativePayload)"
       DestinationFiles="@(YumlogNativePayload->'$(YumlogNativePackageLayout)\%(RecursiveDir)%(Filename)%(Extension)')"
-      SkipUnchangedFiles="false" />
-
-    <Copy
-      SourceFiles="@(YumlogNativeCliPayload)"
-      DestinationFiles="@(YumlogNativeCliPayload->'$(YumlogNativePackageLayout)\%(RecursiveDir)%(Filename)%(Extension)')"
       SkipUnchangedFiles="false" />
 
     <Error Condition="!Exists('$(YumlogNativePackageLayout)\Yumlog.Native.dll')" Text="MSIX layout is missing Yumlog.Native.dll." />
@@ -147,4 +232,5 @@
     <Message Importance="high" Text="Signed $(YumlogNativeMsixPath)" />
   </Target>
 
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 </Project>

@@ -1,7 +1,0 @@
-<Project>
-  <!-- Unified Yumlog managed runtime baseline. -->
-  <PropertyGroup>
-    <YumlogDotnetTfm>net11.0</YumlogDotnetTfm>
-    <YumlogExtensionsVersion>11.0.0</YumlogExtensionsVersion>
-  </PropertyGroup>
-</Project>

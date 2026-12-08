@@ -137,10 +137,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $studioRoot 'Yumlog.Native.Cli.dll')
         if (Test-Path -LiteralPath $stubPath) { Remove-Item -LiteralPath $stubPath -Force }
     }
 }
-# `yumlog` on the user PATH forwards to the real CLI (older packages do not ship the shim).
-$shimPath = Join-Path $versionRoot 'Yumlog.Native.Cli\yumlog.cmd'
-if ((Test-Path -LiteralPath (Join-Path $versionRoot 'Yumlog.Native.Cli\Yumlog.Native.Cli.exe')) -and -not (Test-Path -LiteralPath $shimPath)) {
-    Set-Content -LiteralPath $shimPath -Value "@echo off`r`n`"%~dp0Yumlog.Native.Cli.exe`" %*`r`n" -Encoding ascii -NoNewline
+# `yumlog` on the user PATH forwards to the unified native executable (older packages used Yumlog.Native.Cli).
+$shimPath = Join-Path $studioRoot 'yumlog.cmd'
+if ((Test-Path -LiteralPath (Join-Path $studioRoot 'Yumlog.Native.exe')) -and -not (Test-Path -LiteralPath $shimPath)) {
+    Set-Content -LiteralPath $shimPath -Value "@echo off`r`n`"%~dp0Yumlog.Native.exe`" %*`r`n" -Encoding ascii -NoNewline
 }
 Set-Content -LiteralPath (Join-Path $Destination 'current.txt') -Value $versionRoot -Encoding UTF8
 # Upgrade in place: one installed version only. Remove other version folders
@@ -158,9 +158,12 @@ foreach ($old in $retired) {
     Remove-Item -LiteralPath $old.FullName -Recurse -Force
 }
 
-$cliRoot = Join-Path $versionRoot 'Yumlog.Native.Cli'
+$cliRoot = $studioRoot
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-$retiredCliRoots = @($retired | ForEach-Object { Join-Path $_.FullName 'Yumlog.Native.Cli' })
+$retiredCliRoots = @(
+    Join-Path $versionRoot 'Yumlog.Native.Cli'
+    $retired | ForEach-Object { Join-Path $_.FullName 'Yumlog.Native.Cli'; Join-Path $_.FullName 'Yumlog.Native' }
+)
 $pathEntries = @($userPath -split ';' | Where-Object { $_ -and $retiredCliRoots -notcontains $_ })
 if (-not $NoUserIntegration -and $retiredCliRoots.Count -gt 0 -and $pathEntries -contains $cliRoot) {
     [Environment]::SetEnvironmentVariable('Path', ($pathEntries -join ';'), 'User')
@@ -176,6 +179,10 @@ if (-not $NoUserIntegration) {
     New-Item -ItemType Directory -Path $shortcutDirectory -Force | Out-Null
     $shortcutTargets = @{
         'Yumlog Native' = 'Yumlog.Native\Yumlog.Native.exe'
+        'Paperboy' = 'Yumlog.Native\Yumlog.Native.exe'
+        'Yumlog Widget Studio' = 'Yumlog.Native\Yumlog.Native.exe'
+    }
+    $legacyShortcutTargets = @{
         'Paperboy' = 'Paperboy\Paperboy.exe'
         'Yumlog Widget Studio' = 'Yumlog.WidgetStudio\Yumlog.WidgetStudio.exe'
     }
@@ -191,14 +198,25 @@ if (-not $NoUserIntegration) {
 
     foreach ($shortcut in @(
         @{ Name = 'Yumlog Native'; RelativeTarget = $shortcutTargets['Yumlog Native']; Arguments = '' }
-        @{ Name = 'Paperboy'; RelativeTarget = $shortcutTargets['Paperboy']; Arguments = '' }
-        @{ Name = 'Yumlog Widget Studio'; RelativeTarget = $shortcutTargets['Yumlog Widget Studio']; Arguments = '--help' }
+        @{ Name = 'Paperboy'; RelativeTarget = $shortcutTargets['Paperboy']; Arguments = 'paperboy' }
+        @{ Name = 'Yumlog Widget Studio'; RelativeTarget = $shortcutTargets['Yumlog Widget Studio']; Arguments = 'widget --help' }
     )) {
         $linkPath = Join-Path $shortcutDirectory "$($shortcut.Name) (Portable).lnk"
         $link = $shell.CreateShortcut($linkPath)
         if (Test-Path -LiteralPath $linkPath) {
-            $ownedPattern = '^' + [regex]::Escape("$Destination\") + '\d+\.\d+\.\d+\\' + [regex]::Escape($shortcut.RelativeTarget) + '$'
-            if ($link.TargetPath -notmatch $ownedPattern) {
+            $ownedRelativeTargets = @($shortcut.RelativeTarget)
+            if ($legacyShortcutTargets.ContainsKey($shortcut.Name)) {
+                $ownedRelativeTargets += $legacyShortcutTargets[$shortcut.Name]
+            }
+            $owned = $false
+            foreach ($relativeTarget in $ownedRelativeTargets) {
+                $ownedPattern = '^' + [regex]::Escape("$Destination\") + '\d+\.\d+\.\d+\\' + [regex]::Escape($relativeTarget) + '$'
+                if ($link.TargetPath -match $ownedPattern) {
+                    $owned = $true
+                    break
+                }
+            }
+            if (-not $owned) {
                 Write-Warning "Leaving an unrelated shortcut unchanged: $linkPath"
                 continue
             }

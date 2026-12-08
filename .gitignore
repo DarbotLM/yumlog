@@ -1,25 +1,34 @@
 # Node.js / JavaScript
 node_modules/
 package-lock.json
-!qa/studio-smoke/package-lock.json
 package.json
 playwright.config.ts
-!apps/Yumlog.Native/Yumlog.NpuEmulator/package.json
-!apps/Yumlog.Native/Yumlog.NpuEmulator/package-lock.json
+!apps/Yumlog.Native/package.json
+!apps/Yumlog.Native/package-lock.json
 
 # .NET
 bin/
 obj/
+Debug/
+Release/
 .vs/
 publish/
 dist/
 .dotnet*/
+apps/Yumlog.Native/x64/
+apps/Yumlog.Native/Release/
+apps/Yumlog.Native/Debug/
+apps/Yumlog.Native/project.assets.json
+apps/Yumlog.Native/project.nuget.cache
+apps/Yumlog.Native/*.nuget.dgspec.json
+apps/Yumlog.Native/*.nuget.g.props
+apps/Yumlog.Native/*.nuget.g.targets
 
 # Rust
 target/
 Cargo.lock
-!apps/Yumlog.Native/Yumlog.NpuEmulator/src-tauri/Cargo.lock
-apps/Yumlog.Native/Yumlog.NpuEmulator/src-tauri/gen/
+!apps/Yumlog.Native/src-tauri/Cargo.lock
+apps/Yumlog.Native/src-tauri/gen/
 
 # Playwright
 playwright-report/
@@ -32,9 +41,6 @@ tests/
 ffmpeg_error.log
 ffmpeg_output.log
 /.tools/ffmpeg/
-
-# snap binary output (build from snap/ source with: dotnet publish)
-.tools/snap/
 
 # Recordings and Captures
 *.mp4
@@ -61,6 +67,7 @@ Thumbs.db
 
 # Temp
 *.tmp
+logs/
 temp/
 temp_*.txt
 tmp-*.txt
@@ -85,8 +92,6 @@ clippyclaw-validation-*/
 # Local speech models (large, fetched by launchers/Install-YumlogVoiceTools.ps1)
 .tools/whisper/
 
-# Studio smoke harness manifest (other package.json files stay ignored)
-!qa/studio-smoke/package.json
 !website/package.json
 !website/package-lock.json
 /website/build/

@@ -7,7 +7,7 @@ Yumlog's Windows AI work should focus on the hard runtime problem: an adaptive, 
 The first implementation lives at:
 
 ```text
-apps\Yumlog.Native\Yumlog.NpuEmulator
+apps\Yumlog.Native\src-tauri
 ```
 
 It is a native Rust/Tauri app with a Rust state machine and Tauri command surface.
@@ -99,7 +99,7 @@ Not yet implemented:
 - Worker RPC protocol.
 - Real OCR graph/session execution.
 - Persistent trace database.
-- Local HTTP/named-pipe bridge for `Yumlog.Native.Cli`.
+- Local HTTP/named-pipe bridge for `Yumlog.Native`.
 - `--ocr npu-emulator` mode in the F# CLI.
 
 ## Future worker protocol
@@ -154,8 +154,8 @@ Recognition response:
 
 ## Integration path
 
-1. Add a Rust bridge server to `Yumlog.NpuEmulator`.
-2. Add `--ocr npu-emulator` to `Yumlog.Native.Cli`.
+1. Add a Rust bridge server to the existing `apps\Yumlog.Native\src-tauri` host.
+2. Add `--ocr npu-emulator` to `Yumlog.Native`.
 3. Teach `Ocr.fs` to call the bridge and map response DTOs into `OcrResult`.
 4. Persist traces in SQLite or MDKG sidecar metadata.
 5. Build the worker container and wire actual CPU-native graph execution.
@@ -166,16 +166,13 @@ Recognition response:
 Rust validation:
 
 ```powershell
-cd apps\Yumlog.Native\Yumlog.NpuEmulator\src-tauri
-cargo fmt --check
-cargo test
-cargo check
+cd apps\Yumlog.Native\src-tauri
+.\launchers\Build-YumlogNpuEmulator.ps1 -Action Check
+.\launchers\Build-YumlogNpuEmulator.ps1 -Action Test
 ```
 
 NPM/Tauri CLI validation:
 
 ```powershell
-cd apps\Yumlog.Native\Yumlog.NpuEmulator
-npm install
-npm run tauri -- --version
+.\launchers\Build-YumlogNpuEmulator.ps1 -Action Build
 ```

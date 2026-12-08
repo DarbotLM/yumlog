@@ -34,8 +34,8 @@ module StudioContract =
     let uidScheme = "ga1"
     let layerMethod = "library_r3"
     let cubeRevision = 3
-    let schemaRelativePath = "Studio/schemas/asset-object.schema.json"
-    let builderRelativePath = "Studio/bitcube/build_cube.py"
+    let schemaResource = "schemas/asset-object.schema.json"
+    let builderResource = "bitcube/build_cube.py"
 
     let bitcubeBetweenInsightsAndLibrary () =
         let insights = tabKeys |> Array.tryFindIndex (fun key -> key = "insights") |> Option.defaultValue -1

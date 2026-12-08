@@ -530,6 +530,8 @@ type NativeCommand =
     | ExtensionsShow of ExtensionsConfig * ExtensionQuery * string
     | ExtensionsMcp of ExtensionsConfig * string
     | ExtensionsValidate of ExtensionsConfig * string
+    | ReviewImport of string * bool
+    | Widget of string array
     | SelfTest of string * string
     | Runbook of string * string * string
     | Harvest of string * string * string * int

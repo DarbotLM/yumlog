@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
-    [string]$PackagePath = "S:\Yumlog\dist\Yumlog.Native\DarbotLabs.Yumlog.Native_0.1.2.0_x64.msix",
-    [string]$CertificatePath = "S:\Yumlog\dist\Yumlog.Native\DarbotLabs.Yumlog.Native.cer",
-    [string]$LogPath = "S:\Yumlog\dist\Yumlog.Native\install-elevated.log",
+    [string]$PackagePath = (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot "..\dist\Yumlog.Native") -Filter "DarbotLabs.Yumlog.Native_*_x64.msix" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName),
+    [string]$CertificatePath = (Join-Path $PSScriptRoot "..\dist\Yumlog.Native\DarbotLabs.Yumlog.Native.cer"),
+    [string]$LogPath = (Join-Path $PSScriptRoot "..\dist\Yumlog.Native\install-elevated.log"),
     [switch]$Reinstall
 )
 
@@ -40,7 +40,10 @@ try {
     Add-AppxPackage -Path (Resolve-Path -LiteralPath $PackagePath).Path
 
     $package = Get-AppxPackage -Name "DarbotLabs.Yumlog.Native" -ErrorAction Stop
-    $aliasPath = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\Yumlog.Native.Cli.exe"
+    $aliasPath = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\Yumlog.Native.exe"
+    if (-not (Test-Path -LiteralPath $aliasPath)) {
+        $aliasPath = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\Yumlog.Native.Cli.exe"
+    }
 
     [PSCustomObject]@{
         Installed         = $true

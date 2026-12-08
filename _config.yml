@@ -51,7 +51,6 @@ wiki:
       detail: The Yumlog Native Start entry belongs to the MSIX package. Portable shortcuts are labelled separately. Match the app version and package revision, verify checksums, and trust a signing certificate only after checking its publisher.
       command: |
         .\launchers\Build-YumlogProduction.ps1
-        .\launchers\Test-YumlogProductionPackage.ps1
         .\launchers\Install-YumlogProduction.ps1
       links:
         - title: Installation guide
@@ -66,7 +65,7 @@ wiki:
       detail: The native CLI covers capture, recording, analysis, runbooks, and local reasoning. Capturing a real desktop requires operator consent; reading this site never starts a capture.
       links:
         - title: Native CLI source
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Yumlog.Native.Cli/Program.fs
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Program.fs
     - id: gallery
       title: Photo gallery
       glyph: image
@@ -96,9 +95,9 @@ wiki:
       detail: Paperboy MCP supports stdio, stateless Streamable HTTP and SSE. Agent Plugin 1.0 advertises the local OpenAPI contract. ACP is a separate surface; the public wiki is not any of these endpoints.
       links:
         - title: HTTP host source
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy.Mcp/PaperboyMcpHttpHost.cs
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy/PaperboyMcpHttpHost.cs
         - title: ACP / APIM contract
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Yumlog.APIM.Service/README.md
+          url: https://github.com/DarbotLM/yumlog/blob/main/docs/NATIVE-RUNTIME.md
     - id: widgets
       title: Widgets
       glyph: grid
@@ -111,9 +110,9 @@ wiki:
         Yumlog.WidgetStudio.exe package widget.json widget.zip
       links:
         - title: Widget Studio guide
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Yumlog.WidgetStudio/README.md
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/README.md
         - title: Capability schema
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Yumlog.WidgetStudio/Schemas/widget-studio.capability.schema.json
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Schemas/widget-studio.capability.schema.json
     - id: evidence
       title: Evidence
       glyph: layers
@@ -121,7 +120,7 @@ wiki:
       summary: Keep the recording, timeline and claim connected.
       detail: MDKG citations identify a layer, timestamp and JSON pointer. Resolve proofs against the original sidecar; a generated summary is not a substitute for missing source evidence.
       command: |
-        Yumlog.Native.Cli.exe runbook --input recording.mdkg --json-out runbook.json
+        Yumlog.Native.exe runbook --input recording.mdkg --json-out runbook.json
       links:
         - title: Evidence integration guide
           url: /docs/SDK-FRAMEWORK.html#2-read-evidence-from-an-existing-recording

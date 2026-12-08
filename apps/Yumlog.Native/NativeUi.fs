@@ -136,7 +136,7 @@ module NativeUi =
         Uri.IsWellFormedUriString(url, UriKind.Absolute)
         && url.StartsWith(settings.WebBase.TrimEnd('/') + "/" + settings.Repo + "/releases", StringComparison.OrdinalIgnoreCase)
 
-    let internal runWorkspaceWith (appRoot: string) (startupActions: string list) =
+    let private runWorkspaceCore (appRoot: string) (startupActions: string list) (stoppingToken: System.Threading.CancellationToken) =
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2) |> ignore
         Application.EnableVisualStyles()
         Application.SetCompatibleTextRenderingDefault(false)
@@ -146,6 +146,10 @@ module NativeUi =
                             MinimumSize = Size(460, 600), Size = Size(1350, 900), BackColor = Color.FromArgb(17, 20, 25))
         use browser = new WebView2(Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(17, 20, 25))
         form.Controls.Add(browser)
+        use shutdown = stoppingToken.Register(fun () ->
+            if form.IsHandleCreated && not form.IsDisposed then
+                try form.BeginInvoke(Action(fun () -> form.Close())) |> ignore
+                with :? ObjectDisposedException | :? InvalidOperationException -> ())
         let mutable busy = false
         let updateSettings = UpdateCheck.load ()
         let mutable updateResult: UpdateCheck.UpdateResult option = None
@@ -219,7 +223,7 @@ module NativeUi =
                                                 match source with
                                                 | Some value when value.kind <> "video" -> "paperboy-source-card.schema.json"
                                                 | _ -> "paperboy-video-card.schema.json"
-                                            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Studio", schema))
+                                            NativeAssets.readText schema
                                     Clipboard.SetText(text)
                                     post {| requestId = requestId; message = "Copied to clipboard." |}
                                 else
@@ -282,12 +286,13 @@ module NativeUi =
         form.FormClosed.Add(fun _ -> ChildProcesses.killAll())
 
         form.FormClosing.Add(fun event ->
-            if busy && event.CloseReason = CloseReason.UserClosing then
+            if busy && event.CloseReason = CloseReason.UserClosing && not stoppingToken.IsCancellationRequested then
                 event.Cancel <- true
                 MessageBox.Show(form, "Wait for the current tool to finish before closing Yumlog.", "Yumlog Studio", MessageBoxButtons.OK, MessageBoxIcon.Information) |> ignore)
 
         form.Shown.Add(fun _ ->
-            task {
+            if stoppingToken.IsCancellationRequested then form.Close()
+            else (task {
                 try
                     let! environment = CoreWebView2Environment.CreateAsync(null, Path.Combine(appRoot, "WebView2"))
                     do! browser.EnsureCoreWebView2Async(environment)
@@ -299,9 +304,26 @@ module NativeUi =
                     core.NavigationStarting.Add(fun event -> event.Cancel <- not (String.Equals(event.Uri, studioPage, StringComparison.Ordinal)))
                     core.NewWindowRequested.Add(fun event -> event.Handled <- true)
                     core.PermissionRequested.Add(fun event -> event.State <- CoreWebView2PermissionState.Deny)
-                    core.SetVirtualHostNameToFolderMapping(studioHost, Path.Combine(AppContext.BaseDirectory, "Studio"), CoreWebView2HostResourceAccessKind.Deny)
+                    core.AddWebResourceRequestedFilter($"https://{studioHost}/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.Document)
                     core.AddWebResourceRequestedFilter(mediaHost + "*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.Document)
-                    core.WebResourceRequested.Add(serveMedia workspace core)
+                    core.WebResourceRequested.Add(fun event ->
+                        let uri = Uri(event.Request.Uri)
+                        if uri.Host = studioHost then
+                            let respond stream status reason headers =
+                                event.Response <- core.Environment.CreateWebResourceResponse(stream, status, reason, headers)
+                            if event.Request.Method <> "GET" && event.Request.Method <> "HEAD" then
+                                respond Stream.Null 405 "Method Not Allowed" "Allow: GET, HEAD"
+                            else
+                                match NativeAssets.studioContentType uri.AbsolutePath with
+                                | None -> respond Stream.Null 404 "Not Found" "X-Content-Type-Options: nosniff"
+                                | Some contentType ->
+                                    let stream = NativeAssets.openStream (uri.AbsolutePath.TrimStart('/'))
+                                    let headers = $"Content-Type: {contentType}\r\nContent-Length: {stream.Length}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff"
+                                    if event.Request.Method = "HEAD" then
+                                        stream.Dispose()
+                                        respond Stream.Null 200 "OK" headers
+                                    else respond stream 200 "OK" headers
+                        else serveMedia workspace core event)
                     core.WebMessageReceived.Add(onMessage core)
                     core.NavigationCompleted.Add(fun _ ->
                         if not pageReady then
@@ -320,13 +342,20 @@ module NativeUi =
                                     postNotice core)) |> ignore
                             with :? ObjectDisposedException | :? InvalidOperationException -> ()
                     } |> ignore
-                with error ->
+                with
+                | :? ObjectDisposedException when form.IsDisposed -> ()
+                | :? InvalidOperationException when form.IsDisposed -> ()
+                | :? OperationCanceledException when stoppingToken.IsCancellationRequested -> ()
+                | error ->
                     MessageBox.Show(form, $"Could not open Yumlog Studio. Check that Microsoft Edge WebView2 Runtime is installed.\n\n{error.Message}",
                                     "Yumlog Studio", MessageBoxButtons.OK, MessageBoxIcon.Error) |> ignore
                     form.Close()
-            } |> ignore)
+            } |> ignore))
 
         Application.Run(form)
+
+    let internal runWorkspaceWith (appRoot: string) (startupActions: string list) =
+        runWorkspaceCore appRoot startupActions System.Threading.CancellationToken.None
 
     /// Studio with no queued actions (the smoke host calls this by reflection).
     let internal runWorkspace (appRoot: string) = runWorkspaceWith appRoot []
@@ -344,3 +373,6 @@ module NativeUi =
 
     let run (argv: string array) =
         runWorkspaceWith (Path.Combine(UpdateCheck.dataRoot (), "Studio")) (startupActions argv)
+
+    let runWithLifetime (argv: string array) stoppingToken =
+        runWorkspaceCore (Path.Combine(UpdateCheck.dataRoot (), "Studio")) (startupActions argv) stoppingToken

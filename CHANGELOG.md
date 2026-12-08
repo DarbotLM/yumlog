@@ -1,7 +1,25 @@
 # Changelog
 
 All notable changes to Yumlog are recorded here. Versions follow `major.minor.patch`, and the product version is
-kept in sync across every app project by `toolbox.ps1 -Step Uprev`.
+kept in sync by `toolbox.ps1 -Step Uprev`.
+
+## 0.9.6 - 2026-12-08
+
+- Unified the managed runtime into one F# project and one `Yumlog.Native.exe`.
+  Paperboy UI, MCP, Widget Studio, Wingen, review import, Studio, CLI, ACP and
+  APIM now compile into the same executable and package payload.
+- Replaced the generated WPF code-behind projects with runtime-loaded XAML
+  modules owned by the F# app.
+- Centralized managed build output under ignored `dist\build` via one
+  `Directory.Build.props`; `toolbox.ps1 Gate` enforces the one-project topology.
+- Removed Python and PowerShell test harnesses; the native and Widget self-tests
+  plus existing PowerShell build/launch entry points are the release gate.
+- Consolidated APIM, ACP stdio/HTTP, MCP JSON/SSE, plugin operations, image adapters,
+  and runtime containment into F# sources compiled directly into `Yumlog.Native.dll`.
+- Studio and its loopback API now share `Yumlog.Native.exe`; `--service` runs the same
+  executable headless. Removed the separate APIM and Protocols projects and package component.
+- Service launchers retain existing SCM registration and operator state for upgrades,
+  but install and launch `Yumlog.Native.exe --service`.
 
 ## 0.9.5 - 2026-12-03
 
