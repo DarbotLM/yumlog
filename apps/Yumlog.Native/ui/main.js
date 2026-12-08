@@ -27,7 +27,7 @@ function contract(){
     schema:"https://darbotlabs.github.io/yumlog/npu-emulator-card.schema.json",version:"1.0",
     id:"yumlog.npu.text-recognizer",title:"NPU TextRecognizer",role:"adaptive-runtime",
     containerType:"npu-emulator-card",
-    description:"CPU-native NPU lifecycle emulation and traceable OCR contract.",
+    description:"CPU-native NPU lifecycle emulation; this build has no executable OCR worker.",
     state:state.state??{state:"Unknown",detail:"Runtime not initialized."},
     models:state.models,traces:state.traces,
     flipcard:{size:$("npu-card").dataset.size,sizes:["compact","studio","wide"],front:{title:"Runtime",defaultTab:"runtime"},back:{title:"Contract",schema:"https://darbotlabs.github.io/yumlog/npu-emulator-card.schema.json"},tabs}
@@ -38,11 +38,12 @@ function renderFace(){
   const face=$("tool-face");face.replaceChildren();
   if(state.tab==="runtime"){
     face.append(empty(state.state?.state??"NPU runtime",state.state?.detail??"Starting local runtime probe.",button("Refresh runtime","refresh")),facts([
-      ["Execution target","npu-emulated-cpu"],["Capability","TextRecognizer"],["Model profiles",state.models.length],["Trace entries",state.traces.length]
+      ["Execution target","npu-emulated-cpu (declaration only)"],["Capability","TextRecognizer"],["Model profiles",state.models.length],["Trace entries",state.traces.length]
     ]));
   }else if(state.tab==="recognition"){
-    face.append(empty("Recognition viewport",state.output?"A recognition contract response is available.":"Choose an image path, then run the emulated NPU OCR contract.",button("Run recognition","recognize",true)));
-    if(state.output)face.append(node("pre","code",json(state.output)));
+    const result=state.output && Object.hasOwn(state.output,"isAvailable") ? state.output : null;
+    face.append(empty("Recognition viewport",result?result.message:"Choose an image path to inspect the unavailable-worker response; no OCR is executed by this app.",button("Probe recognition contract","recognize",true)));
+    if(result)face.append(node("pre","code",json(result)));
   }else if(state.tab==="models"){
     face.append(node("div","surface-toolbar"));const list=node("div","item-list");for(const model of state.models){const row=node("div","output-row");row.append(node("strong","",model.name??model.id??"Model"),node("small","",model.state??model.provider??json(model)));list.append(row)}face.append(list);
   }else if(state.tab==="traces"){
@@ -51,10 +52,10 @@ function renderFace(){
 }
 function renderPane(){
   const pane=$("tools");pane.replaceChildren();
-  if(state.tab==="runtime"){pane.append(node("h3","section-title","Runtime controls"),node("p","hint","Inspect readiness, provision the emulated worker, or probe the container runtime."));const stack=node("div","stack");stack.append(button("Refresh state","refresh"),button("Provision emulated NPU worker","ensure",true),button("Probe container runtime","probe"));pane.append(stack);pane.append(node("h3","section-title","Current state"));pane.append(node("pre","code",json(state.state)));}
-  else if(state.tab==="recognition"){pane.append(node("h3","","Recognition probe"),node("p","hint","Submit an absolute local image path to the emulated TextRecognizer contract."));const field=node("label","field","Image path");const input=node("input");input.id="image-path";input.type="text";input.placeholder="C:\\Yumlog\\frame.png";field.append(input);pane.append(field,button("Run OCR through emulator","recognize",true));}
-  else if(state.tab==="models"){pane.append(node("h3","","Models"),node("p","hint","Registered CPU-native profiles available to the emulator."),node("pre","code",json(state.models)));}
-  else if(state.tab==="traces"){pane.append(node("h3","","Trace journal"),node("p","hint","Readiness, provisioning, probe, and recognition events."),node("pre","code",json(state.traces)));}
+  if(state.tab==="runtime"){pane.append(node("h3","section-title","Runtime controls"),node("p","hint","Inspect readiness or record an explicit worker-availability probe. This build never pulls an image or provisions a model."));const stack=node("div","stack");stack.append(button("Refresh state","refresh"),button("Check emulated worker","ensure",true),button("Probe container runtime","probe"));pane.append(stack);pane.append(node("h3","section-title","Current state"));pane.append(node("pre","code",json(state.state)));}
+  else if(state.tab==="recognition"){pane.append(node("h3","","Recognition probe"),node("p","hint","Submit an absolute local image path to inspect the contract. The current response is explicitly unavailable because no OCR worker is implemented."));const field=node("label","field","Image path");const input=node("input");input.id="image-path";input.type="text";input.placeholder="C:\\Yumlog\\frame.png";field.append(input);pane.append(field,button("Probe OCR contract","recognize",true));}
+  else if(state.tab==="models"){pane.append(node("h3","","Models"),node("p","hint","Registered CPU target declarations; no worker is executable in this build."),node("pre","code",json(state.models)));}
+  else if(state.tab==="traces"){pane.append(node("h3","","Trace journal"),node("p","hint","Readiness, worker-probe, and recognition-rejection events."),node("pre","code",json(state.traces)));}
   else pane.append(node("h3","","Local configuration"),node("p","hint","Runtime state is local-only. No model or image data leaves this machine."));
 }
 function renderTabs(){const nav=$("tabs");nav.replaceChildren(...tabs.map(tab=>{const item=button(tab.label,`tab:${tab.key}`);item.className="tab";item.setAttribute("role","tab");item.id=`tab-${tab.key}`;item.setAttribute("aria-selected",String(state.tab===tab.key));item.append(node("i","tab-icon",tab.icon));return item}));}

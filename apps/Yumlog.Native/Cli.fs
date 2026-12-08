@@ -34,7 +34,7 @@ Usage:
   Yumlog.Native selftest [--config path] [--sample-out path.mdkg]
   Yumlog.Native runbook --input path.mdkg [--json-out path] [--markdown-out path]
   Yumlog.Native reason --input path.mdkg [--question text] [--model dir]
-                       [--provider cpu|auto|webgpu|dml|cuda] [--high-water 0..1]
+                       [--provider cpu|auto] [--high-water 0..1]
                        [--max-tokens n] [--max-segments n] [--json-out path]
   Yumlog.Native watch [--duration n] [--fps n] [--change-threshold n] [--ocr none|auto]
                       [--narrate-every seconds] [--question text] [--out dir]
@@ -69,8 +69,8 @@ record encoding:
   --backend ffmpeg --encoder libx264 --codec h264. A mismatched encoder and codec is refused.
 
 OCR (--ocr):
-  auto uses Windows AI OCR when it is Ready and otherwise the NPU emulator's CPU target
-  (npu-emulated, Windows.Media.Ocr), so OCR works on boxes without an NPU.
+  auto tries Windows AI OCR first, then Windows.Media.Ocr on the CPU (npu-emulated).
+  The CPU path needs an installed OCR language; it does not call the Tauri emulator.
 
 config:
   Without --config, config\yumlog.native.json is read from the working directory, then from the

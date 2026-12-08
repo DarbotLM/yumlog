@@ -40,7 +40,7 @@
          so restore and packaged runtime assets remain deterministic. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.0" />
-    <!-- CPU execution provider for the on-device model (OnDeviceLlm.fs). -->
+    <!-- OnDeviceLlm.fs uses the CPU package; accelerator variants are not shipped. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Version="0.20.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <!-- WMI/CIM reads for SystemSpecs.fs. -->

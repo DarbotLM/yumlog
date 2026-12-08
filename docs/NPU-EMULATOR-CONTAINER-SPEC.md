@@ -73,11 +73,11 @@ Provisioning status is separate:
 |---|---|
 | `get_features` | Return registered emulated features. |
 | `get_text_recognizer_state` | Return current TextRecognizer-style feature state. |
-| `ensure_text_recognizer_ready` | Advance readiness by probing container support and recording provisioning state. |
-| `probe_container_runtime` | Probe Docker availability and version. |
+| `ensure_text_recognizer_ready` | Record failed provisioning: no worker is bundled. A successful Docker CLI check does not make the feature ready. |
+| `probe_container_runtime` | Run `docker --version`; this checks the CLI, not a running daemon or worker. |
 | `list_models` | Return registered emulator model profiles. |
 | `list_traces` | Return the in-memory trace journal. |
-| `recognize_text` | Accept OCR requests under the `npu-emulated-cpu` contract and record a trace. |
+| `recognize_text` | Validate the request, then return `isAvailable: false`, empty text and lines, and an optional rejection trace. |
 
 ## Current implementation status
 
@@ -89,8 +89,8 @@ Implemented:
 - Model registry DTOs.
 - Trace DTOs.
 - Container runtime probe.
-- Readiness command.
-- Recognition request validation and trace acceptance.
+- Readiness reporting with an explicit worker-unavailable state.
+- Recognition request validation and optional in-memory rejection traces.
 - Unit tests for default state, state transitions, and trace journal.
 
 Not yet implemented:
@@ -101,6 +101,11 @@ Not yet implemented:
 - Persistent trace database.
 - Local HTTP/named-pipe bridge for `Yumlog.Native`.
 - `--ocr npu-emulator` mode in the F# CLI.
+
+The existing F# `npu-emulated` mode runs `Windows.Media.Ocr` on the CPU. It
+does not call this Tauri app. Packaged `windows-ai` OCR calls Windows AI
+`TextRecognizer` on compatible systems; the OS manages placement, and
+Yumlog reports API readiness and OCR results, not physical NPU utilization.
 
 ## Future worker protocol
 
@@ -123,7 +128,7 @@ Recognition request:
 }
 ```
 
-Recognition response:
+Example success response from a future worker (not returned by this build):
 
 ```json
 {
@@ -163,10 +168,9 @@ Recognition response:
 
 ## Validation
 
-Rust validation:
+Run the Rust checks from the repository root:
 
 ```powershell
-cd apps\Yumlog.Native\src-tauri
 .\launchers\Build-YumlogNpuEmulator.ps1 -Action Check
 .\launchers\Build-YumlogNpuEmulator.ps1 -Action Test
 ```

@@ -418,7 +418,7 @@ The format is independent of MP4 and can be embedded as a `mett` timed-metadata 
 
 #### NPU Emulator Container app
 
-`apps\Yumlog.Native` (`src-tauri` / `ui`) hosts the Rust/Tauri NPU-emulation runtime. It models the hard parts of Windows AI `systemAIModels`-style execution directly: feature readiness, model provisioning, container worker state, CPU-native emulated NPU execution targets, and trace capture for repeatable ground-truth analysis.
+`apps\Yumlog.Native` (`src-tauri` / `ui`) hosts the Rust/Tauri NPU-emulation app. It reports feature state, checks the Docker CLI, validates requests, and records in-memory traces. It does not provision a worker or run OCR. The separate F# `npu-emulated` mode runs `Windows.Media.Ocr` on the CPU. Packaged `windows-ai` OCR uses the OS-managed `TextRecognizer` API on compatible systems; Yumlog does not select or measure physical NPU placement.
 
 ```powershell
 .\launchers\Build-YumlogNpuEmulator.ps1 -Action Check
@@ -426,7 +426,8 @@ The format is independent of MP4 and can be embedded as a `mett` timed-metadata 
 .\launchers\Build-YumlogNpuEmulator.ps1 -Action BuildExe
 ```
 
-The first implementation exposes Tauri commands for `TextRecognizer`-style state, provisioning, model inventory, trace journal, container runtime probing, and recognition request acceptance. The next integration step is a local HTTP or named-pipe bridge so `Yumlog.Native` can call the emulator through a first-class `--ocr npu-emulator` mode.
+Checking the worker reports a failed provisioning status even when the Docker CLI is present. A valid recognition request returns `isAvailable: false`, with no text or lines. An executable worker and a local bridge to `Yumlog.Native` are still unimplemented; see the [emulator contract](docs/NPU-EMULATOR-CONTAINER-SPEC.md).
+
 The MSIX launcher requires Windows SDK `makeappx.exe` and rebuilds the package
 layout under the specified output root, including native/CLI payloads, configuration,
 FFmpeg and FFprobe runtime files. **Omitting `-NoSign` creates/reuses a
