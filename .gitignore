@@ -19,7 +19,9 @@ dist/
 target/
 Cargo.lock
 !apps/Yumlog.Native/Yumlog.NpuEmulator/src-tauri/Cargo.lock
+# Tauri-generated schemas are build output at either the current or legacy layout.
 apps/Yumlog.Native/Yumlog.NpuEmulator/src-tauri/gen/
+apps/Yumlog.NpuEmulator/src-tauri/gen/
 
 # Playwright
 playwright-report/
