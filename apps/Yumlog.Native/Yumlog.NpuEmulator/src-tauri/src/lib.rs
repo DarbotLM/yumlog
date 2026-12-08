@@ -136,7 +136,8 @@ impl EmulatorRuntime {
                 name: "TextRecognizer".to_string(),
                 state: FeatureReadyState::NotReady,
                 provisioning_status: ProvisioningStatus::Idle,
-                detail: "Emulated NPU worker has not been provisioned.".to_string(),
+                detail: "Emulated NPU CPU worker is declared but no executable worker is bundled."
+                    .to_string(),
                 target: "npu-emulated-cpu".to_string(),
                 worker_image: worker_image.clone(),
             },
@@ -220,6 +221,33 @@ fn probe_docker() -> ContainerRuntimeProbe {
     }
 }
 
+fn record_worker_probe(
+    runtime: &mut EmulatorRuntime,
+    probe: ContainerRuntimeProbe,
+) -> FeatureState {
+    let worker_image = runtime.feature.worker_image.clone();
+    let (state, detail) = if probe.available {
+        (
+            FeatureReadyState::NotReady,
+            format!(
+                "Container runtime is available ({}), but worker image {} is not bundled or pullable by this build. No provisioning or execution was attempted.",
+                probe.version.unwrap_or_else(|| "version unknown".to_string()),
+                worker_image
+            ),
+        )
+    } else {
+        (
+            FeatureReadyState::NotSupportedOnCurrentSystem,
+            format!("Container runtime probe failed: {}", probe.detail),
+        )
+    };
+
+    runtime.set_status(state, ProvisioningStatus::Failed, detail);
+    let detail = runtime.feature.detail.clone();
+    runtime.record_trace("worker-probe", detail, None);
+    runtime.feature.clone()
+}
+
 #[tauri::command]
 fn get_features(
     state: tauri::State<'_, Mutex<EmulatorRuntime>>,
@@ -241,28 +269,7 @@ fn ensure_text_recognizer_ready(
 ) -> Result<FeatureState, String> {
     let probe = probe_docker();
     let mut runtime = lock_runtime(&state)?;
-
-    if probe.available {
-        let worker_image = runtime.feature.worker_image.clone();
-        runtime.set_status(
-            FeatureReadyState::NotReady,
-            ProvisioningStatus::PullingContainer,
-            format!(
-                "Container runtime is available. Worker image {} is the next provisioning artifact.",
-                worker_image
-            ),
-        );
-    } else {
-        runtime.set_status(
-            FeatureReadyState::NotSupportedOnCurrentSystem,
-            ProvisioningStatus::Failed,
-            format!("Container runtime probe failed: {}", probe.detail),
-        );
-    }
-
-    let detail = runtime.feature.detail.clone();
-    runtime.record_trace("ensure-ready", detail, None);
-    Ok(runtime.feature.clone())
+    Ok(record_worker_probe(&mut runtime, probe))
 }
 
 #[tauri::command]
@@ -299,32 +306,21 @@ fn recognize_text(
     }
 
     let mut runtime = lock_runtime(&state)?;
+    let message =
+        "Emulated NPU OCR is not executable in this build: no worker image, RPC protocol, or OCR graph is implemented."
+            .to_string();
     let trace_id = request.trace.then(|| {
         runtime.record_trace(
-            "recognize",
-            "Recognition request accepted.",
+            "recognize-rejected",
+            message.clone(),
             Some(request.image_path.clone()),
         )
     });
 
-    if runtime.feature.state != FeatureReadyState::Ready {
-        return Ok(RecognizeResult {
-            provider: "npu-emulator.cpu.ocr".to_string(),
-            is_available: false,
-            message: format!(
-                "Emulated NPU worker is not ready. Current state: {:?}.",
-                runtime.feature.state
-            ),
-            text: String::new(),
-            lines: Vec::new(),
-            trace_id,
-        });
-    }
-
     Ok(RecognizeResult {
         provider: "npu-emulator.cpu.ocr".to_string(),
         is_available: false,
-        message: "Worker RPC execution is not wired yet.".to_string(),
+        message,
         text: String::new(),
         lines: Vec::new(),
         trace_id,
@@ -370,6 +366,27 @@ mod tests {
         );
         assert_eq!(runtime.feature.state, FeatureReadyState::Ready);
         assert_eq!(runtime.models[0].status, ProvisioningStatus::Ready);
+    }
+
+    #[test]
+    fn worker_probe_never_claims_unimplemented_provisioning() {
+        let mut runtime = EmulatorRuntime::new();
+        let state = record_worker_probe(
+            &mut runtime,
+            ContainerRuntimeProbe {
+                runtime: "docker".to_string(),
+                available: true,
+                version: Some("Docker version 99.0.0".to_string()),
+                detail: "available".to_string(),
+            },
+        );
+
+        assert_eq!(state.state, FeatureReadyState::NotReady);
+        assert_eq!(state.provisioning_status, ProvisioningStatus::Failed);
+        assert!(state
+            .detail
+            .contains("No provisioning or execution was attempted"));
+        assert_eq!(runtime.traces.last().unwrap().kind, "worker-probe");
     }
 
     #[test]

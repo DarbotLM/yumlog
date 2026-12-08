@@ -1,15 +1,18 @@
 # Yumlog NPU Emulator Container
 
-Yumlog NPU Emulator Container is a native Rust/Tauri app for building an inspectable CPU-native runtime layer that mirrors the lifecycle of NPU-gated Windows AI workloads. It is intentionally framed as an emulated NPU harness, not as a fallback OCR path.
+Yumlog NPU Emulator Container is a native Rust/Tauri app for building an inspectable CPU-native runtime layer that mirrors the lifecycle of NPU-gated Windows AI workloads. It is intentionally framed as an emulated NPU harness, not as a fallback OCR path and not as evidence of physical NPU execution.
 
-The app owns the hard problem Yumlog needs for adaptive intelligence architecture work: feature readiness, model/package provisioning, containerized execution, trace capture, and output projection into Yumlog-compatible OCR records.
+The app is the lifecycle research surface for future model/package provisioning,
+containerized execution, trace capture, and output projection into Yumlog-compatible
+OCR records. Those DTOs and probes are executable today; the worker and OCR
+pipeline are not.
 
 ## MVP scope
 
 - Native Tauri desktop shell.
 - Rust runtime state machine for `systemAIModels`-style readiness.
 - First-class `npu-emulated-cpu` target.
-- Container worker probe and launch metadata.
+- Container runtime probe and explicit worker-unavailable state.
 - Trace records for readiness and recognition attempts.
 - Tauri command surface that Yumlog.Native can call through a local bridge in a later phase.
 
@@ -45,7 +48,8 @@ the installer/MSIX production bundle.
 
 ## Runtime model
 
-The emulator mirrors Windows AI feature states:
+The emulator mirrors Windows AI feature states. Docker availability is only a
+probe: it never changes the feature to `Ready`.
 
 | State | Meaning in emulator |
 |---|---|
@@ -65,7 +69,7 @@ Primary commands:
 
 - `get_features`
 - `get_text_recognizer_state`
-- `ensure_text_recognizer_ready`
+- `ensure_text_recognizer_ready` (records that no worker is bundled)
 - `recognize_text`
 - `probe_container_runtime`
 - `list_models`
@@ -74,3 +78,15 @@ Primary commands:
 ## Why this exists
 
 Windows AI `TextRecognizer` exposes an opaque NPU-gated API. Yumlog needs an adaptive runtime layer that can observe and reproduce the harness shape on CPU-native infrastructure for research and validation. This app is the place to build that layer directly.
+
+## Executable status
+
+The executable Tauri app currently provides state DTOs, Docker probing, model
+metadata, request validation, and an in-memory trace journal. It does not pull a
+worker image, warm a model, or run OCR. A recognition request returns
+`isAvailable: false` with an explicit worker-not-implemented message. The
+working CPU OCR path in the unified native F# stack is `Windows.Media.Ocr` under
+the `npu-emulated` mode; that is CPU emulation only and does not call this
+Tauri app. The physical-NPU-capable path is packaged Windows AI
+`TextRecognizer`, whose platform-managed execution residency is not exposed by
+Yumlog.

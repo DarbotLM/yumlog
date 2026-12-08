@@ -150,9 +150,15 @@ Measured on `hevc-swarm-out\baseline\artifacts\r2-churn2.mdkg`: **155 steps,
 
 ```
 reason --input path.mdkg [--question text] [--model dir]
-       [--provider cpu|auto|webgpu|dml|cuda] [--high-water 0..1]
+       [--provider cpu|auto] [--high-water 0..1]
        [--max-tokens n] [--max-segments n] [--json-out path]
 ```
+
+The shipped ONNX Runtime GenAI package is the CPU build. `cpu` clears providers
+declared by a copied model; `auto` preserves the model's own provider
+declaration and may fail if it requires a package Yumlog does not ship. Values
+such as `webgpu`, `dml`, `cuda`, and `qnn` are rejected explicitly rather than
+reported as available accelerators.
 
 See [ON-DEVICE-REASONING.md](ON-DEVICE-REASONING.md) for how grounding works and
 what the model can and cannot see.

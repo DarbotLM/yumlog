@@ -76,7 +76,8 @@ module NativeOcr =
             if result.IsAvailable then
                 result
             else
-                // No NPU or no provisioned Windows AI model: the NPU emulator's CPU target.
+                // No NPU or no provisioned Windows AI model: execute the independent
+                // CPU-only Windows.Media.Ocr emulation target.
                 let emulated = NpuEmulatedOcr.recognize imagePath
                 if emulated.IsAvailable then
                     { emulated with Provider = "auto/npu-emulated-cpu"; Message = $"{emulated.Message} Windows AI OCR: {result.Message}" }

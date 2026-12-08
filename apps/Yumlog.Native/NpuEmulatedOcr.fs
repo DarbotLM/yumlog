@@ -5,9 +5,9 @@ open System.IO
 open Windows.Graphics.Imaging
 open Windows.Storage
 
-/// CPU target of the Yumlog NPU emulator (apps\Yumlog.Native\Yumlog.NpuEmulator, mode "npu-emulated-cpu").
-/// When Windows AI TextRecognizer is not Ready (no NPU, or the model is not provisioned),
-/// OCR still runs on any Windows box through the in-box Windows.Media.Ocr engine on the CPU.
+/// CPU target used for NPU-emulation contracts. This path is independent of the Tauri
+/// emulator app and executes the in-box Windows.Media.Ocr engine on the CPU only.
+/// It never claims physical NPU execution.
 /// This engine reports no per-word confidence; Confidence is 0.0 meaning unmeasured, not rejected.
 module NpuEmulatedOcr =
     [<Literal>]
@@ -27,7 +27,7 @@ module NpuEmulatedOcr =
             | Some created ->
                 { Ready = true
                   Code = "ready"
-                  Message = $"NPU-emulated CPU OCR ready (Windows.Media.Ocr, {created.RecognizerLanguage.LanguageTag})." }
+                  Message = $"NPU-emulated CPU OCR ready (Windows.Media.Ocr, {created.RecognizerLanguage.LanguageTag}); CPU execution only, no physical NPU." }
             | None ->
                 { Ready = false
                   Code = "language-missing"
@@ -76,6 +76,6 @@ module NpuEmulatedOcr =
                 |> Seq.toArray
             { Provider = Provider
               IsAvailable = true
-              Message = $"NPU-emulated CPU OCR (Windows.Media.Ocr, {ocr.RecognizerLanguage.LanguageTag}): {lines.Length} lines."
+              Message = $"NPU-emulated CPU OCR (Windows.Media.Ocr, {ocr.RecognizerLanguage.LanguageTag}): {lines.Length} lines; CPU execution only, no physical NPU."
               Text = result.Text
               Lines = lines }

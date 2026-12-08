@@ -115,8 +115,19 @@ marker. The streamed output and the returned answer are now byte-identical.
 ```
 
 `--provider cpu` runs through ONNX Runtime GenAI on CPU and is the most portable
-path. Yumlog loads model weights directly; it does **not** call Edge's model
-service, so Edge-side failures cannot affect `reason`.
+path. The shipped package is the CPU package; `--provider auto` preserves a
+model's own provider declaration, so a model configured for an unavailable
+accelerator remains an explicit runtime error rather than a Yumlog NPU claim.
+WebGPU, DirectML, CUDA, and QNN provider names are not accepted by the CLI.
+Yumlog loads model weights directly; it does **not** call Edge's model service,
+so Edge-side failures cannot affect `reason`.
+
+This reasoning path does not execute directly on an NPU. Separately, packaged
+`windows-ai` OCR invokes Windows AI `TextRecognizer`, which is an
+OS-managed, NPU-gated platform capability on supported systems. Yumlog does not
+select an execution provider, claim that a particular tensor ran on NPU silicon,
+or report NPU utilization. `npu-emulated` OCR is real local
+`Windows.Media.Ocr` processing on the CPU, not physical NPU processing.
 
 `hevc-swarm-out\baseline\cdp-download.mjs` restores the on-device model if it is
 deleted. Keep it — its absence once made a deletion unrecoverable without

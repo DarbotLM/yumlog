@@ -25,9 +25,8 @@
          so restore and packaged runtime assets remain deterministic. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.0" />
-    <!-- CPU execution provider for the on-device model (OnDeviceLlm.fs). The base
-         package is portable; the .DirectML / .Cuda variants would be needed for the
-         dml or cuda provider options. -->
+    <!-- CPU execution provider for the on-device model (OnDeviceLlm.fs). Accelerator
+         variants are deliberately not referenced or advertised by the shipped CLI. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Version="0.20.0" />
     <PackageReference Include="System.Speech" Version="11.0.0" />
     <ProjectReference Include="..\Paperboy.Bundles\Paperboy.Bundles.csproj" />

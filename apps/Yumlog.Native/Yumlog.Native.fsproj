@@ -36,7 +36,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.0" />
     <!-- CPU execution provider for the on-device model (OnDeviceLlm.fs), which is in
-         the shared compile list and so must resolve for both projects. -->
+         the shared compile list and so must resolve for both projects. Accelerator
+         variants are deliberately not referenced or advertised. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Version="0.20.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageReference Include="System.Speech" Version="11.0.0" />

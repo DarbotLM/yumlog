@@ -611,7 +611,7 @@ function renderNpuLayer() {
   const recognition = npuRecognition || {};
   const shell = element("div", "layer-shell");
   const hero = layerHeader("NPU card · emulated CPU target", "Local visual runtime",
-    "Windows.Media.Ocr runs as the CPU target of Yumlog’s NPU emulator. No model provisioning or remote request is required.");
+    "Windows.Media.Ocr executes locally on the CPU as an NPU-emulation target. No physical NPU is selected, and no model provisioning or remote request is required.");
   const stateBadge = element("span", "layer-state", ready == null ? "Not checked" : ready ? "Ready" : "Unavailable");
   stateBadge.dataset.state = ready == null ? "unknown" : ready ? "ready" : "blocked";
   hero.append(stateBadge);
@@ -628,7 +628,7 @@ function renderNpuLayer() {
       ["Provider", recognition.provider || recognition.Provider || "npu-emulated-cpu"],
       ["Readiness", readiness.code || readiness.Code || "not-checked"],
       ["OCR lines", (recognition.lines || recognition.Lines || []).length || 0],
-      ["Execution", "Local · CPU emulation"]
+      ["Execution", "Local · CPU emulation (no NPU)"]
     ]),
     element("p", "hint", readiness.message || readiness.Message || "Probe the runtime to verify an installed OCR language."));
 

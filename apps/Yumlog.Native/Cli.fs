@@ -29,7 +29,7 @@ Usage:
   Yumlog.Native.Cli selftest [--config path] [--sample-out path.mdkg]
   Yumlog.Native.Cli runbook --input path.mdkg [--json-out path] [--markdown-out path]
   Yumlog.Native.Cli reason --input path.mdkg [--question text] [--model dir]
-                           [--provider cpu|auto|webgpu|dml|cuda] [--high-water 0..1]
+                           [--provider cpu|auto] [--high-water 0..1]
                            [--max-tokens n] [--max-segments n] [--json-out path]
   Yumlog.Native.Cli watch [--duration n] [--fps n] [--change-threshold n] [--ocr none|auto]
                           [--narrate-every seconds] [--question text] [--out dir]

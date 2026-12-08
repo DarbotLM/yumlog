@@ -416,7 +416,7 @@ The format is independent of MP4 and can be embedded as a `mett` timed-metadata 
 
 #### NPU Emulator Container app
 
-`apps\Yumlog.Native\Yumlog.NpuEmulator` is the Rust/Tauri host for Yumlog's adaptive NPU-emulation runtime. It models the hard parts of Windows AI `systemAIModels`-style execution directly: feature readiness, model provisioning, container worker state, CPU-native emulated NPU execution targets, and trace capture for repeatable ground-truth analysis.
+`apps\Yumlog.Native\Yumlog.NpuEmulator` is the Rust/Tauri host for Yumlog's adaptive NPU-emulation lifecycle. It currently executes state inspection, Docker probing, request validation, and in-memory tracing; it does **not** provision a worker or run OCR. The working `npu-emulated` F# path uses `Windows.Media.Ocr` directly on the CPU and is not connected to this Tauri app. The packaged Windows AI `TextRecognizer` path can run on compatible NPU-class systems through the OS-managed Windows AI stack, but Yumlog does not select or measure physical NPU placement.
 
 ```powershell
 cd apps\Yumlog.Native\Yumlog.NpuEmulator
@@ -429,7 +429,7 @@ cargo test
 cargo check
 ```
 
-The first implementation exposes Tauri commands for `TextRecognizer`-style state, provisioning, model inventory, trace journal, container runtime probing, and recognition request acceptance. The next integration step is a local HTTP or named-pipe bridge so `Yumlog.Native.Cli` can call the emulator through a first-class `--ocr npu-emulator` mode.
+The Tauri commands expose `TextRecognizer`-style state, model inventory, trace records, container-runtime probing, and recognition-contract request handling. Worker probing returns an explicit failed/unavailable state, and recognition returns `isAvailable: false` rather than fabricating output. The next integration step is a real worker plus a local HTTP or named-pipe bridge so `Yumlog.Native.Cli` can call it through a first-class `--ocr npu-emulator` mode.
 The MSIX launcher requires Windows SDK `makeappx.exe` and rebuilds the package
 layout under the specified output root, including native/CLI payloads, configuration,
 FFmpeg and FFprobe runtime files. **Omitting `-NoSign` creates/reuses a

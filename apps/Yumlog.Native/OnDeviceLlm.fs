@@ -533,22 +533,18 @@ module OnDeviceLlm =
         | "cpu"
         | "default" -> "cpu"
         | "auto" -> "auto"
-        | "webgpu" -> "webgpu"
-        | "dml"
-        | "directml" -> "dml"
-        | "cuda" -> "cuda"
-        | other -> invalidArg "provider" $"Unknown provider '{other}'. Use cpu, auto, webgpu, dml, or cuda."
+        | other ->
+            invalidArg
+                "provider"
+                $"Provider '{other}' is not supported by the shipped ONNX Runtime GenAI CPU package. Use cpu or auto."
 
-    /// "auto" keeps whatever genai_config.json specifies (WebGPU, for Edge's copy).
-    /// Anything else replaces the provider list outright. Non-CPU providers need the
-    /// matching ONNX Runtime GenAI native package to be present.
+    /// "auto" keeps whatever the selected model declares. The shipped package is the
+    /// CPU build, so Yumlog cannot truthfully advertise accelerator providers here.
     let private applyProvider (provider: string) (config: Config) =
         match provider with
         | "auto" -> ()
         | "cpu" -> config.ClearProviders()
-        | other ->
-            config.ClearProviders()
-            config.AppendProvider(other)
+        | other -> invalidOp $"Unsupported shipped ONNX Runtime GenAI provider '{other}'."
 
     // ------------------------------------------------------------------
     // Entry point

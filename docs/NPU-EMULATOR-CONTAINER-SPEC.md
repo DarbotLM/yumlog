@@ -73,11 +73,11 @@ Provisioning status is separate:
 |---|---|
 | `get_features` | Return registered emulated features. |
 | `get_text_recognizer_state` | Return current TextRecognizer-style feature state. |
-| `ensure_text_recognizer_ready` | Advance readiness by probing container support and recording provisioning state. |
+| `ensure_text_recognizer_ready` | Probe container support, record `Failed`, and explain that no worker is bundled. |
 | `probe_container_runtime` | Probe Docker availability and version. |
 | `list_models` | Return registered emulator model profiles. |
 | `list_traces` | Return the in-memory trace journal. |
-| `recognize_text` | Accept OCR requests under the `npu-emulated-cpu` contract and record a trace. |
+| `recognize_text` | Validate OCR requests, then return an explicit unavailable result and optional trace. |
 
 ## Current implementation status
 
@@ -89,7 +89,7 @@ Implemented:
 - Model registry DTOs.
 - Trace DTOs.
 - Container runtime probe.
-- Readiness command.
+- Readiness and explicit worker-unavailable command.
 - Recognition request validation and trace acceptance.
 - Unit tests for default state, state transitions, and trace journal.
 
@@ -101,6 +101,13 @@ Not yet implemented:
 - Persistent trace database.
 - Local HTTP/named-pipe bridge for `Yumlog.Native.Cli`.
 - `--ocr npu-emulator` mode in the F# CLI.
+
+The F# stack's `npu-emulated` mode is a separate executable CPU path through
+`Windows.Media.Ocr`; it does not call this Tauri app and does not use physical
+NPU hardware. Packaged `windows-ai` OCR is the direct Windows AI
+`TextRecognizer` path on compatible systems. The platform owns model readiness
+and execution placement, while Yumlog reports only API readiness and OCR
+results.
 
 ## Future worker protocol
 
