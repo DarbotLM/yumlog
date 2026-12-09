@@ -3,11 +3,123 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
     [string]$OutputRoot,
-    [string]$DotnetPath = 'dotnet'
+    [string]$DotnetPath = 'dotnet',
+    [switch]$AgentPluginOnly
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+
+# The desktop workflow package is source-only. This branch never builds, installs,
+# launches, captures a screen, provisions models, or bundles a local service.
+if ($AgentPluginOnly) {
+    $pluginRoot = Join-Path $repoRoot 'plugins/yumlog'
+    $manifestPath = Join-Path $pluginRoot 'plugin.json'
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
+    if ($manifest['$schema'] -ne 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json' -or $manifest.name -ne 'yumlog') {
+        throw 'Expected the portable Yumlog Agent Plugins 1.0 manifest.'
+    }
+    if ($manifest.version -notmatch '^\d+\.\d+\.\d+$') { throw 'Plugin version must be major.minor.patch.' }
+    $openai = $manifest.extensions['com.openai']
+    if ($openai.requires_local_executor -ne $true) { throw 'The native Yumlog plugin must require local execution.' }
+    foreach ($forbidden in @('apps', 'hooks', 'mcpServers')) {
+        if ($manifest.ContainsKey($forbidden) -or $openai.ContainsKey($forbidden)) {
+            throw "The native CLI plugin must not declare $forbidden."
+        }
+    }
+    $listing = $openai.interface
+    foreach ($field in @{ displayName = 30; shortDescription = 30; longDescription = 4000; developerName = 80 }.GetEnumerator()) {
+        $value = $listing[$field.Key]
+        if ($value -isnot [string] -or [string]::IsNullOrWhiteSpace($value) -or $value.Length -gt $field.Value) {
+            throw "Invalid public listing field $($field.Key)."
+        }
+        if ($field.Key -ne 'longDescription' -and $value -match '[\r\n]') { throw "$($field.Key) must be single-line." }
+    }
+    if ($listing.category -ne 'Productivity') { throw 'The Yumlog category must be Productivity.' }
+    if (@($listing.defaultPrompt).Count -gt 3) { throw 'At most three starter prompts are supported.' }
+    foreach ($prompt in @($listing.defaultPrompt)) {
+        if ([string]::IsNullOrWhiteSpace($prompt) -or $prompt.Length -gt 128 -or $prompt -match '@') {
+            throw 'Invalid starter prompt.'
+        }
+    }
+    $files = @(Get-ChildItem -LiteralPath $pluginRoot -Force -Recurse -File | Sort-Object FullName)
+    $relativePaths = @($files | ForEach-Object { [IO.Path]::GetRelativePath($pluginRoot, $_.FullName).Replace('\', '/') })
+    if ($files.Count -gt 5000 -or ($files | Measure-Object Length -Sum).Sum -gt 512MB) {
+        throw 'The source package exceeds the public archive limits.'
+    }
+    foreach ($entry in Get-ChildItem -LiteralPath $pluginRoot -Force -Recurse) {
+        if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Plugin symlinks are not supported.' }
+    }
+    foreach ($relative in $relativePaths) {
+        if ($relative -notmatch '^(plugin\.json|LICENSE\.txt|assets/[^/]+\.svg|skills/[a-z0-9-]+/SKILL\.md)$') {
+            throw "Unexpected file in the source-only plugin: $relative"
+        }
+    }
+    foreach ($path in @($listing.logo, $listing.composerIcon, $openai.onboardingSkill)) {
+        if (-not $path.StartsWith('./') -or $relativePaths -notcontains $path.Substring(2)) {
+            throw "Missing or unsafe plugin reference: $path"
+        }
+    }
+    if ($relativePaths -notcontains 'LICENSE.txt') { throw 'The plugin must include its license.' }
+    $skills = @($relativePaths | Where-Object { $_ -match '^skills/[^/]+/SKILL\.md$' })
+    if ($skills.Count -eq 0) { throw 'The native workflow plugin must contain a skill.' }
+    foreach ($skill in $skills) {
+        $body = Get-Content -LiteralPath (Join-Path $pluginRoot $skill) -Raw
+        if ($body -notmatch '(?s)\A---\r?\n(?<frontmatter>.*?)\r?\n---\r?\n') { throw "Missing skill frontmatter: $skill" }
+        $frontmatter = $Matches.frontmatter
+        $skillName = ($skill -split '/')[1]
+        if ($frontmatter -notmatch "(?m)^name: $([regex]::Escape($skillName))\r?$" -or $frontmatter -notmatch '(?m)^description: .+') {
+            throw "Invalid skill name or description: $skill"
+        }
+    }
+    foreach ($icon in @($listing.logo, $listing.composerIcon) | Select-Object -Unique) {
+        $iconPath = Join-Path $pluginRoot $icon.Substring(2)
+        if ((Get-Item -LiteralPath $iconPath).Length -gt 5MB) { throw 'Plugin icon exceeds 5 MiB.' }
+        $svg = [xml](Get-Content -LiteralPath $iconPath -Raw)
+        $bounds = @($svg.svg.viewBox -split '\s+')
+        if ($bounds.Count -ne 4 -or [double]$bounds[2] -lt 48 -or $bounds[2] -ne $bounds[3]) {
+            throw 'Plugin SVG must have a square viewBox of at least 48 pixels.'
+        }
+    }
+    if (-not $OutputRoot) { $OutputRoot = Join-Path $repoRoot 'dist/plugins' }
+    $OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
+    [IO.Directory]::CreateDirectory($OutputRoot) | Out-Null
+    $archivePath = Join-Path $OutputRoot "yumlog-$($manifest.version).zip"
+    $temporaryArchive = "$archivePath.$([Guid]::NewGuid().ToString('N')).tmp"
+    try {
+        $archive = [IO.Compression.ZipFile]::Open($temporaryArchive, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($file in $files) {
+                $relative = [IO.Path]::GetRelativePath($pluginRoot, $file.FullName).Replace('\', '/')
+                $entry = $archive.CreateEntry($relative, [IO.Compression.CompressionLevel]::Optimal)
+                # Stable timestamps make identical source bytes produce the same ZIP.
+                $entry.LastWriteTime = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+                $inputStream = $file.OpenRead()
+                try {
+                    $outputStream = $entry.Open()
+                    try { $inputStream.CopyTo($outputStream) } finally { $outputStream.Dispose() }
+                } finally { $inputStream.Dispose() }
+            }
+        } finally { $archive.Dispose() }
+        if ((Get-Item -LiteralPath $temporaryArchive).Length -gt 100MB) { throw 'Plugin ZIP exceeds 100 MiB.' }
+        Move-Item -LiteralPath $temporaryArchive -Destination $archivePath -Force
+    } finally {
+        if (Test-Path -LiteralPath $temporaryArchive) { Remove-Item -LiteralPath $temporaryArchive -Force }
+    }
+    $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath "$archivePath.sha256" -Value "$hash  $([IO.Path]::GetFileName($archivePath))" -Encoding ascii
+    [pscustomobject]@{
+        Plugin = $manifest.name
+        Version = $manifest.version
+        Archive = $archivePath
+        Sha256 = $hash
+        Bytes = (Get-Item -LiteralPath $archivePath).Length
+        Entries = $relativePaths
+        NativeRuntimeBundled = $false
+    }
+    return
+}
+
 # The version comes from Yumlog.Native.fsproj (bumped by toolbox.ps1), never from this script.
 $version = & (Join-Path $PSScriptRoot 'Get-YumlogVersion.ps1') -RepoRoot $repoRoot
 if (-not $OutputRoot) { $OutputRoot = Join-Path $repoRoot "dist\Yumlog-$version" }

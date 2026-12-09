@@ -11,6 +11,12 @@ PowerShell-tool lineage is preserved separately in
 Review its image and available text, attach it to a local MCP chat, or add it to a Paperboy bundle.
 Install the optional plugin from this checkout with `uv tool install ./plugins/yumshot`.
 
+**[Yumlog for ChatGPT and Codex](docs/AGENT-PLUGIN.md#native-yumlog-desktop-plugin)**
+packages the full native Windows capture, OCR, recording, and review workflows.
+Build its desktop-only submission ZIP with `pwsh -File .\toolbox.ps1 -Step Plugin`.
+It requires a separately installed native runtime; generating the ZIP does not
+publish a directory listing or install the application.
+
 [Developer site](https://darbotlm.github.io/yumlog/) |
 [SDK and framework guide](docs/SDK-FRAMEWORK.md) |
 [Agent Plugin 1.0 and MCP](docs/AGENT-PLUGIN.md)
