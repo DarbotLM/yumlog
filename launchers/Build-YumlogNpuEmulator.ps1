@@ -18,7 +18,12 @@ $version = (Get-Content -LiteralPath (Join-Path $application 'package.json') -Ra
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid NPU emulator version: $version" }
 if (-not $OutputRoot) { $OutputRoot = Join-Path $repository "dist\YumlogNpuEmulator-$version" }
 
-if (-not $ShortTargetRoot) { $ShortTargetRoot = Join-Path $repository 'dist\build\npu' }
+if (-not $ShortTargetRoot) {
+    $ShortTargetRoot = Join-Path $repository 'dist\build\npu'
+    if ([IO.Path]::GetFullPath($ShortTargetRoot).Length -ge 32 -and $env:RUNNER_TEMP) {
+        $ShortTargetRoot = Join-Path $env:RUNNER_TEMP 'yumlog-npu'
+    }
+}
 $target = [IO.Path]::GetFullPath($ShortTargetRoot)
 if ($target.Length -ge 32) {
     throw "NPU emulator target root must stay under 32 characters; pass -ShortTargetRoot if needed. Got $target"
