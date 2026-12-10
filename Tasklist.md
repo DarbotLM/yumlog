@@ -6,6 +6,12 @@ darbot.yumlog is a Windows capture and local automation toolkit. It includes the
 
 **License:** darbot.yumlog is licensed under the MIT License.
 
+**Native ChatGPT/Codex plugin:** `plugins/yumlog` contains the portable desktop
+workflow package. `toolbox.ps1 -Step Plugin` validates its package metadata and
+creates the submission ZIP through `Build-YumlogProduction.ps1 -AgentPluginOnly`.
+Native desktop acceptance and OpenAI directory review remain separate gates;
+see [the publishing guide](docs/AGENT-PLUGIN.md#native-yumlog-desktop-plugin).
+
 **Local-first:** capture, analysis, bundles, and reports are stored locally. Dependency/model downloads and explicitly configured HTTP connectors can use the network. The apps produce local logs and metadata; do not treat them as safe to publish automatically.
 
 **@modelcontextprotocol Compliance:** This project is structured and documented following best practices for clarity, modularity, and ease of understanding, aligning with the principles of the @modelcontextprotocol to facilitate development and extension by AI agents and human developers alike.

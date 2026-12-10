@@ -19,6 +19,8 @@ Steps (run in this order when -Step All, the default):
   Build    Clean production build: removes every app bin/obj and dist\Yumlog-<version>,
            then runs launchers\Build-YumlogProduction.ps1 (self-contained win-x64).
   Verify   SHA256 and size of the production archive.
+  Plugin   Build only the portable ChatGPT/Codex desktop workflow ZIP. Explicit
+           opt-in step; does not run with All or install the native runtime.
   Install  Stops running Yumlog processes, then installs the package in place
            (launchers\Install-YumlogProduction.ps1 -Force).
   Launch   Starts the installed Yumlog.Native.exe and checks for a responsive
@@ -33,7 +35,7 @@ pwsh -File .\toolbox.ps1 -NoUprev                # rebuild the current version
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('All', 'Uprev', 'Gate', 'Build', 'Verify', 'Install', 'Launch')]
+    [ValidateSet('All', 'Uprev', 'Gate', 'Build', 'Verify', 'Plugin', 'Install', 'Launch')]
     [string[]]$Step = 'All',
     [ValidateSet('Patch', 'Minor', 'Major')]
     [string]$Bump = 'Minor',
@@ -51,7 +53,7 @@ $repo = $PSScriptRoot
 $logs = Join-Path $repo 'logs'
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 # One install root and one process list for Stop/Install/Launch. YUMLOG_INSTALL_ROOT overrides the per-user default.
-$installRoot = if ($env:YUMLOG_INSTALL_ROOT) { $env:YUMLOG_INSTALL_ROOT } else { Join-Path $env:LOCALAPPDATA 'DarbotLabs\Yumlog' }
+$installRoot = if ($env:YUMLOG_INSTALL_ROOT) { $env:YUMLOG_INSTALL_ROOT } elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'DarbotLabs\Yumlog' } else { $null }
 $yumlogProcessNames = 'Yumlog.Native'
 $log = Join-Path $logs ('toolbox-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 
@@ -258,6 +260,11 @@ try {
     if ($all -or $Step -contains 'Gate') { Invoke-Gate }
     if ($all -or $Step -contains 'Build') { Invoke-CleanBuild }
     if ($all -or $Step -contains 'Verify') { Invoke-PackageVerify }
+    if ($Step -contains 'Plugin') {
+        Invoke-Checked 'Native agent plugin package' {
+            & (Join-Path $repo 'launchers/Build-YumlogProduction.ps1') -AgentPluginOnly | Format-List | Out-String
+        }
+    }
     if ($all -or $Step -contains 'Install') { Invoke-Install }
     if ($all -or $Step -contains 'Launch') { Invoke-LaunchVerify }
     Write-Log "Toolbox finished: version $(Get-RepoVersion)"

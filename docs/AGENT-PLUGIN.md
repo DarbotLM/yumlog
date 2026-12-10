@@ -5,6 +5,84 @@ title: Agent Plugin 1.0 and MCP
 
 # Agent Plugin 1.0 and MCP
 
+## Native Yumlog desktop plugin
+
+`plugins/yumlog` is the portable Agent Plugins 1.0 package for **Yumlog** in
+ChatGPT and Codex. It contains a native workflow skill, listing metadata, the
+existing Yumlog Studio icon, and the MIT license. It uses the installed
+`Yumlog.Native.exe` directly for capture, recording, OCR, image review, handoffs,
+and MDKG runbooks. The workflow source targets native version **0.9.6**; inspect
+the installed version and help before using its commands. The latest release
+must not be assumed to contain every command from current source.
+
+This is a **Windows desktop-only, skills-only** plugin. It requires a local
+executor and a separately installed Yumlog runtime. The ZIP does not contain
+native binaries, FFmpeg, OCR models, or optional review models. Setup checks
+existing readiness; it does not capture a display, provision a model, change
+certificate trust, or install a service. Capturing or recording uses the scope
+the user requested. Unlike Yumshot, native capture does not insert a separate
+Yumshot approval dialog. Sharing any resulting media remains a distinct action.
+
+### Build the submission ZIP
+
+Run the existing packaging entry point from the repository root with
+PowerShell 7.2 or newer:
+
+```powershell
+pwsh -File .\toolbox.ps1 -Step Plugin
+# Equivalent owning launcher; optional -OutputRoot selects an artifact directory.
+pwsh -File .\launchers\Build-YumlogProduction.ps1 -AgentPluginOnly
+```
+
+The source-only packaging step also runs on PowerShell for Linux/macOS. It
+validates listing limits, local-execution metadata, included skills and icon
+references, and the archive allowlist. It emits `dist/plugins/yumlog-0.1.0.zip`
+and a SHA-256 file, with `plugin.json` at the ZIP root and stable entry timestamps.
+It is an explicit toolbox step and is not added to `-Step All`. Packaging is
+not a Windows runtime or end-to-end ChatGPT acceptance test.
+
+For repository marketplace development, the existing catalog now lists both
+`yumlog` and `yumshot`:
+
+```sh
+codex plugin marketplace add .
+codex plugin add yumlog@yumlog
+```
+
+This repository installation is separate from publication in the public directory.
+
+### Submit and publish
+
+Use the current [OpenAI plugin submission portal](https://platform.openai.com/plugins)
+with the owning organization, project, and verified developer identity. Upload
+the generated ZIP, resolve the portal's metadata and skill findings, and submit
+the selected version for review. Publish only after it is approved. The publisher
+must have organization-owner or Apps Management Write access. Do not describe a
+built archive, marketplace entry, uploaded draft, or pending review as published.
+
+OpenAI's [desktop-only guide](https://developers.openai.com/plugins/deploy/desktop-only)
+documents skills that invoke local programs using
+`extensions.com.openai.requires_local_executor: true`. This package uses that
+documented CLI route. It does not declare a local MCP server or relay an MCP
+connection through a skill. The existing native HTTP/SSE/MCP hosts remain
+available through their existing interfaces. Their loopback URLs and their
+v1 OpenAPI discovery manifests are not public directory endpoints.
+
+Before final submission, exercise the package in a clean local Windows chat
+with the installed 0.9.6 runtime: discovery/readiness, an explicitly requested
+real capture, a bounded recording, existing-image OCR, configured image review,
+and a runbook from actual MDKG output. Verify the generated files and provider
+receipts. Record missing-runtime/provider behavior as observed; do not fabricate
+captures, model results, approvals, or a publication receipt. A Linux package
+build cannot establish these Windows results.
+
+See the [package format](https://developers.openai.com/plugins/build/plugins) and
+[submission requirements](https://developers.openai.com/plugins/deploy/submission)
+for the current portal requirements. Publisher identity and attestations are
+completed in the portal, not invented in the ZIP.
+
+## Existing native protocol interfaces
+
 For cross-platform window attachments, see the [Yumshot installation and usage guide](https://github.com/DarbotLM/yumlog/blob/main/plugins/yumshot/README.md).
 Paperboy's extension catalog advertises its launch command as `yumlog.yumshot.mcp`.
 

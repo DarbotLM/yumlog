@@ -1,0 +1,40 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "yumlog",
+  "version": "0.1.0",
+  "description": "Run native Windows capture, OCR, recording, image review, and MDKG evidence workflows with the locally installed Yumlog runtime.",
+  "author": {
+    "name": "Darbot Labs",
+    "url": "https://github.com/DarbotLM"
+  },
+  "homepage": "https://darbotlm.github.io/yumlog/",
+  "repository": "https://github.com/DarbotLM/yumlog",
+  "license": "MIT",
+  "keywords": ["yumlog", "windows", "capture", "ocr", "recording", "review", "mdkg"],
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "onboardingSkill": "./skills/yumlog-native/SKILL.md",
+      "interface": {
+        "displayName": "Yumlog",
+        "shortDescription": "Capture, OCR, record, review",
+        "longDescription": "Use the full native Yumlog command-line tools from a local Windows chat: capture screenshots, make bounded screen recordings, analyze images with available OCR providers, review existing media, and produce source-linked handoffs and MDKG runbooks. The plugin discovers your installed runtime, checks its version and capabilities, runs the requested workflow, and reports actual files and provider results. Requires a Windows local executor and a separately installed Yumlog.Native runtime; these workflow instructions target version 0.9.6. The plugin ZIP does not install or bundle the application, FFmpeg, OCR models, or optional local review models. OCR and model review depend on the installed providers and their readiness. Desktop capture runs only for the user's requested scope. It is unavailable from a cloud-only or mobile-only chat. Files remain local unless the user asks to share them; content included in a chat is processed by that chat's provider. This package invokes the native CLI and does not expose a hosted MCP service.",
+        "developerName": "Darbot Labs",
+        "category": "Productivity",
+        "capabilities": ["Native screen capture", "Screen recording", "Image OCR and review", "MDKG evidence and runbooks"],
+        "websiteURL": "https://darbotlm.github.io/yumlog/",
+        "supportURL": "https://github.com/DarbotLM/yumlog/issues",
+        "defaultPrompt": [
+          "Check my local Yumlog installation and report capture, OCR, and image-review readiness.",
+          "Analyze this local screenshot with Yumlog and show its OCR evidence and provider status.",
+          "Record my selected monitor for 10 seconds with Yumlog and create an MDKG runbook."
+        ],
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      },
+      "publication": {
+        "release_notes": "Initial native Windows workflow package for capture, OCR, recording, review, and MDKG evidence. Requires the separately installed Yumlog runtime."
+      }
+    }
+  }
+}
