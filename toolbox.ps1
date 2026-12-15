@@ -50,10 +50,20 @@ param(
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 $repo = $PSScriptRoot
+# Validate before All can change versions or Install can stop processes.
+$all = $Step -contains 'All'
+if ($all -or $Step -contains 'Install' -or $Step -contains 'Launch') {
+    if (-not [string]::IsNullOrWhiteSpace($env:YUMLOG_INSTALL_ROOT)) {
+        $installRoot = $env:YUMLOG_INSTALL_ROOT
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $installRoot = Join-Path $env:LOCALAPPDATA 'DarbotLabs\Yumlog'
+    } else {
+        throw 'Install and Launch require YUMLOG_INSTALL_ROOT or LOCALAPPDATA. Set one before running these steps or All.'
+    }
+}
+
 $logs = Join-Path $repo 'logs'
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
-# One install root and one process list for Stop/Install/Launch. YUMLOG_INSTALL_ROOT overrides the per-user default.
-$installRoot = if ($env:YUMLOG_INSTALL_ROOT) { $env:YUMLOG_INSTALL_ROOT } elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'DarbotLabs\Yumlog' } else { $null }
 $yumlogProcessNames = 'Yumlog.Native'
 $log = Join-Path $logs ('toolbox-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 
@@ -154,6 +164,7 @@ function Import-MsvcEnvironment {
 function Invoke-Gate {
     Push-Location $repo
     try {
+        Invoke-Checked 'Plugin packaging and install prerequisites' { & ./launchers/Test-YumlogPlugin.ps1 }
         Invoke-Checked 'Single managed project' {
             $projects = @(
                 Get-ChildItem -LiteralPath $repo -Recurse -File -Include '*.csproj', '*.fsproj' -ErrorAction SilentlyContinue |
@@ -253,7 +264,6 @@ function Invoke-LaunchVerify {
     Write-Log "   launched pid $($process.Id) title '$($process.MainWindowTitle)' responding $($process.Responding) version $product"
 }
 
-$all = $Step -contains 'All'
 Write-Log "Yumlog toolbox: steps $($Step -join ',') log $log"
 try {
     if (($all -and -not $NoUprev) -or $Step -contains 'Uprev') { Invoke-Uprev }
