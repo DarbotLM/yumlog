@@ -36,8 +36,10 @@ pwsh -File .\launchers\Build-YumlogProduction.ps1 -AgentPluginOnly
 
 The source-only packaging step also runs on PowerShell for Linux/macOS. It
 validates listing limits, local-execution metadata, included skills and icon
-references, and the archive allowlist. It emits `dist/plugins/yumlog-0.1.0.zip`
+references, and the archive allowlist. It emits `dist/plugins/yumlog-0.1.1.zip`
 and a SHA-256 file, with `plugin.json` at the ZIP root and stable entry timestamps.
+Entries use ordinal path order across locales. Only Install, Launch and All
+require a nonblank `YUMLOG_INSTALL_ROOT` or `LOCALAPPDATA`.
 It is an explicit toolbox step and is not added to `-Step All`. Packaging is
 not a Windows runtime or end-to-end ChatGPT acceptance test.
 

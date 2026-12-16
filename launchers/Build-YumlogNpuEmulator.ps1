@@ -22,6 +22,10 @@ if (-not $ShortTargetRoot) {
     $ShortTargetRoot = Join-Path $repository 'dist\build\npu'
     # The Windows Actions checkout can put the default path over the native build limit.
     if ($ShortTargetRoot.Length -ge 32) { $ShortTargetRoot = Join-Path $repository 'dist\npu' }
+    if ($ShortTargetRoot.Length -ge 32 -and $env:RUNNER_TEMP) {
+        $runnerTarget = Join-Path $env:RUNNER_TEMP 'yumlog-npu'
+        if ([IO.Path]::GetFullPath($runnerTarget).Length -lt 32) { $ShortTargetRoot = $runnerTarget }
+    }
 }
 $target = [IO.Path]::GetFullPath($ShortTargetRoot)
 if ($target.Length -ge 32) {
