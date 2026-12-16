@@ -18,7 +18,11 @@ $version = (Get-Content -LiteralPath (Join-Path $application 'package.json') -Ra
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid NPU emulator version: $version" }
 if (-not $OutputRoot) { $OutputRoot = Join-Path $repository "dist\YumlogNpuEmulator-$version" }
 
-if (-not $ShortTargetRoot) { $ShortTargetRoot = Join-Path $repository 'dist\build\npu' }
+if (-not $ShortTargetRoot) {
+    $ShortTargetRoot = Join-Path $repository 'dist\build\npu'
+    # The Windows Actions checkout can put the default path over the native build limit.
+    if ($ShortTargetRoot.Length -ge 32) { $ShortTargetRoot = Join-Path $repository 'dist\npu' }
+}
 $target = [IO.Path]::GetFullPath($ShortTargetRoot)
 if ($target.Length -ge 32) {
     throw "NPU emulator target root must stay under 32 characters; pass -ShortTargetRoot if needed. Got $target"

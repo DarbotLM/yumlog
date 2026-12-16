@@ -83,7 +83,7 @@ completed in the portal, not invented in the ZIP.
 
 ## Existing native protocol interfaces
 
-The [Copilot CLI plugin](../plugins/copilot-cli-yumlog/README.md) uses the local
+The [Copilot CLI plugin](https://github.com/DarbotLM/yumlog/blob/main/plugins/copilot-cli-yumlog/README.md) uses the local
 MCP endpoint. Use `GET /protocols` to discover the enabled interfaces.
 
 `POST /activity` accepts a message with the operation name in
@@ -219,5 +219,5 @@ queue can return `503` after 15 seconds; some earlier replies in a batch may
 already have been queued. Do not replay the entire batch blindly.
 
 [SDK and framework guide](SDK-FRAMEWORK.md) ·
-[HTTP implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy/PaperboyMcpHttpHost.cs) ·
-[Shared dispatcher and tool schemas](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy.Desktop/Mcp/PaperboyMcpServer.cs)
+[HTTP implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy/PaperboyMcpHttpHost.fs) ·
+[Shared dispatcher and tool schemas](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy/Mcp/PaperboyMcpServer.fs)
