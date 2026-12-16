@@ -5,7 +5,7 @@ open System.IO
 open Yumlog.Native.Mdkg
 
 /// Runnable verification for the parts of the native pipeline that do not need
-/// a GPU or a capture session. Invoked by `Yumlog.Native.Cli selftest`.
+/// a GPU or a capture session. Invoked by `Yumlog.Native selftest`.
 module NativeSelfTest =
 
     type SelfTestCase =
@@ -619,6 +619,28 @@ module NativeSelfTest =
            check "studio.bitcube-layers" layersOk "signal, tonality, confidence and quality layers"
            check "studio.cube-ihdr-fields" requiredOk "cube_ihdr required identity fields" |]
 
+    let private reviewImport () =
+        let root = Path.Combine(Environment.CurrentDirectory, "dist", "ReviewImportSelfTest-" + Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(root) |> ignore
+        try
+            File.WriteAllText(
+                Path.Combine(root, "yumlog-native-results.json"),
+                """{"films":[{"id":"fixture","sha256":"source-sha","captions":null}]}"""
+            )
+            File.WriteAllText(
+                Path.Combine(root, "winrt-ocr-results.json"),
+                """{"frames":[{"film":"fixture","frame":"fixture.png","sha256":"frame-sha","timestampSeconds":0,"sourceFrameIndex":0,"isAvailable":true,"text":"fixture","lines":[]}]}"""
+            )
+            ReviewImport.run root false
+            let output = Path.Combine(root, "fixture-evidence.mdkg")
+            [| check
+                   "review-import.deserializeAndWrite"
+                   (File.Exists(output) && FileInfo(output).Length > 128L)
+                   "review-import JSON DTOs deserialize and emit an MDKG evidence file" |]
+        finally
+            Directory.Delete(root, true)
+
+
     let private studioProfile () =
         let results = ResizeArray<SelfTestCase>()
         let verify name test =
@@ -740,7 +762,7 @@ module NativeSelfTest =
         results.ToArray()
 
     let run (sampleOut: string) =
-        let cases = Array.concat [ mdkgRoundTrip sampleOut; agentCard31 (); encoderProbe (); childCleanup (); updateCheck (); specsCollect (); studioContracts (); studioProfile () ]
+        let cases = Array.concat [ mdkgRoundTrip sampleOut; agentCard31 (); encoderProbe (); childCleanup (); updateCheck (); specsCollect (); studioContracts (); reviewImport (); studioProfile () ]
         let failed = cases |> Array.filter (fun case -> not case.Passed)
 
         { Passed = failed.Length = 0

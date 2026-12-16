@@ -6,6 +6,12 @@ darbot.yumlog is a Windows capture and local automation toolkit. It includes the
 
 **License:** darbot.yumlog is licensed under the MIT License.
 
+**Native ChatGPT/Codex plugin:** `plugins/yumlog` contains the portable desktop
+workflow package. `toolbox.ps1 -Step Plugin` validates its package metadata and
+creates the submission ZIP through `Build-YumlogProduction.ps1 -AgentPluginOnly`.
+Native desktop acceptance and OpenAI directory review remain separate gates;
+see [the publishing guide](docs/AGENT-PLUGIN.md#native-yumlog-desktop-plugin).
+
 **Local-first:** capture, analysis, bundles, and reports are stored locally. Dependency/model downloads and explicitly configured HTTP connectors can use the network. The apps produce local logs and metadata; do not treat them as safe to publish automatically.
 
 **@modelcontextprotocol Compliance:** This project is structured and documented following best practices for clarity, modularity, and ease of understanding, aligning with the principles of the @modelcontextprotocol to facilitate development and extension by AI agents and human developers alike.
@@ -31,7 +37,7 @@ darbot.yumlog is a Windows capture and local automation toolkit. It includes the
 
 ## Features
 
-* **Native F# CLI:** `apps\Yumlog.Native.Cli` provides no-PowerShell capture, record, analyze, harvest, follow, orchestrate, runbook, reason, watch, models, selftest, and config commands. Workspace harvest produces per-file evidence receipts, UI inverse-luminance grids, similarity patterns, a semantic object model, and a verified local bundle. See [`docs/NATIVE-CLI.md`](docs/NATIVE-CLI.md).
+* **Native F# CLI:** `apps\Yumlog.Native\Yumlog.Native.fsproj` provides no-PowerShell capture, record, analyze, harvest, follow, orchestrate, runbook, reason, watch, models, selftest, and config commands alongside Studio and headless hosting. Workspace harvest produces per-file evidence receipts, UI inverse-luminance grids, similarity patterns, a semantic object model, and a verified local bundle. See [`docs/NATIVE-CLI.md`](docs/NATIVE-CLI.md).
 * **Hardware HEVC Recording:** Windows Graphics Capture into NVENC, with automatic fallback to x265 then FFmpeg (`--backend auto|nvenc|x265|ffmpeg`), including a lossless mode.
 * **MDKG Container Format:** `Mdkg.fs` implements the `.mdkg` binary layered metadata track format for frame-accurate HEVC/MP4 metadata embedding. Layers: `Timing`(1), `OcrText`(2), `UiAffordance`(3), `SemanticGraph`(4), `InputEvent`(5). Unregistered layer IDs are skipped, so the format is forward-compatible. See `apps/Yumlog.Native/hevc-swarm-out/MDKG-SPEC.md`.
 * **Verifiable Runbooks:** `MdkgIntel.fs` turns a recording into ordered steps where every claim carries a resolvable `mdkg://` citation, so a runbook can be checked rather than trusted.
@@ -39,10 +45,9 @@ darbot.yumlog is a Windows capture and local automation toolkit. It includes the
 * **Live Screen Watching:** `watch` observes the screen and narrates on an interval, skipping frames below a change threshold.
 * **Built-in Self Test:** `selftest` runs 17 correctness checks over the container, intelligence layer, and hardware probes, including a negative control on timing coverage.
 * **Screen Recording:** Record the desktop at configurable FPS and duration.
-* **Paperboy:** WPF desktop bundling, model-management and live-tile UI, capability/extension catalogs, and a companion stdio MCP host. See the [Paperboy guide](apps/Paperboy.Desktop/README.md).
-* **APIM/ACP Service:** Hosted by `Yumlog.Native.exe` in service mode, with local metadata catalogs and authenticated envelope scaffolding. See [service coverage and limitations](apps/Yumlog.Native/APIM.md).
-* **NPU Emulator:** The Rust/Tauri emulator is embedded under `Yumlog.Native\NpuEmulator` and launched through the unified executable.
-* **Widget Studio:** Versioned widget contracts, semantic validation, static HTML previews, capability indexes, and package export. See the [authoring guide](apps/Yumlog.WidgetStudio/README.md).
+* **Paperboy:** WPF desktop bundling, model-management and live-tile UI, capability/extension catalogs, and a companion stdio MCP host. See the [Paperboy guide](apps/Yumlog.Native/Paperboy.Desktop/README.md).
+* **Unified Native runtime:** Studio and APIM/ACP/MCP run inside `Yumlog.Native.exe`; the protocol implementation is compiled into `Yumlog.Native.dll`. `--service` selects headless hosting. See [runtime coverage and limitations](docs/NATIVE-RUNTIME.md).
+* **Widget Studio:** Versioned widget contracts, semantic validation, static HTML previews, capability indexes, and package export. See the [authoring guide](apps/Yumlog.Native/README.md).
 * **Screenshot Capture:** Capture periodic screenshots at configurable FPS and duration.
 * **Screen Analysis:** Emit JSON image metadata, hashes, dimensions, and OCR provider status.
 * **Follow-Me Manifests:** Capture frame sequences, estimate visual changes, and emit navigation-step manifests.
@@ -60,25 +65,22 @@ darbot.yumlog/
 ├── Skills/                 # Reusable PowerShell functions/modules
 │   ├── Capture-Screens.ps1
 │   ├── Record-Screen.ps1
-│   ├── Run-FFmpeg.ps1
-│   └── Test-ScreenSkills.Tests.ps1
+│   └── Run-FFmpeg.ps1
 ├── launchers/              # Top-level PowerShell scripts using Skills
 │   ├── install.ps1         # Installs FFmpeg if needed
 │   ├── yumlog.ps1          # Unified recording/capture CLI
 │   ├── paperboy.ps1        # Bundle CLI
-│   ├── Build-YumlogNativeMsix.ps1
-│   └── Test-YumlogAPIMRoundTrip.ps1
+│   └── Build-YumlogNativeMsix.ps1
 ├── config/                 # Configuration files
 │   ├── tools.json          # PowerShell configuration
 │   └── yumlog.native.json  # Native CLI configuration
 ├── apps/
-│   ├── Yumlog.Native/      # Unified app: Studio, APIM service, and NPU emulator
-│   │   └── NpuEmulator/    # Rust/Tauri NPU-emulation runtime
-│   ├── Yumlog.Native.Cli/  # Runnable native CLI entry point
-│   ├── Paperboy.Desktop/
-│   ├── Paperboy.Mcp/
-│   ├── Yumlog.WidgetStudio/
-│   └── Yumlog.Native/Protocols/
+│   ├── wingen.image/       # Windows AI imaging library and CLI
+│   └── Yumlog.Native/      # Unified native Studio, CLI, WidgetStudio, Paperboy, and NPU host
+│       ├── Paperboy/
+│       ├── Paperboy.Desktop/
+│       ├── src-tauri/      # Rust/Tauri NPU-emulation runtime
+│       └── ui/
 ├── docs/
 │   ├── NATIVE-CLI.md       # Native CLI command reference
 │   └── ON-DEVICE-REASONING.md
@@ -97,8 +99,8 @@ To get started with darbot.yumlog, set up your environment as follows:
 ### Prerequisites
 
 * **Windows:** Required for desktop capture, Paperboy WPF, and native Windows integrations.
-* **PowerShell:** Windows PowerShell for older capture utilities; PowerShell 7 for modern development/test scripts.
-* **.NET:** Paperboy, APIM, and Widget Studio target .NET 11; native capture targets .NET 10 with Windows 11 24H2 projections. Framework-dependent native and Paperboy desktop apps require matching Windows Desktop runtimes.
+* **PowerShell:** Windows PowerShell for older capture utilities; PowerShell 7 for the maintained build and launch scripts.
+* **.NET:** Yumlog Native, Paperboy, APIM, and Widget Studio target .NET 11 with Windows 11 24H2 projections. Framework-dependent native and Paperboy desktop apps require matching Windows Desktop runtimes.
 * **FFmpeg:** Downloaded by `launchers\install.ps1` if neither PATH nor the local cache contains it.
 * **Git:** For cloning the repository.
 * **Optional integrations:** Foundry Local for model workflows; Windows App SDK runtime, package identity with `systemAIModels`, compatible NPU hardware, and an available OCR model for Windows AI OCR.
@@ -142,8 +144,8 @@ manual steps.
 ### Native F# CLI
 
 ```powershell
-dotnet build .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
-$exe = ".\apps\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
+.\toolbox.ps1 -Step Gate -SkipCargo
+$exe = Join-Path (& .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native -Configuration Release) 'Yumlog.Native.exe'
 
 & $exe capture --out-dir .\screenshots --duration 1
 & $exe record  --out-file .\out.mp4 --timed-metadata-out .\out.mdkg --duration 10 --fps 30
@@ -153,7 +155,7 @@ $exe = ".\apps\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.26100.0\win-x64
 & $exe reason  --input .\out.mdkg --provider cpu --question "What happened in this recording?"
 & $exe selftest
 
-dotnet msbuild .\apps\Yumlog.Native\Yumlog.Native.fsproj -t:PackageMsix -p:Configuration=Release
+.\launchers\Build-YumlogNativeMsix.ps1 -NoSign
 ```
 
 The native CLI targets `net11.0-windows10.0.26100.0`. Its capture/analysis commands run without PowerShell, while packaging and validation helpers are PowerShell scripts. OCR uses the managed Windows App SDK AI projections; `raw-com` is a compatibility alias for `windows-ai`, not a separate raw-vtable implementation. OCR readiness depends on runtime registration, package identity, supported hardware, and model availability.
@@ -174,21 +176,16 @@ Note that `bin/` and `obj/` are committed in this repository despite appearing i
 .\launchers\yumlog.ps1 capture -Fps 2 -DurationSec 5 -OutDir .\myscreens
 ```
 
-### Run Unit Tests
+### Build and Launch
 
 ```powershell
-Invoke-Pester -Path .\Skills\Test-PaperboyBundle.Tests.ps1, .\Skills\Test-PaperboyExtensions.Tests.ps1 -Output Detailed
-.\apps\Yumlog.Native\Test-YumlogNativeExtensibility.ps1
-.\launchers\Test-YumlogNativeMdkgRoundTrip.ps1
-.\launchers\Test-YumlogAPIMRoundTrip.ps1
-dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test
+.\toolbox.ps1 -Step Gate
+.\toolbox.ps1 -Step Build
+.\toolbox.ps1 -Step Launch
 ```
 
-Use modern Pester for the Paperboy suites. The older `Test-ScreenSkills.Tests.ps1`
-uses Pester 3 syntax and creates mock media rather than exercising capture;
-`Simple.Tests.ps1` is an always-passing placeholder. Do not equate either with
-hardware validation. MSIX installation, Windows Service installation, OCR model
-provisioning, and actual desktop capture are opt-in machine-dependent operations.
+MSIX installation, Windows Service installation, OCR model provisioning, and
+actual desktop capture are opt-in machine-dependent operations.
 
 ### Yumlog CLI Commands
 
@@ -252,10 +249,8 @@ or internal roadmap details into public issues, commits, or pull requests.
 
 The ownership and CI slice is complete. Native `handoff` now produces copied
 source frames, analysis, an actual MDKG sidecar, and a versioned integrity
-manifest from existing images. Its regression script
-`launchers\Test-YumlogNativeHandoff.ps1` exercises synthetic images, MDKG reads,
-resume, tampering, and failure cases without capturing the desktop or
-provisioning a model. Delivery packaging and runtime consumption belong to the
+manifest from existing images, without capturing the desktop or provisioning
+a model. Delivery packaging and runtime consumption belong to the
 downstream application; this repository does not claim to implement that host.
 
 Previously committed build outputs or recordings need a separate, reviewed

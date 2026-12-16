@@ -5,6 +5,7 @@ open System.Collections.Concurrent
 open System.Globalization
 open System.IO
 open System.IO.Compression
+open System.Net
 open System.Security.Cryptography
 open System.Text
 open System.Text.Json
@@ -18,6 +19,7 @@ module DesktopLibrary =
         { OutputDirectory: string
           ScreenshotDirectory: string
           CardSize: string
+          DlmLibRoot: string
           FfmpegPath: string
           WhisperPath: string
           WhisperModel: string
@@ -29,7 +31,9 @@ module DesktopLibrary =
           ImageAnalysisMode: string
           OmniParserEndpoint: string
           LocalVisionEndpoint: string
-          VisionModel: string }
+          VisionModel: string
+          BitNetEndpoint: string
+          WingenEndpoint: string }
 
     type Artifact =
         { Id: string
@@ -141,13 +145,89 @@ module DesktopLibrary =
              Outputs = [| "cardJson"; "paperboyBundle"; "semanticModel"; "inverseHdrGrid"; "fileTags"; "similarityPatterns" |]
              Actions = [| "harvestWorkspace"; "exportCard"; "copyCard"; "copySchema"; "bundle"; "openArtifact"; "exportArtifact" |] }
            { Key = "settings"; Label = "Settings"; Role = "local-workspace-configuration"
-             Inputs = [| "outputDirectory"; "cardSize"; "ffmpeg"; "whisper"; "imageAnalysisMode"; "omniParserEndpoint"; "localVisionEndpoint"; "visionModel" |]; Outputs = [| "workspaceSettings" |]
-             Actions = [| "saveSettings"; "setSize"; "openOutput" |] } |]
+             Inputs = [| "outputDirectory"; "cardSize"; "dlmLibRoot"; "ffmpeg"; "whisper"; "imageAnalysisMode"; "omniParserEndpoint"; "localVisionEndpoint"; "visionModel"; "bitNetEndpoint"; "wingenEndpoint" |]; Outputs = [| "workspaceSettings" |]
+             Actions = [| "detectLocalTools"; "saveSettings"; "setSize"; "openOutput" |] } |]
 
     let cardSizes = [| "compact"; "studio"; "wide" |]
     let defaultScreenshotDirectory = (StudioProfile.currentFolders ()).Screenshots
     let private photoExtensions = StudioLibraries.imageExtensions
     let cardSchema = "https://darbotlabs.github.io/yumlog/paperboy-video-card.schema.json"
+
+    let private existingFile path =
+        not (String.IsNullOrWhiteSpace(path)) && File.Exists(path)
+
+    let private existingDirectory path =
+        not (String.IsNullOrWhiteSpace(path)) && Directory.Exists(path)
+
+    let private commandOnPath (name: string) =
+        let separator = string Path.PathSeparator
+        (Environment.GetEnvironmentVariable("PATH") |> orEmptyIfNull).Split(separator)
+        |> Array.filter (String.IsNullOrWhiteSpace >> not)
+        |> Array.collect (fun directory ->
+            [| Path.Combine(directory, name)
+               Path.Combine(directory, name + ".exe")
+               Path.Combine(directory, name + ".cmd") |])
+        |> Array.tryFind existingFile
+        |> Option.defaultValue ""
+
+    let private childFiles directory patterns =
+        if not (existingDirectory directory) then [||]
+        else
+            patterns
+            |> Array.collect (fun pattern ->
+                try Directory.GetFiles(directory, pattern, SearchOption.AllDirectories)
+                with :? IOException | :? UnauthorizedAccessException -> [||])
+
+    let private firstExistingPath values =
+        values |> Array.tryFind (fun path -> existingFile path || existingDirectory path) |> Option.defaultValue ""
+
+    let private asDlmLibPath value =
+        if String.IsNullOrWhiteSpace(value) then ""
+        elif String.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(value)), "dlm-lib", StringComparison.OrdinalIgnoreCase) then Path.GetFullPath(value)
+        else Path.GetFullPath(Path.Combine(value, "dlm-lib"))
+
+    let private detectDlmLibRoot () =
+        // An explicitly configured root (DLM_LIB_ROOT / YUMLOG_DLM_LIB) wins even when it does not exist yet.
+        // Otherwise use an existing well-known root, and finally the per-user LocalAppData root, so a
+        // machine-specific drive letter is never chosen as a default.
+        let explicitRoots =
+            [| asDlmLibPath (Environment.GetEnvironmentVariable("DLM_LIB_ROOT") |> orEmptyIfNull)
+               asDlmLibPath (Environment.GetEnvironmentVariable("YUMLOG_DLM_LIB") |> orEmptyIfNull) |]
+            |> Array.filter (String.IsNullOrWhiteSpace >> not)
+        let configured =
+            [| yield! explicitRoots
+               @"E:\dlm-lib"; @"D:\dlm-lib"; @"G:\dlm-lib"
+               Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "dlm-lib") |]
+        firstExistingPath configured
+        |> fun path ->
+            if path <> "" then path
+            elif explicitRoots.Length > 0 then explicitRoots[0]
+            else Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DarbotLabs", "Yumlog", "dlm-lib")
+
+    let private detectGenAudioRoot dlm =
+        firstExistingPath [|
+            Environment.GetEnvironmentVariable("GEN_AUDIO_ROOT") |> orEmptyIfNull
+            Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_ROOT") |> orEmptyIfNull
+            @"G:\gen-audio"; @"D:\gen-audio"; @"E:\gen-audio"
+            Path.Combine(dlm, "services", "gen-audio")
+            Path.Combine(dlm, "gen-audio")
+        |]
+
+    let private detectVibeVoiceModel dlm =
+        firstExistingPath [|
+            Environment.GetEnvironmentVariable("GEN_AUDIO_VIBEVOICE_ASR_MODEL") |> orEmptyIfNull
+            Path.Combine(dlm, "models", "vibevoice-asr-hf")
+            Path.Combine(dlm, "models", "VibeVoice-ASR")
+        |]
+
+    let private detectGenAudioPython root =
+        let candidates =
+            [| Environment.GetEnvironmentVariable("GEN_AUDIO_PYTHON") |> orEmptyIfNull
+               Path.Combine(root, ".venv-kokoro-onnx", "Scripts", "python.exe")
+               Path.Combine(root, ".venv", "Scripts", "python.exe")
+               commandOnPath "python"
+               commandOnPath "py" |]
+        candidates |> Array.tryFind existingFile |> Option.defaultValue ""
 
     let private key (path: string) =
         path.ToUpperInvariant() |> Encoding.UTF8.GetBytes |> SHA256.HashData |> Convert.ToHexStringLower
@@ -243,33 +323,57 @@ module DesktopLibrary =
     type Workspace(root: string) =
         let folders = StudioProfile.workspaceFolders root
         let profile = StudioProfile.Manager(root, folders)
+        let dlmRoot = detectDlmLibRoot ()
+        let genAudioRoot = detectGenAudioRoot dlmRoot
         let settings =
             { OutputDirectory = folders.Documents; ScreenshotDirectory = folders.Screenshots; CardSize = "studio"
+              DlmLibRoot = dlmRoot
               FfmpegPath = ""; WhisperPath = ""; WhisperModel = ""
-              GenAudioPython = ""; GenAudioRoot = ""; GenAudioEngine = ""; GenAudioVoice = ""; VibeVoiceModel = ""
+              GenAudioPython = detectGenAudioPython genAudioRoot
+              GenAudioRoot = genAudioRoot
+              GenAudioEngine = Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_ENGINE") |> orEmptyIfNull |> fun value -> if String.IsNullOrWhiteSpace(value) then "kokoro_onnx" else value
+              GenAudioVoice = Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_VOICE") |> orEmptyIfNull |> fun value -> if String.IsNullOrWhiteSpace(value) then "kokoro_onnx.af_heart" else value
+              VibeVoiceModel = detectVibeVoiceModel dlmRoot
               ImageAnalysisMode = StudioVision.defaultMode folders.Mode; OmniParserEndpoint = StudioVision.defaultOmniParserEndpoint
-              LocalVisionEndpoint = StudioVision.defaultLocalVisionEndpoint; VisionModel = StudioVision.defaultModel }
+              LocalVisionEndpoint = StudioVision.defaultLocalVisionEndpoint; VisionModel = StudioVision.defaultModel
+              BitNetEndpoint = "http://127.0.0.1:5118/bitnet"; WingenEndpoint = "http://127.0.0.1:5118/wingen" }
         let statePath = Path.Combine(root, "studio.json")
         let defaults =
             { Settings = settings; SelectedId = ""; Videos = [||]; Captures = [||]; Projects = [||]; SelectedProjectId = ""
               SelectedSourceId = ""; Sources = [||]; ConnectedLibraries = [||]; LibraryAssets = [||] }
         let normalize (library: Library) =
-            let migrateEndpoint obsolete replacement value =
-                if String.Equals((orEmptyIfNull value).TrimEnd('/'), obsolete, StringComparison.OrdinalIgnoreCase)
-                then replacement else value
             { library with
                 Settings =
                     { library.Settings with
+                        FfmpegPath = StudioProfile.migrateFfmpegPath library.Settings.FfmpegPath
                         ScreenshotDirectory = StudioProfile.migrateScreenshotDirectory folders.Screenshots library.Settings.ScreenshotDirectory
                         OutputDirectory = StudioProfile.migrateOutputDirectory root folders.Documents library.Settings.OutputDirectory
+                        DlmLibRoot = if String.IsNullOrWhiteSpace library.Settings.DlmLibRoot then settings.DlmLibRoot else library.Settings.DlmLibRoot
+                        GenAudioPython =
+                            if String.IsNullOrWhiteSpace library.Settings.GenAudioPython
+                               || (StudioProfile.samePath library.Settings.GenAudioRoot settings.GenAudioRoot
+                                   && String.Equals(library.Settings.GenAudioPython, commandOnPath "python", StringComparison.OrdinalIgnoreCase)
+                                   && not (String.IsNullOrWhiteSpace settings.GenAudioPython))
+                            then settings.GenAudioPython
+                            else library.Settings.GenAudioPython
+                        GenAudioRoot = if String.IsNullOrWhiteSpace library.Settings.GenAudioRoot then settings.GenAudioRoot else library.Settings.GenAudioRoot
+                        GenAudioEngine = if String.IsNullOrWhiteSpace library.Settings.GenAudioEngine then settings.GenAudioEngine else library.Settings.GenAudioEngine
+                        GenAudioVoice = if String.IsNullOrWhiteSpace library.Settings.GenAudioVoice then settings.GenAudioVoice else library.Settings.GenAudioVoice
+                        VibeVoiceModel = if String.IsNullOrWhiteSpace library.Settings.VibeVoiceModel then settings.VibeVoiceModel else library.Settings.VibeVoiceModel
                         ImageAnalysisMode = if String.IsNullOrEmpty library.Settings.ImageAnalysisMode then settings.ImageAnalysisMode else library.Settings.ImageAnalysisMode
-                        OmniParserEndpoint =
-                            if String.IsNullOrEmpty library.Settings.OmniParserEndpoint then settings.OmniParserEndpoint
-                            else migrateEndpoint "http://127.0.0.1:9157" settings.OmniParserEndpoint library.Settings.OmniParserEndpoint
+                        OmniParserEndpoint = if String.IsNullOrEmpty library.Settings.OmniParserEndpoint then settings.OmniParserEndpoint else library.Settings.OmniParserEndpoint
                         LocalVisionEndpoint =
-                            if String.IsNullOrEmpty library.Settings.LocalVisionEndpoint then settings.LocalVisionEndpoint
-                            else migrateEndpoint "http://127.0.0.1:11434" settings.LocalVisionEndpoint library.Settings.LocalVisionEndpoint
-                        VisionModel = if String.IsNullOrEmpty library.Settings.VisionModel then settings.VisionModel else library.Settings.VisionModel }
+                            if String.IsNullOrWhiteSpace library.Settings.LocalVisionEndpoint
+                               || String.Equals(library.Settings.LocalVisionEndpoint, "http://127.0.0.1:11434", StringComparison.OrdinalIgnoreCase)
+                            then settings.LocalVisionEndpoint
+                            else library.Settings.LocalVisionEndpoint
+                        VisionModel =
+                            if String.IsNullOrWhiteSpace library.Settings.VisionModel
+                               || String.Equals(library.Settings.VisionModel, "qwen3-vl:2b-instruct", StringComparison.OrdinalIgnoreCase)
+                            then settings.VisionModel
+                            else library.Settings.VisionModel
+                        BitNetEndpoint = if String.IsNullOrEmpty library.Settings.BitNetEndpoint then settings.BitNetEndpoint else library.Settings.BitNetEndpoint
+                        WingenEndpoint = if String.IsNullOrEmpty library.Settings.WingenEndpoint then settings.WingenEndpoint else library.Settings.WingenEndpoint }
                 SelectedProjectId = orEmptyIfNull library.SelectedProjectId
                 SelectedSourceId = orEmptyIfNull library.SelectedSourceId
                 Sources =
@@ -303,6 +407,114 @@ module DesktopLibrary =
             if String.IsNullOrWhiteSpace(state.Settings.FfmpegPath) then original
             else { original with FFmpegPath = state.Settings.FfmpegPath }
         let ffmpeg () = NativeRecording.resolveFfmpeg (recordConfig ())
+        let validateLocalEndpoint name (value: string) =
+            match Uri.TryCreate(value, UriKind.Absolute) with
+            | true, parsed ->
+                let uri = nonNull parsed
+                if uri.Scheme <> "http" || uri.UserInfo <> "" || uri.Query <> "" || uri.Fragment <> "" then
+                    invalidArg name "Use an HTTP loopback endpoint without credentials, query, or fragment."
+                match IPAddress.TryParse(uri.Host.Trim('[', ']')) with
+                | true, address when IPAddress.IsLoopback(nonNull address) ->
+                    uri.GetComponents(UriComponents.SchemeAndServer ||| UriComponents.Path, UriFormat.UriEscaped).TrimEnd('/')
+                | _ -> invalidArg name "Use an HTTP loopback IP endpoint, not a DNS name or remote host."
+            | _ -> invalidArg name "Use an HTTP loopback endpoint such as http://127.0.0.1:5118/bitnet."
+        let localToolDetection () =
+            let dlm = state.Settings.DlmLibRoot
+            let models = Path.Combine(dlm, "models")
+            let services = Path.Combine(dlm, "services")
+            let commandValues names =
+                names |> Array.choose (fun name -> let path = commandOnPath name in if path = "" then None else Some path) |> Array.distinct
+            let discoveredModel pattern roots =
+                roots |> Array.collect (fun root -> childFiles root [| pattern |]) |> Array.distinct
+            let ffmpegCandidates =
+                [| Path.Combine(AppContext.BaseDirectory, ".tools", "ffmpeg", "bin", "ffmpeg.exe")
+                   Path.Combine(AppContext.BaseDirectory, "Yumlog.Native", ".tools", "ffmpeg", "bin", "ffmpeg.exe")
+                   Environment.GetEnvironmentVariable("YUMLOG_FFMPEG") |> orEmptyIfNull
+                   Environment.GetEnvironmentVariable("FFMPEG") |> orEmptyIfNull
+                   yield! commandValues [| "ffmpeg" |]
+                   if state.Settings.FfmpegPath <> "" then state.Settings.FfmpegPath |]
+                |> Array.filter existingFile |> Array.distinct
+            let pythonCandidates =
+                [| Environment.GetEnvironmentVariable("GEN_AUDIO_PYTHON") |> orEmptyIfNull
+                   yield! commandValues [| "python"; "py" |]
+                   if state.Settings.GenAudioPython <> "" then state.Settings.GenAudioPython |]
+                |> Array.filter existingFile |> Array.distinct
+            let whisperCandidates =
+                [| Environment.GetEnvironmentVariable("WHISPER_PATH") |> orEmptyIfNull
+                   Environment.GetEnvironmentVariable("YUMLOG_WHISPER_PATH") |> orEmptyIfNull
+                   yield! commandValues [| "whisper-cli"; "whisper" |]
+                   if state.Settings.WhisperPath <> "" then state.Settings.WhisperPath |]
+                |> Array.filter existingFile |> Array.distinct
+            let whisperModels =
+                [| Environment.GetEnvironmentVariable("WHISPER_MODEL") |> orEmptyIfNull
+                   Environment.GetEnvironmentVariable("YUMLOG_WHISPER_MODEL") |> orEmptyIfNull
+                   yield! discoveredModel "*.bin" [| Path.Combine(models, "whisper"); Path.Combine(dlm, "whisper") |]
+                   if state.Settings.WhisperModel <> "" then state.Settings.WhisperModel |]
+                |> Array.filter existingFile |> Array.distinct
+            let genAudioRoots =
+                [| Environment.GetEnvironmentVariable("GEN_AUDIO_ROOT") |> orEmptyIfNull
+                   Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_ROOT") |> orEmptyIfNull
+                   Path.Combine(services, "gen-audio"); Path.Combine(dlm, "gen-audio")
+                   if state.Settings.GenAudioRoot <> "" then state.Settings.GenAudioRoot |]
+                |> Array.filter existingDirectory |> Array.distinct
+            let vibeModels =
+                [| Environment.GetEnvironmentVariable("GEN_AUDIO_VIBEVOICE_ASR_MODEL") |> orEmptyIfNull
+                   Path.Combine(models, "vibevoice"); Path.Combine(dlm, "vibevoice")
+                   Path.Combine(models, "vibevoice-asr-hf"); Path.Combine(dlm, "models", "vibevoice-asr-hf")
+                   Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "huggingface", "hub", "models--microsoft--VibeVoice-ASR")
+                   if state.Settings.VibeVoiceModel <> "" then state.Settings.VibeVoiceModel |]
+                |> Array.filter existingDirectory |> Array.distinct
+            let genAudioRoot =
+                [| Environment.GetEnvironmentVariable("GEN_AUDIO_ROOT") |> orEmptyIfNull
+                   Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_ROOT") |> orEmptyIfNull
+                   @"G:\gen-audio"; @"D:\gen-audio"; @"E:\gen-audio"
+                   Path.Combine(services, "gen-audio"); Path.Combine(dlm, "gen-audio")
+                   if state.Settings.GenAudioRoot <> "" then state.Settings.GenAudioRoot |]
+                |> Array.filter existingDirectory |> Array.distinct
+                |> Array.tryHead |> Option.defaultValue ""
+            let kokoroPython = Path.Combine(genAudioRoot, ".venv-kokoro-onnx", "Scripts", "python.exe")
+            let selectedPython =
+                if existingFile kokoroPython then kokoroPython
+                else Array.tryHead pythonCandidates |> Option.defaultValue state.Settings.GenAudioPython
+            let voiceCandidates =
+                if existingDirectory (Path.Combine(genAudioRoot, "voices", "kokoro_onnx")) then
+                    Directory.GetFiles(Path.Combine(genAudioRoot, "voices", "kokoro_onnx"), "*.json")
+                    |> Array.map (fun file -> "kokoro_onnx." + Path.GetFileNameWithoutExtension(file))
+                else [||]
+            let selectedVoice =
+                [| Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_VOICE") |> orEmptyIfNull
+                   "kokoro_onnx.af_heart"
+                   yield! voiceCandidates |]
+                |> Array.tryFind (fun voice -> voice = "kokoro_onnx.af_heart" || voiceCandidates |> Array.contains voice)
+                |> Option.defaultValue state.Settings.GenAudioVoice
+            let fields =
+                {| dlmLibRoot = dlm
+                   ffmpegPath = Array.tryHead ffmpegCandidates |> Option.defaultValue state.Settings.FfmpegPath
+                   whisperPath = Array.tryHead whisperCandidates |> Option.defaultValue state.Settings.WhisperPath
+                   whisperModel = Array.tryHead whisperModels |> Option.defaultValue state.Settings.WhisperModel
+                   genAudioPython = selectedPython
+                   genAudioRoot = genAudioRoot
+                   genAudioEngine = if String.IsNullOrWhiteSpace(state.Settings.GenAudioEngine) then (Environment.GetEnvironmentVariable("YUMLOG_GEN_AUDIO_ENGINE") |> orEmptyIfNull |> fun value -> if value = "" then "kokoro_onnx" else value) else state.Settings.GenAudioEngine
+                   genAudioVoice = if String.IsNullOrWhiteSpace(state.Settings.GenAudioVoice) then selectedVoice else state.Settings.GenAudioVoice
+                   vibeVoiceModel = Array.tryHead vibeModels |> Option.defaultValue state.Settings.VibeVoiceModel |}
+            {| fields = fields
+               candidates =
+                {| dlmLibRoot =
+                    [| dlm
+                       asDlmLibPath (Environment.GetEnvironmentVariable("DLM_LIB_ROOT") |> orEmptyIfNull)
+                       asDlmLibPath (Environment.GetEnvironmentVariable("YUMLOG_DLM_LIB") |> orEmptyIfNull)
+                       @"E:\dlm-lib"; @"D:\dlm-lib"; @"G:\dlm-lib" |]
+                    |> Array.filter (String.IsNullOrWhiteSpace >> not) |> Array.distinct
+                   ffmpegPath = ffmpegCandidates; whisperPath = whisperCandidates; whisperModel = whisperModels
+                   genAudioPython = [| selectedPython; yield! pythonCandidates |] |> Array.distinct
+                   genAudioRoot = [| genAudioRoot; yield! genAudioRoots |] |> Array.distinct
+                   genAudioEngine = [| fields.genAudioEngine; "kokoro_onnx"; "vibevoice_realtime" |] |> Array.distinct
+                   genAudioVoice = [| fields.genAudioVoice; yield! voiceCandidates |] |> Array.distinct
+                   vibeVoiceModel = [| Path.Combine(models, "vibevoice-asr-hf"); yield! vibeModels |] |> Array.distinct
+                   bitNetEndpoint = [| state.Settings.BitNetEndpoint; "http://127.0.0.1:5118/bitnet" |] |> Array.distinct
+                   wingenEndpoint = [| state.Settings.WingenEndpoint; "http://127.0.0.1:5118/wingen" |] |> Array.distinct |}
+               apimPort = 5118
+               ffmpegBundled = Array.exists (fun (path: string) -> path.Contains(".tools", StringComparison.OrdinalIgnoreCase)) ffmpegCandidates |}
         let genAudio () =
             { GenAudio.defaults with
                 Python = state.Settings.GenAudioPython; Root = state.Settings.GenAudioRoot
@@ -789,8 +1001,7 @@ module DesktopLibrary =
                 let files =
                     if item.Asset.Kind = "image" then
                         let cubePath, schemaPath =
-                            StudioBitCube.buildVisualWithVision
-                                item.Asset.Path item.Sha256 output (vision |> Option.map _.Summary)
+                            StudioBitCube.buildVisualWithVision item.Asset.Path item.Sha256 output (vision |> Option.map _.Summary)
                         Array.append files
                             ([| plain "bitcube" cubePath; plain "schema" schemaPath |]
                              |> Array.map (fun file -> { file with SourcePath = item.Asset.Path; SourceSha256 = item.Sha256 }))
@@ -1033,6 +1244,33 @@ module DesktopLibrary =
                 checkedAsset () |> ignore
 
             match command with
+            | "npuStatus" ->
+                data "NPU-emulated CPU runtime readiness." (NativeOcr.readiness "npu-emulated")
+            | "detectLocalTools" ->
+                let detection = localToolDetection ()
+                let current = state.Settings
+                let pick detected fallback = if String.IsNullOrWhiteSpace(fallback) then detected else fallback
+                let detected =
+                    { current with
+                        DlmLibRoot = detection.fields.dlmLibRoot
+                        FfmpegPath = pick detection.fields.ffmpegPath current.FfmpegPath
+                        WhisperPath = pick detection.fields.whisperPath current.WhisperPath
+                        WhisperModel = pick detection.fields.whisperModel current.WhisperModel
+                        GenAudioPython = pick detection.fields.genAudioPython current.GenAudioPython
+                        GenAudioRoot = pick detection.fields.genAudioRoot current.GenAudioRoot
+                        GenAudioEngine = pick detection.fields.genAudioEngine current.GenAudioEngine
+                        GenAudioVoice = pick detection.fields.genAudioVoice current.GenAudioVoice
+                        VibeVoiceModel = pick detection.fields.vibeVoiceModel current.VibeVoiceModel
+                        BitNetEndpoint = pick "http://127.0.0.1:5118/bitnet" current.BitNetEndpoint
+                        WingenEndpoint = pick "http://127.0.0.1:5118/wingen" current.WingenEndpoint }
+                if detected <> current then save { state with Settings = detected }
+                data "Local tools auto-detected from PATH, environment variables, bundled tools and dlm-lib." detection
+            | "npuRecognize" ->
+                let item =
+                    if selectedAsset().IsSome then checkedAsset().Asset.Path
+                    else selected () |> Option.map _.Path |> Option.defaultWith (fun () -> invalidOp "Select an image or recording source first.")
+                if not (NativeAnalysis.isImage item) then invalidOp "Select an image source for the NPU-emulated OCR card."
+                data "NPU-emulated CPU OCR completed." (NativeOcr.recognize "npu-emulated-cpu" item)
             | "snapshot" -> result ""
             | "searchScreenshots" ->
                 match payload.TryGetProperty("query") with
@@ -1096,10 +1334,7 @@ module DesktopLibrary =
                           OutDir = output
                           Ffmpeg = state.Settings.FfmpegPath
                           MaxFiles = maximum
-                          VisionRequest =
-                            if state.Settings.ImageAnalysisMode = "vision" then
-                                Some(StudioVision.request "vision" state.Settings.OmniParserEndpoint state.Settings.LocalVisionEndpoint state.Settings.VisionModel)
-                            else None }
+                          VisionRequest = if state.Settings.ImageAnalysisMode = "vision" then Some(visionRequest "vision") else None }
                 data $"Harvest grade {harvest.Grade} ({harvest.AverageGrade:F1}/100): {harvest.Files} files, {harvest.SimilarityGroups} groups." harvest
             | "refreshProfile" -> result (profile.Refresh())
             | "connectProfile" -> result (profile.Connect(get "connectionId", get "wslDistribution"))
@@ -1167,8 +1402,7 @@ module DesktopLibrary =
                     | None ->
                         let directory = newDirectory (sourceOutput item)
                         let cube, schema =
-                            StudioBitCube.buildVisualWithVision
-                                item.Asset.Path item.Sha256 directory (visionSummary item)
+                            StudioBitCube.buildVisualWithVision item.Asset.Path item.Sha256 directory (visionSummary item)
                         let output = plain "bitcube" cube
                         putSource { item with Artifacts = Array.append [| output; plain "schema" schema |] item.Artifacts }
                         output
@@ -1225,8 +1459,14 @@ module DesktopLibrary =
                     if value <> "" && (not (Path.IsPathFullyQualified(value)) || not (Directory.Exists(value))) then
                         invalidOp $"The configured folder for {name} is unavailable."
                     value
+                let dlmRoot = (setting "dlmLibRoot" state.Settings.DlmLibRoot).Trim()
+                if String.IsNullOrWhiteSpace(dlmRoot) || not (Path.IsPathFullyQualified(dlmRoot)) then
+                    invalidArg "dlmLibRoot" "Enter an absolute dlm-lib folder."
+                Directory.CreateDirectory(Path.Combine(dlmRoot, "models")) |> ignore
+                Directory.CreateDirectory(Path.Combine(dlmRoot, "services")) |> ignore
                 let updated =
                     { state.Settings with OutputDirectory = Path.GetFullPath(output); ScreenshotDirectory = Path.GetFullPath(screenshots)
+                                          DlmLibRoot = Path.GetFullPath(dlmRoot)
                                           FfmpegPath = file "ffmpegPath" state.Settings.FfmpegPath
                                           WhisperPath = file "whisperPath" state.Settings.WhisperPath; WhisperModel = file "whisperModel" state.Settings.WhisperModel
                                           GenAudioPython = file "genAudioPython" state.Settings.GenAudioPython; GenAudioRoot = folder "genAudioRoot" state.Settings.GenAudioRoot
@@ -1235,7 +1475,9 @@ module DesktopLibrary =
                                           ImageAnalysisMode = setting "imageAnalysisMode" state.Settings.ImageAnalysisMode |> StudioVision.validateMode
                                           OmniParserEndpoint = setting "omniParserEndpoint" state.Settings.OmniParserEndpoint |> StudioVision.validateEndpoint "omniParserEndpoint"
                                           LocalVisionEndpoint = setting "localVisionEndpoint" state.Settings.LocalVisionEndpoint |> StudioVision.validateEndpoint "localVisionEndpoint"
-                                          VisionModel = setting "visionModel" state.Settings.VisionModel |> StudioVision.validateModel }
+                                          VisionModel = setting "visionModel" state.Settings.VisionModel |> StudioVision.validateModel
+                                          BitNetEndpoint = setting "bitNetEndpoint" state.Settings.BitNetEndpoint |> validateLocalEndpoint "bitNetEndpoint"
+                                          WingenEndpoint = setting "wingenEndpoint" state.Settings.WingenEndpoint |> validateLocalEndpoint "wingenEndpoint" }
                 Directory.CreateDirectory(updated.OutputDirectory) |> ignore
                 save { state with Settings = updated }
                 refreshScreenshots ()

@@ -2,7 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
-const Slugger = require('github-slugger');
+const sluggerMod = require('github-slugger');
+const Slugger = sluggerMod.default || sluggerMod;
 const Ajv = require('ajv');
 const addFormats = require('ajv-formats');
 
@@ -19,7 +20,7 @@ const headingLayers = {
   'Tools and outputs': 'format-outputs',
   'Tools and artifacts': 'format-outputs',
   'Tools and workspace configuration': 'format-outputs',
-  'Four layers': 'format-outputs',
+  'Revision-five layers': 'format-outputs',
   'Tools and integration': 'agents-tools',
   'Tools, agents and SDK': 'agents-tools',
   'Agents, SDK and Paperboy': 'agents-tools',

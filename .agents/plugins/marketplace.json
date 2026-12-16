@@ -2,6 +2,11 @@
   "name": "yumlog",
   "interface": { "displayName": "Yumlog" },
   "plugins": [{
+    "name": "yumlog",
+    "source": { "source": "local", "path": "./plugins/yumlog" },
+    "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+    "category": "Productivity"
+  }, {
     "name": "yumshot",
     "source": { "source": "local", "path": "./plugins/yumshot" },
     "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },

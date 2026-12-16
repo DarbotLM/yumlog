@@ -8,17 +8,19 @@ One entry point for the Yumlog release workflow, modeled on the a2swe toolbox.
 
 Steps (run in this order when -Step All, the default):
   Uprev    Bumps the version (default: Minor, since releases are even minors; -Bump Patch|Major, or -Version x.y.z) in
-           every version source and keeps them in sync: all app .csproj/.fsproj
+           every version source and keeps them in sync: the single Yumlog.fsproj
            Version/AssemblyVersion/FileVersion, Package.appxmanifest, Paperboy's
            generated-card version, the NPU emulator package.json/package-lock.json,
            Cargo.toml, Cargo.lock entry and tauri.conf.json, and the production
            Build/Install/Test launchers.
-  Gate     Mirrors .github/workflows/ci.yml (all builds, self-tests, Pester, APIM,
-           WidgetStudio, native/MDKG/handoff contracts, agent protocol, media
-           presets, Studio smoke, cargo check/test). Fails on any red step.
+  Gate     Canonical validation entry point used by .github/workflows/ci.yml
+           (all builds, native and Widget Studio self-tests, native extension
+           contracts, cargo check/test). Fails on any red step.
   Build    Clean production build: removes every app bin/obj and dist\Yumlog-<version>,
            then runs launchers\Build-YumlogProduction.ps1 (self-contained win-x64).
-  Verify   launchers\Test-YumlogProductionPackage.ps1 plus SHA256 of the archive.
+  Verify   SHA256 and size of the production archive.
+  Plugin   Build only the portable ChatGPT/Codex desktop workflow ZIP. Explicit
+           opt-in step; does not run with All or install the native runtime.
   Install  Stops running Yumlog processes, then installs the package in place
            (launchers\Install-YumlogProduction.ps1 -Force).
   Launch   Starts the installed Yumlog.Native.exe and checks for a responsive
@@ -33,11 +35,13 @@ pwsh -File .\toolbox.ps1 -NoUprev                # rebuild the current version
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('All', 'Uprev', 'Gate', 'Build', 'Verify', 'Install', 'Launch')]
+    [ValidateSet('All', 'Uprev', 'Gate', 'Build', 'Verify', 'Plugin', 'Install', 'Launch')]
     [string[]]$Step = 'All',
     [ValidateSet('Patch', 'Minor', 'Major')]
     [string]$Bump = 'Minor',
     [string]$Version,
+    [ValidateSet('Studio', 'Paperboy')]
+    [string]$LaunchMode = 'Studio',
     [switch]$NoUprev,
     [switch]$SkipStudioUi,
     [switch]$SkipCargo
@@ -49,8 +53,8 @@ $repo = $PSScriptRoot
 $logs = Join-Path $repo 'logs'
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 # One install root and one process list for Stop/Install/Launch. YUMLOG_INSTALL_ROOT overrides the per-user default.
-$installRoot = if ($env:YUMLOG_INSTALL_ROOT) { $env:YUMLOG_INSTALL_ROOT } else { Join-Path $env:LOCALAPPDATA 'DarbotLabs\Yumlog' }
-$yumlogProcessNames = 'Yumlog.Native', 'Yumlog.Native.Cli', 'Paperboy', 'Paperboy.Mcp', 'Yumlog.APIM.Service', 'Yumlog.WidgetStudio'
+$installRoot = if ($env:YUMLOG_INSTALL_ROOT) { $env:YUMLOG_INSTALL_ROOT } elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'DarbotLabs\Yumlog' } else { $null }
+$yumlogProcessNames = 'Yumlog.Native'
 $log = Join-Path $logs ('toolbox-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 
 function Write-Log([string]$Message) {
@@ -101,15 +105,7 @@ function Invoke-Uprev {
     if ($new -eq $old) { throw "Version is already $new." }
     Write-Log "== Uprev $old -> $new ($Bump)"
     $o = [regex]::Escape($old)
-    $projects = @(
-        'apps\Paperboy.Desktop\Paperboy.Desktop.csproj'
-        'apps\Paperboy.Mcp\Paperboy.Mcp.csproj'
-        'apps\Yumlog.Native\Yumlog.Native.fsproj'
-        'apps\Wingen.Image.Core\Wingen.Image.Core.csproj'
-        'apps\wingen.image\wingen.image.csproj'
-        'apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj'
-        'apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj'
-    )
+    $projects = @('apps\Yumlog.Native\Yumlog.Native.fsproj')
     foreach ($project in $projects) {
         Update-File $project {
             param($t)
@@ -118,15 +114,18 @@ function Invoke-Uprev {
         }
     }
     Update-File 'apps\Yumlog.Native\Package.appxmanifest' { param($t) [regex]::Replace($t, "Version=`"$o\.0`"", "Version=`"$new.0`"") }
-    Update-File 'apps\Paperboy.Desktop\MainWindow.xaml.cs' {
+    Update-File 'apps\Yumlog.Native\package.json' { param($t) [regex]::Replace($t, "(?m)^(  `"version`": `")$o`"", "`${1}$new`"") }
+    Update-File 'apps\Yumlog.Native\package-lock.json' {
         param($t)
-        $t = $t.Replace("root[`"version`"] = `"$old`";", "root[`"version`"] = `"$new`";")
-        $t.Replace("Paperboy v$old", "Paperboy v$new")
+        $t = [regex]::Replace($t, "(?m)^(  `"version`": `")$o`"", "`${1}$new`"", 1)
+        [regex]::Replace($t, "(?s)(`"packages`": \{\s*`"`": \{.*?`"version`": `")$o`"", "`${1}$new`"", 1)
     }
+    Update-File 'apps\Yumlog.Native\src-tauri\Cargo.toml' { param($t) [regex]::Replace($t, "(?m)^version = `"$o`"", "version = `"$new`"", 1) }
+    Update-File 'apps\Yumlog.Native\src-tauri\Cargo.lock' { param($t) [regex]::Replace($t, "(name = `"yumlog-npu-emulator`"\r?\nversion = `")$o`"", "`${1}$new`"") }
+    Update-File 'apps\Yumlog.Native\src-tauri\tauri.conf.json' { param($t) [regex]::Replace($t, "(`"version`": `")$o`"", "`${1}$new`"", 1) }
     # Package, archive and shortcut names come from launchers\Get-YumlogVersion.ps1, so the launchers need no edit.
     Update-File 'apps\Yumlog.Native\EXTENSIBILITY.md' { param($t) $t.Replace("``$old.0``", "``$new.0``") }
-    Update-File 'apps\Paperboy.Desktop\README.md' { param($t) $t.Replace("**$old**", "**$new**") }
-    $left = git -C $repo grep -n -F $old -- 'apps/*.csproj' 'apps/*.fsproj' 'launchers/*Production*.ps1' 'apps/Yumlog.Native/Package.appxmanifest'
+    $left = git -C $repo grep -n -F $old -- 'apps/Yumlog.Native/Yumlog.Native.fsproj' 'launchers/*Production*.ps1' 'apps/Yumlog.Native/Package.appxmanifest'
     if ($left) { throw "Uprev left old version references:`n$($left -join "`n")" }
     Write-Log "   version is now $new"
 }
@@ -155,38 +154,41 @@ function Import-MsvcEnvironment {
 function Invoke-Gate {
     Push-Location $repo
     try {
-        Invoke-Checked 'Paperboy desktop build' { dotnet build .\apps\Paperboy.Desktop\Paperboy.Desktop.csproj -c Release --nologo -v q }
-        Invoke-Checked 'Paperboy MCP build' { dotnet build .\apps\Paperboy.Mcp\Paperboy.Mcp.csproj -c Release --nologo -v q }
-        Invoke-Checked 'Native desktop build' { dotnet build .\apps\Yumlog.Native\Yumlog.Native.fsproj -c Release --nologo -v q }
-        Invoke-Checked 'Native CLI build' { dotnet build .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release --nologo -v q }
-        Invoke-Checked 'Native self-test' { & (Join-Path (& .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli -Configuration Release) 'Yumlog.Native.Cli.exe') selftest }
-        Invoke-Checked 'Pester contracts' {
-            Import-Module Pester -MinimumVersion 5.0 -ErrorAction Stop
-            $result = Invoke-Pester -Path .\Skills\Test-ScreenSkills.Tests.ps1, .\Skills\Test-PaperboyBundle.Tests.ps1, .\Skills\Test-PaperboyExtensions.Tests.ps1, .\Skills\Test-PaperboyAgentCardPaths.Tests.ps1 -Output Normal -PassThru
-            "Pester passed=$($result.PassedCount) failed=$($result.FailedCount)"
-            if ($result.FailedCount -gt 0 -or $result.PassedCount -eq 0) { $global:LASTEXITCODE = 1 }
+        Invoke-Checked 'Single managed project' {
+            $projects = @(
+                Get-ChildItem -LiteralPath $repo -Recurse -File -Include '*.csproj', '*.fsproj' -ErrorAction SilentlyContinue |
+                    Where-Object {
+                        $_.FullName -notmatch '\\(dist|bin|obj|node_modules)\\' -and
+                        $_.FullName -notlike "$repo\purgatory\*"
+                    } |
+                    ForEach-Object { [IO.Path]::GetRelativePath($repo, $_.FullName) -replace '/', '\' }
+            )
+            if ($projects.Count -ne 1 -or $projects[0] -ne 'apps\Yumlog.Native\Yumlog.Native.fsproj') {
+                throw "Expected exactly one managed project, found: $($projects -join ', ')."
+            }
         }
-        Invoke-Checked 'APIM contracts' { .\launchers\Test-YumlogAPIMRoundTrip.ps1 }
-        Invoke-Checked 'WidgetStudio self-test' { dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test }
-        Invoke-Checked 'Native extension, MDKG and handoff contracts' {
+        Invoke-Checked 'Unified Yumlog build' { dotnet build .\apps\Yumlog.Native\Yumlog.Native.fsproj -c Release --nologo -v q }
+        $native = Join-Path (& .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native -Configuration Release) 'Yumlog.Native.exe'
+        Invoke-Checked 'Native self-test' { & $native selftest }
+        Invoke-Checked 'Widget Studio self-test through Native' { & $native widget self-test }
+        Invoke-Checked 'Wingen image self-test through Native' { & $native image selftest }
+        Invoke-Checked 'Native extension contracts' {
             .\apps\Yumlog.Native\Test-YumlogNativeExtensibility.ps1 -Configuration Release
-            .\launchers\Test-YumlogNativeMdkgRoundTrip.ps1 -Configuration Release
-            .\launchers\Test-YumlogNativeHandoff.ps1 -Configuration Release
         }
-        Invoke-Checked 'Agent client protocol' { .\launchers\Test-YumlogAgentProtocol.ps1 -DotnetPath dotnet }
-        Invoke-Checked 'gen-audio boundary' { .\launchers\Test-YumlogGenAudio.ps1 }
-        Invoke-Checked 'System specs and update check' {
-            $specs = Join-Path $repo 'dist\SystemSpecs-toolbox'
-            Remove-Item -LiteralPath $specs -Recurse -Force -ErrorAction SilentlyContinue
-            try { .\launchers\Test-YumlogSystemSpecs.ps1 -OutputRoot $specs -Capture:(-not $SkipStudioUi) }
-            finally { Remove-Item -LiteralPath $specs -Recurse -Force -ErrorAction SilentlyContinue }
-        }
-        Invoke-Checked 'Media presets' { dotnet fsi .\launchers\test-media-presets.fsx }
-        Invoke-Checked 'Studio smoke' {
-            $smoke = Join-Path $repo 'dist\StudioSmoke-toolbox'
-            Remove-Item -LiteralPath $smoke -Recurse -Force -ErrorAction SilentlyContinue
-            try { .\launchers\Test-YumlogStudioSmoke.ps1 -OutputRoot $smoke -SkipUi:$SkipStudioUi }
-            finally { Remove-Item -LiteralPath $smoke -Recurse -Force -ErrorAction SilentlyContinue }
+        if (-not $SkipCargo) {
+            Import-MsvcEnvironment
+            Invoke-Checked 'NPU emulator npm dependencies' { npm ci --prefix apps/Yumlog.Native --ignore-scripts --no-audit --no-fund }
+            Invoke-Checked 'NPU emulator cargo check' {
+                & (Join-Path $repo 'launchers\Build-YumlogNpuEmulator.ps1') -Action Check
+                # cargo tree below resets LASTEXITCODE, so a failed check must stop here.
+                if ($LASTEXITCODE -ne 0) { throw "cargo check failed with exit code $LASTEXITCODE." }
+                $graph = cargo tree --locked --manifest-path apps/Yumlog.Native/src-tauri/Cargo.toml -i glib --target all
+                if ($LASTEXITCODE -ne 0 -or ($graph -join [Environment]::NewLine) -match 'glib v0\.(?:[0-9]|1[0-9])\.') { throw "Vulnerable glib graph detected." }
+                $randGraph = cargo tree --locked --manifest-path apps/Yumlog.Native/src-tauri/Cargo.toml -d --target all
+                if (($randGraph -join [Environment]::NewLine) -match 'rand v0\.7\.') { throw "Vulnerable rand graph detected." }
+            }
+            Invoke-Checked 'NPU emulator cargo test' { & (Join-Path $repo 'launchers\Build-YumlogNpuEmulator.ps1') -Action Test }
+            Invoke-Checked 'NPU emulator executable' { & (Join-Path $repo 'launchers\Build-YumlogNpuEmulator.ps1') -Action BuildExe }
         }
     } finally { Pop-Location }
     Write-Log 'Gate passed.'
@@ -198,9 +200,12 @@ function Invoke-CleanBuild {
     try {
         Write-Log "== Clean production build $current"
         Import-MsvcEnvironment
-        Get-ChildItem -LiteralPath (Join-Path $repo 'apps') -Directory | ForEach-Object {
-            foreach ($child in 'bin', 'obj') { Remove-Item -LiteralPath (Join-Path $_.FullName $child) -Recurse -Force -ErrorAction SilentlyContinue }
-        }
+        # The single managed project builds under dist\build (see Directory.Build.props); this scan removes legacy in-tree output.
+        Remove-Item -LiteralPath (Join-Path $repo 'dist\build') -Recurse -Force -ErrorAction SilentlyContinue
+        Get-ChildItem -LiteralPath (Join-Path $repo 'apps') -Recurse -Directory |
+            Where-Object { $_.Name -in @('bin', 'obj') } |
+            Sort-Object FullName -Descending |
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath (Join-Path $repo "dist\Yumlog-$current") -Recurse -Force -ErrorAction SilentlyContinue
         Invoke-Checked 'FFmpeg tools' { .\launchers\install.ps1 }
         Invoke-Checked 'Production package' { .\launchers\Build-YumlogProduction.ps1 -DotnetPath dotnet | Format-List | Out-String }
@@ -209,7 +214,6 @@ function Invoke-CleanBuild {
 
 function Invoke-PackageVerify {
     $current = Get-RepoVersion
-    Invoke-Checked 'Production package smoke test' { & (Join-Path $repo 'launchers\Test-YumlogProductionPackage.ps1') | Format-List | Out-String }
     $archive = Join-Path $repo "dist\Yumlog-$current\Yumlog-$current-win-x64.zip"
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Log "   artifact $archive"
@@ -236,11 +240,19 @@ function Invoke-LaunchVerify {
     $product = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
     if (-not $product.StartsWith($current, [StringComparison]::Ordinal)) { throw "Installed ProductVersion $product does not match $current." }
     Stop-Yumlog
-    $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -PassThru
+    $launchArguments = switch ($LaunchMode) {
+        'Paperboy' { @('paperboy') }
+        default { @() }
+    }
+    $expectedTitle = switch ($LaunchMode) {
+        'Paperboy' { 'Paperboy' }
+        default { 'Yumlog Studio' }
+    }
+    $process = Start-Process -FilePath $exe -ArgumentList $launchArguments -WorkingDirectory (Split-Path -Parent $exe) -PassThru
     $deadline = (Get-Date).AddSeconds(45)
-    do { Start-Sleep -Seconds 1; $process.Refresh() } until ($process.HasExited -or $process.MainWindowTitle -eq 'Yumlog Studio' -or (Get-Date) -gt $deadline)
-    if ($process.HasExited) { throw "Yumlog Studio exited during launch (exit $($process.ExitCode))." }
-    if ($process.MainWindowTitle -ne 'Yumlog Studio' -or -not $process.Responding) { throw "Yumlog Studio window not ready (title '$($process.MainWindowTitle)', responding $($process.Responding))." }
+    do { Start-Sleep -Seconds 1; $process.Refresh() } until ($process.HasExited -or $process.MainWindowTitle -eq $expectedTitle -or (Get-Date) -gt $deadline)
+    if ($process.HasExited) { throw "$LaunchMode exited during launch (exit $($process.ExitCode))." }
+    if ($process.MainWindowTitle -ne $expectedTitle -or -not $process.Responding) { throw "$LaunchMode window not ready (title '$($process.MainWindowTitle)', responding $($process.Responding))." }
     Write-Log "   launched pid $($process.Id) title '$($process.MainWindowTitle)' responding $($process.Responding) version $product"
 }
 
@@ -251,6 +263,11 @@ try {
     if ($all -or $Step -contains 'Gate') { Invoke-Gate }
     if ($all -or $Step -contains 'Build') { Invoke-CleanBuild }
     if ($all -or $Step -contains 'Verify') { Invoke-PackageVerify }
+    if ($Step -contains 'Plugin') {
+        Invoke-Checked 'Native agent plugin package' {
+            & (Join-Path $repo 'launchers/Build-YumlogProduction.ps1') -AgentPluginOnly | Format-List | Out-String
+        }
+    }
     if ($all -or $Step -contains 'Install') { Invoke-Install }
     if ($all -or $Step -contains 'Launch') { Invoke-LaunchVerify }
     Write-Log "Toolbox finished: version $(Get-RepoVersion)"

@@ -3,7 +3,7 @@
 param(
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$ServiceName = 'Yumlog.APIM.Service',
     [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.Native\Yumlog.Native.fsproj'),
-    [string]$PublishDir = (Join-Path $env:ProgramFiles 'Yumlog\APIM'),
+    [string]$PublishDir = (Join-Path $env:ProgramFiles 'Yumlog\Native'),
     [string]$StateDir = (Join-Path $env:ProgramData 'Yumlog\APIM'),
     [string]$PackagePath,
     [string]$ClientSid,
@@ -50,7 +50,7 @@ if ($PackagePath) {
     $manifest = Get-Content -LiteralPath (Join-Path $PackagePath 'release-manifest.json') -Raw | ConvertFrom-Json
     $component = @($manifest.components | Where-Object path -eq 'Yumlog.Native\Yumlog.Native.exe')
     if ($manifest.schema -ne 'urn:yumlog:release:v1' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$' -or $component.Count -ne 1) {
-        throw 'PackagePath must contain a production release with exactly one Yumlog APIM service component.'
+        throw 'PackagePath must contain a production release with exactly one Yumlog Native runtime component.'
     }
     $source = Join-Path $PackagePath 'Yumlog.Native'
     $sourceExe = Join-Path $source 'Yumlog.Native.exe'
@@ -71,7 +71,7 @@ if ($PackagePath) {
     }
     Copy-Item -Path (Join-Path $source '*') -Destination $releaseDir -Recurse -Force
 } else {
-    dotnet publish $ProjectPath -c $Configuration -r win-x64 --self-contained true -o $releaseDir
+    dotnet publish $ProjectPath -c $Configuration -r win-x64 --self-contained true -p:YumlogDotnetTfm=net11.0 -o $releaseDir
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish failed with exit code $LASTEXITCODE."
     }
@@ -81,8 +81,8 @@ $exePath = Join-Path $releaseDir 'Yumlog.Native.exe'
 if (-not (Test-Path -LiteralPath $exePath)) {
     throw "Expected service executable was not created: $exePath"
 }
-if (-not [Diagnostics.EventLog]::SourceExists('Yumlog.APIM.Service')) {
-    [Diagnostics.EventLog]::CreateEventSource('Yumlog.APIM.Service', 'Application')
+if (-not [Diagnostics.EventLog]::SourceExists('Yumlog.Native')) {
+    [Diagnostics.EventLog]::CreateEventSource('Yumlog.Native', 'Application')
 }
 
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
@@ -134,22 +134,7 @@ if (-not (Test-Path -LiteralPath $settingsPath)) {
     if (-not $settings.Auth.ApiKey) { $settings.Auth.ApiKey = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() }
     $settings | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $settingsPath -Encoding UTF8
 }
-$operatorSettings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json -AsHashtable
-if (-not $operatorSettings.Backends) { $operatorSettings.Backends = @{} }
-if (-not $operatorSettings.Backends.OmniParser) { $operatorSettings.Backends.OmniParser = @{} }
-if ([string]::IsNullOrWhiteSpace($operatorSettings.Backends.OmniParser.Origin) -or
-    $operatorSettings.Backends.OmniParser.Origin -eq 'http://127.0.0.1:9157') {
-    $operatorSettings.Backends.OmniParser.Origin = 'http://127.0.0.1:8000'
-}
-if (-not $operatorSettings.WingenImage) { $operatorSettings.WingenImage = @{} }
-if ($operatorSettings.WingenImage.OmniParserEndpoint -eq 'http://127.0.0.1:9157') {
-    $operatorSettings.WingenImage.OmniParserEndpoint = 'http://127.0.0.1:5118/omniparser'
-}
-if ($operatorSettings.WingenImage.LocalModelEndpoint -eq 'http://127.0.0.1:11434') {
-    $operatorSettings.WingenImage.LocalModelEndpoint = 'http://127.0.0.1:5118/ollama'
-}
-$operatorSettings | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $settingsPath -Encoding UTF8
-$binPath = "`"$exePath`" --apim --urls `"$Urls`" --settings `"$settingsPath`" --Service:Name `"$ServiceName`""
+$binPath = "`"$exePath`" --service --urls `"$Urls`" --settings `"$settingsPath`" --Service:Name `"$ServiceName`""
 
 $created = $false
 try {
@@ -160,7 +145,7 @@ try {
         }
         & sc.exe config $ServiceName binPath= $binPath
     } else {
-        & sc.exe create $ServiceName binPath= $binPath start= auto obj= 'NT AUTHORITY\LocalService' DisplayName= 'Yumlog APIM Service'
+        & sc.exe create $ServiceName binPath= $binPath start= auto obj= 'NT AUTHORITY\LocalService' DisplayName= 'Yumlog Native'
     }
     if ($LASTEXITCODE -ne 0) { throw "sc.exe failed with exit code $LASTEXITCODE." }
     $created = -not $existing

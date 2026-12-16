@@ -7,7 +7,7 @@ Yumlog's Windows AI work should focus on the hard runtime problem: an adaptive, 
 The first implementation lives at:
 
 ```text
-apps\Yumlog.Native\NpuEmulator
+apps\Yumlog.Native\src-tauri
 ```
 
 It is a native Rust/Tauri app with a Rust state machine and Tauri command surface.
@@ -73,11 +73,11 @@ Provisioning status is separate:
 |---|---|
 | `get_features` | Return registered emulated features. |
 | `get_text_recognizer_state` | Return current TextRecognizer-style feature state. |
-| `ensure_text_recognizer_ready` | Advance readiness by probing container support and recording provisioning state. |
-| `probe_container_runtime` | Probe Docker availability and version. |
+| `ensure_text_recognizer_ready` | Record failed provisioning: no worker is bundled. A successful Docker CLI check does not make the feature ready. |
+| `probe_container_runtime` | Run `docker --version`; this checks the CLI, not a running daemon or worker. |
 | `list_models` | Return registered emulator model profiles. |
 | `list_traces` | Return the in-memory trace journal. |
-| `recognize_text` | Accept OCR requests under the `npu-emulated-cpu` contract and record a trace. |
+| `recognize_text` | Validate the request, then return `isAvailable: false`, empty text and lines, and an optional rejection trace. |
 
 ## Current implementation status
 
@@ -89,8 +89,8 @@ Implemented:
 - Model registry DTOs.
 - Trace DTOs.
 - Container runtime probe.
-- Readiness command.
-- Recognition request validation and trace acceptance.
+- Readiness reporting with an explicit worker-unavailable state.
+- Recognition request validation and optional in-memory rejection traces.
 - Unit tests for default state, state transitions, and trace journal.
 
 Not yet implemented:
@@ -99,8 +99,13 @@ Not yet implemented:
 - Worker RPC protocol.
 - Real OCR graph/session execution.
 - Persistent trace database.
-- Local HTTP/named-pipe bridge for `Yumlog.Native.Cli`.
+- Local HTTP/named-pipe bridge for `Yumlog.Native`.
 - `--ocr npu-emulator` mode in the F# CLI.
+
+The existing F# `npu-emulated` mode runs `Windows.Media.Ocr` on the CPU. It
+does not call this Tauri app. Packaged `windows-ai` OCR calls Windows AI
+`TextRecognizer` on compatible systems; the OS manages placement, and
+Yumlog reports API readiness and OCR results, not physical NPU utilization.
 
 ## Future worker protocol
 
@@ -123,7 +128,7 @@ Recognition request:
 }
 ```
 
-Recognition response:
+Example success response from a future worker (not returned by this build):
 
 ```json
 {
@@ -154,8 +159,8 @@ Recognition response:
 
 ## Integration path
 
-1. Add a Rust bridge server to `Yumlog.NpuEmulator`.
-2. Add `--ocr npu-emulator` to `Yumlog.Native.Cli`.
+1. Add a Rust bridge server to the existing `apps\Yumlog.Native\src-tauri` host.
+2. Add `--ocr npu-emulator` to `Yumlog.Native`.
 3. Teach `Ocr.fs` to call the bridge and map response DTOs into `OcrResult`.
 4. Persist traces in SQLite or MDKG sidecar metadata.
 5. Build the worker container and wire actual CPU-native graph execution.
@@ -163,19 +168,15 @@ Recognition response:
 
 ## Validation
 
-Rust validation:
+Run the Rust checks from the repository root:
 
 ```powershell
-Start the Yumlog APIM service and open `http://127.0.0.1:5118/npu-emulator`.
-cargo fmt --check
-cargo test
-cargo check
+.\launchers\Build-YumlogNpuEmulator.ps1 -Action Check
+.\launchers\Build-YumlogNpuEmulator.ps1 -Action Test
 ```
 
 NPM/Tauri CLI validation:
 
 ```powershell
-cd apps\Yumlog.Native\NpuEmulator
-npm install
-npm run tauri -- --version
+.\launchers\Build-YumlogNpuEmulator.ps1 -Action Build
 ```

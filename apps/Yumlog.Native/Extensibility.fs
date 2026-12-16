@@ -368,8 +368,8 @@ module NativeExtensibility =
                "wingen.image native vision runtime"
                "Shared Windows AI OCR/image-description, explicit CPU OCR, OmniParser observations, local-model confidence review and bitdot atlas. Inspect provider readiness; Windows model eligibility is not implied by this catalog."
                Status.Available
-               "wingen.image.exe"
-               [| "analyze" |]
+               "Yumlog.Native.exe"
+               [| "image"; "analyze" |]
                "urn:wingen.image:request:v1"
                "urn:wingen.image:analysis:v1"
                [| "vision"; "windows-ai"; "ocr"; "omniparser"; "local-model-review"; "bitdot"; "confidence-provenance" |]
@@ -381,7 +381,7 @@ module NativeExtensibility =
                "Stdio MCP server that exposes Paperboy bundle and delivery tools to agents."
                "paperboy.mcp"
                Status.Preview
-               (invocation Transport.McpStdio "Paperboy.Mcp" Array.empty (schema "mcp-request") (schema "mcp-response"))
+               (invocation Transport.McpStdio "Yumlog.Native.exe" [| "paperboy-mcp" |] (schema "mcp-request") (schema "mcp-response"))
                [| "mcp"; "stdio" |]
                [| declaredAttribute "protocolVersion" McpProtocolVersion |]
 

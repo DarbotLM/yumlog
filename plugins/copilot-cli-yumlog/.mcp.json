@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "yumlog": {
+      "type": "http",
+      "url": "http://127.0.0.1:5118/mcp",
+      "headers": {
+        "X-Yumlog-APIM-Key": "${YUMLOG_APIM_API_KEY}"
+      },
+      "tools": [
+        "*"
+      ]
+    }
+  }
+}

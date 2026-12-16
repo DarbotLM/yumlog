@@ -14,9 +14,9 @@ open Yumlog.Native.Mdkg
 /// The SDK owns provider execution and confidence provenance; Studio only indexes its receipt.
 module StudioVision =
     let defaultMode folderMode = if folderMode = "isolated" then "ocr" else "vision"
-    let defaultOmniParserEndpoint = "http://127.0.0.1:5118/omniparser"
-    let defaultLocalVisionEndpoint = "http://127.0.0.1:5118/ollama"
-    let defaultModel = "qwen3-vl:2b-instruct"
+    let defaultOmniParserEndpoint = "http://127.0.0.1:9157"
+    let defaultLocalVisionEndpoint = "http://127.0.0.1:8004"
+    let defaultModel = "winlm-local"
 
     let validateMode mode =
         if mode <> "ocr" && mode <> "vision" then invalidArg "imageAnalysisMode" "Image analysis mode must be 'ocr' or 'vision'."
@@ -26,17 +26,12 @@ module StudioVision =
         match Uri.TryCreate(value, UriKind.Absolute) with
         | true, parsed ->
             let uri = nonNull parsed
-            let permittedPath =
-                uri.AbsolutePath = "/"
-                || (name = "omniParserEndpoint" && uri.AbsolutePath.TrimEnd('/') = "/omniparser")
-                || (name = "localVisionEndpoint" && uri.AbsolutePath.TrimEnd('/') = "/ollama")
-            if uri.Scheme <> "http" || uri.UserInfo <> "" || uri.Query <> "" || uri.Fragment <> "" || not permittedPath then
-                invalidArg name "Use an HTTP loopback IP origin, optionally with the Yumlog /omniparser or /ollama facade path."
+            if uri.Scheme <> "http" || uri.UserInfo <> "" || uri.Query <> "" || uri.Fragment <> "" || uri.AbsolutePath <> "/" then
+                invalidArg name "Use an HTTP loopback IP origin without credentials, paths, query or fragment."
             match IPAddress.TryParse(uri.Host.Trim('[', ']')) with
-            | true, address when IPAddress.IsLoopback(nonNull address) ->
-                uri.GetLeftPart(UriPartial.Authority) + uri.AbsolutePath.TrimEnd('/')
+            | true, address when IPAddress.IsLoopback(nonNull address) -> uri.GetLeftPart(UriPartial.Authority)
             | _ -> invalidArg name "Use an HTTP loopback IP origin, not a DNS name or remote host."
-        | _ -> invalidArg name "Use an HTTP loopback IP URL without credentials, query or fragment."
+        | _ -> invalidArg name "Use an HTTP loopback IP origin without credentials, paths, query or fragment."
 
     let validateModel (value: string) =
         if String.IsNullOrWhiteSpace value || value.Length > 256 || Seq.exists Char.IsControl value

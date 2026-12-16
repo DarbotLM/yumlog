@@ -192,6 +192,17 @@ module StudioProfile =
                 Videos = Path.Combine(isolated, "Videos", "Yumlog")
                 OneDriveRoot = ""; Mode = "isolated" }
 
+    let migrateFfmpegPath (stored: string) =
+        let bundled = Path.Combine(AppContext.BaseDirectory, ".tools", "ffmpeg", "bin", "ffmpeg.exe")
+        if not (File.Exists bundled) then stored
+        elif String.IsNullOrWhiteSpace stored then stored
+        elif not (Path.IsPathFullyQualified stored) then stored
+        else
+            let installRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DarbotLabs", "Yumlog")
+            let relative = Path.GetRelativePath(installRoot, stored).Replace('\\', '/')
+            if System.Text.RegularExpressions.Regex.IsMatch(relative, @"^\d+\.\d+\.\d+/Yumlog\.Native(?:\.Cli)?/\.tools/ffmpeg/bin/ffmpeg\.exe$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) then bundled
+            else stored
+
     let migrateScreenshotDirectory current stored =
         if String.IsNullOrWhiteSpace stored || samePath stored @"C:\Users\darbot\Pictures\Screenshots" then current
         else stored

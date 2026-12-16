@@ -134,8 +134,8 @@ See [Gen-Audio integration](/yumlog/docs/NATIVE-CLI/) and
 #### Render an approved script
 
 ```powershell
-$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
-$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native
+$cli = Join-Path $bin 'Yumlog.Native.exe'
 & $cli speak --text-file .\approved-narration.txt `
   --out-file .\narration.wav --json-out .\narration-receipt.json `
   --gen-audio-root C:\src\gen-audio

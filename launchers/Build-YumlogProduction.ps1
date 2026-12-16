@@ -1,15 +1,129 @@
 [CmdletBinding()]
 param(
+    [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
     [string]$OutputRoot,
-    [string]$DotnetPath = 'dotnet'
+    [string]$DotnetPath = 'dotnet',
+    [switch]$AgentPluginOnly
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+
+# The desktop workflow package is source-only. This branch never builds, installs,
+# launches, captures a screen, provisions models, or bundles a local service.
+if ($AgentPluginOnly) {
+    $pluginRoot = Join-Path $repoRoot 'plugins/yumlog'
+    $manifestPath = Join-Path $pluginRoot 'plugin.json'
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
+    if ($manifest['$schema'] -ne 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json' -or $manifest.name -ne 'yumlog') {
+        throw 'Expected the portable Yumlog Agent Plugins 1.0 manifest.'
+    }
+    if ($manifest.version -notmatch '^\d+\.\d+\.\d+$') { throw 'Plugin version must be major.minor.patch.' }
+    $openai = $manifest.extensions['com.openai']
+    if ($openai.requires_local_executor -ne $true) { throw 'The native Yumlog plugin must require local execution.' }
+    foreach ($forbidden in @('apps', 'hooks', 'mcpServers')) {
+        if ($manifest.ContainsKey($forbidden) -or $openai.ContainsKey($forbidden)) {
+            throw "The native CLI plugin must not declare $forbidden."
+        }
+    }
+    $listing = $openai.interface
+    foreach ($field in @{ displayName = 30; shortDescription = 30; longDescription = 4000; developerName = 80 }.GetEnumerator()) {
+        $value = $listing[$field.Key]
+        if ($value -isnot [string] -or [string]::IsNullOrWhiteSpace($value) -or $value.Length -gt $field.Value) {
+            throw "Invalid public listing field $($field.Key)."
+        }
+        if ($field.Key -ne 'longDescription' -and $value -match '[\r\n]') { throw "$($field.Key) must be single-line." }
+    }
+    if ($listing.category -ne 'Productivity') { throw 'The Yumlog category must be Productivity.' }
+    if (@($listing.defaultPrompt).Count -gt 3) { throw 'At most three starter prompts are supported.' }
+    foreach ($prompt in @($listing.defaultPrompt)) {
+        if ([string]::IsNullOrWhiteSpace($prompt) -or $prompt.Length -gt 128 -or $prompt -match '@') {
+            throw 'Invalid starter prompt.'
+        }
+    }
+    $files = @(Get-ChildItem -LiteralPath $pluginRoot -Force -Recurse -File | Sort-Object FullName)
+    $relativePaths = @($files | ForEach-Object { [IO.Path]::GetRelativePath($pluginRoot, $_.FullName).Replace('\', '/') })
+    if ($files.Count -gt 5000 -or ($files | Measure-Object Length -Sum).Sum -gt 512MB) {
+        throw 'The source package exceeds the public archive limits.'
+    }
+    foreach ($entry in Get-ChildItem -LiteralPath $pluginRoot -Force -Recurse) {
+        if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Plugin symlinks are not supported.' }
+    }
+    foreach ($relative in $relativePaths) {
+        if ($relative -notmatch '^(plugin\.json|LICENSE\.txt|assets/[^/]+\.svg|skills/[a-z0-9-]+/SKILL\.md)$') {
+            throw "Unexpected file in the source-only plugin: $relative"
+        }
+    }
+    foreach ($path in @($listing.logo, $listing.composerIcon, $openai.onboardingSkill)) {
+        if (-not $path.StartsWith('./') -or $relativePaths -notcontains $path.Substring(2)) {
+            throw "Missing or unsafe plugin reference: $path"
+        }
+    }
+    if ($relativePaths -notcontains 'LICENSE.txt') { throw 'The plugin must include its license.' }
+    $skills = @($relativePaths | Where-Object { $_ -match '^skills/[^/]+/SKILL\.md$' })
+    if ($skills.Count -eq 0) { throw 'The native workflow plugin must contain a skill.' }
+    foreach ($skill in $skills) {
+        $body = Get-Content -LiteralPath (Join-Path $pluginRoot $skill) -Raw
+        if ($body -notmatch '(?s)\A---\r?\n(?<frontmatter>.*?)\r?\n---\r?\n') { throw "Missing skill frontmatter: $skill" }
+        $frontmatter = $Matches.frontmatter
+        $skillName = ($skill -split '/')[1]
+        if ($frontmatter -notmatch "(?m)^name: $([regex]::Escape($skillName))\r?$" -or $frontmatter -notmatch '(?m)^description: .+') {
+            throw "Invalid skill name or description: $skill"
+        }
+    }
+    foreach ($icon in @($listing.logo, $listing.composerIcon) | Select-Object -Unique) {
+        $iconPath = Join-Path $pluginRoot $icon.Substring(2)
+        if ((Get-Item -LiteralPath $iconPath).Length -gt 5MB) { throw 'Plugin icon exceeds 5 MiB.' }
+        $svg = [xml](Get-Content -LiteralPath $iconPath -Raw)
+        $bounds = @($svg.svg.viewBox -split '\s+')
+        if ($bounds.Count -ne 4 -or [double]$bounds[2] -lt 48 -or $bounds[2] -ne $bounds[3]) {
+            throw 'Plugin SVG must have a square viewBox of at least 48 pixels.'
+        }
+    }
+    if (-not $OutputRoot) { $OutputRoot = Join-Path $repoRoot 'dist/plugins' }
+    $OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
+    [IO.Directory]::CreateDirectory($OutputRoot) | Out-Null
+    $archivePath = Join-Path $OutputRoot "yumlog-$($manifest.version).zip"
+    $temporaryArchive = "$archivePath.$([Guid]::NewGuid().ToString('N')).tmp"
+    try {
+        $archive = [IO.Compression.ZipFile]::Open($temporaryArchive, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($file in $files) {
+                $relative = [IO.Path]::GetRelativePath($pluginRoot, $file.FullName).Replace('\', '/')
+                $entry = $archive.CreateEntry($relative, [IO.Compression.CompressionLevel]::Optimal)
+                # Stable timestamps make identical source bytes produce the same ZIP.
+                $entry.LastWriteTime = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+                $inputStream = $file.OpenRead()
+                try {
+                    $outputStream = $entry.Open()
+                    try { $inputStream.CopyTo($outputStream) } finally { $outputStream.Dispose() }
+                } finally { $inputStream.Dispose() }
+            }
+        } finally { $archive.Dispose() }
+        if ((Get-Item -LiteralPath $temporaryArchive).Length -gt 100MB) { throw 'Plugin ZIP exceeds 100 MiB.' }
+        Move-Item -LiteralPath $temporaryArchive -Destination $archivePath -Force
+    } finally {
+        if (Test-Path -LiteralPath $temporaryArchive) { Remove-Item -LiteralPath $temporaryArchive -Force }
+    }
+    $hash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath "$archivePath.sha256" -Value "$hash  $([IO.Path]::GetFileName($archivePath))" -Encoding ascii
+    [pscustomobject]@{
+        Plugin = $manifest.name
+        Version = $manifest.version
+        Archive = $archivePath
+        Sha256 = $hash
+        Bytes = (Get-Item -LiteralPath $archivePath).Length
+        Entries = $relativePaths
+        NativeRuntimeBundled = $false
+    }
+    return
+}
+
 # The version comes from Yumlog.Native.fsproj (bumped by toolbox.ps1), never from this script.
 $version = & (Join-Path $PSScriptRoot 'Get-YumlogVersion.ps1') -RepoRoot $repoRoot
 if (-not $OutputRoot) { $OutputRoot = Join-Path $repoRoot "dist\Yumlog-$version" }
+$OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
 $stage = Join-Path $OutputRoot 'staging'
 $packageRoot = Join-Path $OutputRoot 'package'
 
@@ -52,7 +166,6 @@ function Get-PayloadDigest {
     }
 }
 
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj') -Name 'Yumlog.Native.Cli'
 Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.Native\Yumlog.Native.fsproj') -Name 'Yumlog.Native'
 foreach ($artifact in @('Yumlog.Native.dll', 'Yumlog.Native.exe')) {
     $path = Join-Path $stage "Yumlog.Native\$artifact"
@@ -60,44 +173,15 @@ foreach ($artifact in @('Yumlog.Native.dll', 'Yumlog.Native.exe')) {
         throw "Yumlog.Native publish did not generate the required $artifact."
     }
 }
-Publish-Component -Project (Join-Path $repoRoot 'apps\Paperboy.Desktop\Paperboy.Desktop.csproj') -Name 'Paperboy'
-Publish-Component -Project (Join-Path $repoRoot 'apps\Paperboy.Mcp\Paperboy.Mcp.csproj') -Name 'Paperboy.Mcp'
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj') -Name 'Yumlog.WidgetStudio'
-Publish-Component -Project (Join-Path $repoRoot 'apps\wingen.image\wingen.image.csproj') -Name 'wingen.image'
+# `yumlog` on the user PATH (the installer adds the Yumlog.Native folder) forwards to the unified CLI/Studio host.
+Set-Content -LiteralPath (Join-Path $stage 'Yumlog.Native\yumlog.cmd') -Value "@echo off`r`nif `"%~1`"==`"`" (`r`n  `"%~dp0Yumlog.Native.exe`" --help`r`n  exit /b`r`n)`r`n`"%~dp0Yumlog.Native.exe`" %*`r`n" -Encoding ascii -NoNewline
 
-# The Studio folder must not carry a CLI apphost without its dll (see RemoveCliStub* in Yumlog.Native.fsproj).
-$stub = Join-Path $stage 'Yumlog.Native\Yumlog.Native.Cli.exe'
-if ((Test-Path -LiteralPath $stub) -and -not (Test-Path -LiteralPath (Join-Path $stage 'Yumlog.Native\Yumlog.Native.Cli.dll'))) {
-    throw "Yumlog.Native publish still contains a CLI stub without its assembly: $stub"
-}
-# `yumlog` on the user PATH (the installer adds the Yumlog.Native.Cli folder) forwards to the real CLI.
-Set-Content -LiteralPath (Join-Path $stage 'Yumlog.Native.Cli\yumlog.cmd') -Value "@echo off`r`n`"%~dp0Yumlog.Native.Cli.exe`" %*`r`n" -Encoding ascii -NoNewline
-
-# Bundle the repo-local FFmpeg (launchers\install.ps1 downloads it there), or else the FFmpeg on PATH.
-# install.ps1 skips the download when FFmpeg is already on PATH, so without this fallback such a machine
-# built a package with no FFmpeg, which Test-YumlogProductionPackage.ps1 then rejects.
-$ffmpeg = Join-Path $repoRoot '.tools\ffmpeg\bin\ffmpeg.exe'
-if (-not (Test-Path -LiteralPath $ffmpeg)) {
-    $onPath = Get-Command ffmpeg.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($onPath) {
-        $item = Get-Item -LiteralPath $onPath.Source
-        # WinGet exposes FFmpeg through a symbolic link; bundle the binary it points to, next to its ffprobe.
-        $ffmpeg = if ($item.LinkType -eq 'SymbolicLink' -and $item.Target) { [IO.Path]::GetFullPath([IO.Path]::Combine((Split-Path -Parent $item.FullName), @($item.Target)[0])) } else { $item.FullName }
-    }
-}
-if (-not (Test-Path -LiteralPath $ffmpeg)) {
-    throw 'FFmpeg was not found in .tools\ffmpeg\bin or on PATH; run launchers\install.ps1 first. The production package bundles it.'
-}
-Write-Host "Bundling FFmpeg from $ffmpeg"
-if (Test-Path -LiteralPath $ffmpeg) {
-    foreach ($nativeRoot in @('Yumlog.Native', 'Yumlog.Native.Cli')) {
-        $target = Join-Path $stage "$nativeRoot\.tools\ffmpeg\bin"
-        New-Item -ItemType Directory -Path $target -Force | Out-Null
-        Copy-Item -LiteralPath $ffmpeg -Destination (Join-Path $target 'ffmpeg.exe') -Force
-        # Studio import reads media properties with the sibling ffprobe.exe; ship it when available.
-        $ffprobe = Join-Path (Split-Path -Parent $ffmpeg) 'ffprobe.exe'
-        if (Test-Path -LiteralPath $ffprobe) { Copy-Item -LiteralPath $ffprobe -Destination (Join-Path $target 'ffprobe.exe') -Force }
-    }
+$toolsRoot = Join-Path $repoRoot '.tools\ffmpeg'
+$ffmpegRelease = & (Join-Path $PSScriptRoot 'Get-YumlogFfmpeg.ps1') -Destination $toolsRoot
+foreach ($file in $ffmpegRelease.files.PSObject.Properties) {
+    $target = Join-Path (Join-Path $stage 'Yumlog.Native\.tools\ffmpeg') $file.Name
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $toolsRoot $file.Name) -Destination $target -Force
 }
 
 Copy-Item -LiteralPath (Join-Path $repoRoot 'config') -Destination (Join-Path $stage 'config') -Recurse -Force
@@ -107,12 +191,25 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'NOTICE.md') -Destination $stage -Fo
 
 $exes = @(
     'Yumlog.Native\Yumlog.Native.exe'
-    'Yumlog.Native.Cli\Yumlog.Native.Cli.exe'
-    'Paperboy\Paperboy.exe'
-    'Paperboy.Mcp\Paperboy.Mcp.exe'
-    'Yumlog.WidgetStudio\Yumlog.WidgetStudio.exe'
-    'wingen.image\wingen.image.exe'
 )
+
+$nativeExe = Join-Path $stage $exes[0]
+$yumlogShim = Join-Path $stage 'Yumlog.Native\yumlog.cmd'
+$shimHelp = & $yumlogShim 2>&1
+if ($LASTEXITCODE -ne 0 -or ($shimHelp -join [Environment]::NewLine) -notmatch 'Usage:') {
+    throw 'The published yumlog shim does not return CLI help for an empty invocation.'
+}
+foreach ($arguments in @(
+    @('--version'),
+    @('selftest'),
+    @('widget', 'self-test'),
+    @('image', 'selftest')
+)) {
+    & $nativeExe @arguments | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Published Yumlog mode failed: $($arguments -join ' ')"
+    }
+}
 
 $manifest = [ordered]@{
     schema = 'urn:yumlog:release:v1'
@@ -120,6 +217,7 @@ $manifest = [ordered]@{
     configuration = $Configuration
     createdUtc = [DateTimeOffset]::UtcNow.ToString('o')
     runtime = 'win-x64-self-contained'
+    ffmpeg = $ffmpegRelease
     components = $exes | ForEach-Object {
         $path = Join-Path $stage $_
         if (-not (Test-Path -LiteralPath $path)) {
@@ -136,7 +234,6 @@ $manifest = [ordered]@{
     }
     nativeAssemblies = @(
         'Yumlog.Native\Yumlog.Native.dll'
-        'Yumlog.Native.Cli\Yumlog.Native.Cli.dll'
     ) | ForEach-Object {
         $path = Join-Path $stage $_
         [ordered]@{
@@ -144,16 +241,6 @@ $manifest = [ordered]@{
             bytes = (Get-Item -LiteralPath $path).Length
             sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
         }
-    }
-    unifiedHost = [ordered]@{
-        assembly = 'Yumlog.Native\Yumlog.Native.dll'
-        targetFramework = 'net11.0-windows10.0.26100.0'
-        protocolSource = 'apps\Yumlog.Native\Protocols'
-        separateProtocolAssemblies = @()
-        apimPort = 5118
-        transports = @('http', 'activity', 'streamable-mcp-json', 'streamable-mcp-sse', 'stateless-mcp', 'legacy-stdio-compat')
-        providerRoots = @('/ollama', '/omniparser', '/foundry_local')
-        npuUi = '/npu-emulator'
     }
 }
 

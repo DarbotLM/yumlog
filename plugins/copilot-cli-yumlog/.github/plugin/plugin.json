@@ -1,0 +1,6 @@
+{
+  "name": "yumlog",
+  "version": "0.9.6",
+  "description": "Connect GitHub Copilot CLI to the packaged Yumlog.Native Streamable MCP host for local capture, OCR, analysis, APIM, ACP, and agent-plugin capabilities.",
+  "skills": "./skills/"
+}

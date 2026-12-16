@@ -153,7 +153,7 @@ export default function Website() {
             <p>The native Studio in a Windows application package. Check the package identity,
               signature and publisher before installing. Separate suite executables are not included.</p>
             <p className="product-caption">MSIX / {assetSize(currentRelease.msix)} / version {currentRelease.msixVersion}</p>
-            <a className="product-button" href={currentRelease.msix.url}>Download Native Studio</a>
+            <a className="product-button" href={currentRelease.appInstallerUrl}>Install signed Native Studio</a>
             <div className="product-download-meta"><Link to={guide('settings', 'instructions')}>Installation instructions</Link>
               <a href={currentRelease.url}>Release notes</a></div></article>
         </div>

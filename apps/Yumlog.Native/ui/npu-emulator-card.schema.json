@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://darbotlabs.github.io/yumlog/npu-emulator-card.schema.json",
+  "title": "Yumlog NPU Emulator AgentCard",
+  "description": "Studio-style viewport contract for local NPU emulation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "version", "id", "title", "role", "containerType", "description", "state", "models", "traces", "flipcard"],
+  "properties": {
+    "schema": { "const": "https://darbotlabs.github.io/yumlog/npu-emulator-card.schema.json" },
+    "version": { "const": "1.0" },
+    "id": { "const": "yumlog.npu.text-recognizer" },
+    "title": { "const": "NPU TextRecognizer" },
+    "role": { "const": "adaptive-runtime" },
+    "containerType": { "const": "npu-emulator-card" },
+    "description": { "type": "string", "minLength": 1 },
+    "state": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["state", "detail"],
+      "properties": { "state": { "type": "string" }, "detail": { "type": "string" } }
+    },
+    "models": { "type": "array", "items": { "type": "object" } },
+    "traces": { "type": "array", "items": { "type": "object" } },
+    "flipcard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size", "sizes", "front", "back", "tabs"],
+      "properties": {
+        "size": { "enum": ["compact", "studio", "wide"] },
+        "sizes": { "const": ["compact", "studio", "wide"] },
+        "front": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "defaultTab"],
+          "properties": { "title": { "const": "Runtime" }, "defaultTab": { "const": "runtime" } }
+        },
+        "back": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "schema"],
+          "properties": {
+            "title": { "const": "Contract" },
+            "schema": { "const": "https://darbotlabs.github.io/yumlog/npu-emulator-card.schema.json" }
+          }
+        },
+        "tabs": {
+          "type": "array",
+          "minItems": 5,
+          "items": false,
+          "prefixItems": [
+            { "$ref": "#/$defs/tab" },
+            { "$ref": "#/$defs/tab" },
+            { "$ref": "#/$defs/tab" },
+            { "$ref": "#/$defs/tab" },
+            { "$ref": "#/$defs/tab" }
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "tab": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "label", "icon", "role", "actions"],
+      "properties": {
+        "key": { "enum": ["runtime", "recognition", "models", "traces", "settings"] },
+        "label": { "type": "string" },
+        "icon": { "type": "string" },
+        "role": { "type": "string" },
+        "actions": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
+      }
+    }
+  }
+}

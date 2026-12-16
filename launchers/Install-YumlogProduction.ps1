@@ -8,6 +8,24 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Get-ReleasePayloadDigest {
+    param([Parameter(Mandatory)][string]$Path)
+
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try {
+        $buffer = [Collections.Generic.List[byte]]::new()
+        foreach ($file in @(Get-ChildItem -LiteralPath $Path -File -Recurse | Sort-Object FullName)) {
+            $relative = [IO.Path]::GetRelativePath($Path, $file.FullName).Replace('\', '/')
+            $bytes = [Text.Encoding]::UTF8.GetBytes("$relative`0$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant())`n")
+            $buffer.AddRange($bytes)
+        }
+        [Convert]::ToHexString($sha256.ComputeHash($buffer.ToArray())).ToLowerInvariant()
+    } finally {
+        $sha256.Dispose()
+    }
+}
+
 # Inside a checkout the expected version is the repo version; elsewhere the package manifest decides.
 $repoVersion = & (Join-Path $PSScriptRoot 'Get-YumlogVersion.ps1')
 if (-not $ExpectedVersion) { $ExpectedVersion = $repoVersion }
@@ -29,6 +47,10 @@ $PackagePath = (Resolve-Path -LiteralPath $PackagePath).Path.TrimEnd('\')
 # Reject mismatched release bits before replacing an existing installation.
 foreach ($component in @($manifest.components)) {
     if ($component.path -notmatch '^[A-Za-z0-9][A-Za-z0-9.]*\\[A-Za-z0-9][A-Za-z0-9.]*\.exe$') { throw "Invalid release component path: $($component.path)" }
+    if ($component.sha256 -notmatch '^[0-9a-fA-F]{64}$' -or $component.payloadSha256 -notmatch '^[0-9a-fA-F]{64}$' -or
+        $component.payloadFileCount -notmatch '^\d+$') {
+        throw "Invalid release component manifest: $($component.path)"
+    }
     $exe = Join-Path $PackagePath $component.path
     foreach ($path in @($exe, [IO.Path]::ChangeExtension($exe, '.dll'))) {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or [Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion -ne "$($manifest.version).0") {
@@ -38,8 +60,26 @@ foreach ($component in @($manifest.components)) {
     if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $component.sha256) {
         throw "Apphost hash mismatch: $($component.path)"
     }
+    $componentRoot = Split-Path -Parent $exe
+    $files = @(Get-ChildItem -LiteralPath $componentRoot -File -Recurse)
+    if ($files.Count -ne [long]$component.payloadFileCount -or
+        (Get-ReleasePayloadDigest -Path $componentRoot) -ne $component.payloadSha256) {
+        throw "Release payload mismatch: $($component.path)"
+    }
 }
 if (@($manifest.components).Count -eq 0) { throw 'The package manifest has no release components.' }
+foreach ($assembly in @($manifest.nativeAssemblies)) {
+    if ($assembly.path -notmatch '^[A-Za-z0-9][A-Za-z0-9.]*\\[A-Za-z0-9][A-Za-z0-9.]*\.dll$' -or
+        $assembly.sha256 -notmatch '^[0-9a-fA-F]{64}$') {
+        throw "Invalid native assembly manifest: $($assembly.path)"
+    }
+    $path = Join-Path $PackagePath $assembly.path
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $assembly.sha256) {
+        throw "Native assembly hash mismatch: $($assembly.path)"
+    }
+}
+if (@($manifest.nativeAssemblies).Count -eq 0) { throw 'The package manifest has no native assemblies.' }
 
 $Destination = [IO.Path]::GetFullPath($Destination).TrimEnd('\')
 $versionRoot = Join-Path $Destination $manifest.version
@@ -69,6 +109,15 @@ if (Test-Path -LiteralPath $versionRoot) {
     if (-not $Force) {
         throw "Version $($manifest.version) is already installed at $versionRoot. Use -Force to replace it."
     }
+    # Stop any running Yumlog processes rooted in the version being replaced so DLL locks do not fail reinstall.
+    $locking = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -and $_.Path.StartsWith("$versionRoot\", [StringComparison]::OrdinalIgnoreCase) } catch { $false }
+    })
+    foreach ($proc in $locking) {
+        Write-Host "Stopping running Yumlog process $($proc.ProcessName) (PID $($proc.Id)) before replacing $versionRoot..."
+        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    }
+    if ($locking.Count -gt 0) { Start-Sleep -Milliseconds 750 }
     Remove-Item -LiteralPath $versionRoot -Recurse -Force
 }
 
@@ -88,10 +137,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $studioRoot 'Yumlog.Native.Cli.dll')
         if (Test-Path -LiteralPath $stubPath) { Remove-Item -LiteralPath $stubPath -Force }
     }
 }
-# `yumlog` on the user PATH forwards to the real CLI (older packages do not ship the shim).
-$shimPath = Join-Path $versionRoot 'Yumlog.Native.Cli\yumlog.cmd'
-if ((Test-Path -LiteralPath (Join-Path $versionRoot 'Yumlog.Native.Cli\Yumlog.Native.Cli.exe')) -and -not (Test-Path -LiteralPath $shimPath)) {
-    Set-Content -LiteralPath $shimPath -Value "@echo off`r`n`"%~dp0Yumlog.Native.Cli.exe`" %*`r`n" -Encoding ascii -NoNewline
+# `yumlog` on the user PATH forwards to the unified native executable (older packages used Yumlog.Native.Cli).
+$shimPath = Join-Path $studioRoot 'yumlog.cmd'
+if ((Test-Path -LiteralPath (Join-Path $studioRoot 'Yumlog.Native.exe')) -and -not (Test-Path -LiteralPath $shimPath)) {
+    Set-Content -LiteralPath $shimPath -Value "@echo off`r`n`"%~dp0Yumlog.Native.exe`" %*`r`n" -Encoding ascii -NoNewline
 }
 Set-Content -LiteralPath (Join-Path $Destination 'current.txt') -Value $versionRoot -Encoding UTF8
 # Upgrade in place: one installed version only. Remove other version folders
@@ -109,9 +158,12 @@ foreach ($old in $retired) {
     Remove-Item -LiteralPath $old.FullName -Recurse -Force
 }
 
-$cliRoot = Join-Path $versionRoot 'Yumlog.Native.Cli'
+$cliRoot = $studioRoot
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-$retiredCliRoots = @($retired | ForEach-Object { Join-Path $_.FullName 'Yumlog.Native.Cli' })
+$retiredCliRoots = @(
+    Join-Path $versionRoot 'Yumlog.Native.Cli'
+    $retired | ForEach-Object { Join-Path $_.FullName 'Yumlog.Native.Cli'; Join-Path $_.FullName 'Yumlog.Native' }
+)
 $pathEntries = @($userPath -split ';' | Where-Object { $_ -and $retiredCliRoots -notcontains $_ })
 if (-not $NoUserIntegration -and $retiredCliRoots.Count -gt 0 -and $pathEntries -contains $cliRoot) {
     [Environment]::SetEnvironmentVariable('Path', ($pathEntries -join ';'), 'User')
@@ -127,6 +179,10 @@ if (-not $NoUserIntegration) {
     New-Item -ItemType Directory -Path $shortcutDirectory -Force | Out-Null
     $shortcutTargets = @{
         'Yumlog Native' = 'Yumlog.Native\Yumlog.Native.exe'
+        'Paperboy' = 'Yumlog.Native\Yumlog.Native.exe'
+        'Yumlog Widget Studio' = 'Yumlog.Native\Yumlog.Native.exe'
+    }
+    $legacyShortcutTargets = @{
         'Paperboy' = 'Paperboy\Paperboy.exe'
         'Yumlog Widget Studio' = 'Yumlog.WidgetStudio\Yumlog.WidgetStudio.exe'
     }
@@ -142,14 +198,25 @@ if (-not $NoUserIntegration) {
 
     foreach ($shortcut in @(
         @{ Name = 'Yumlog Native'; RelativeTarget = $shortcutTargets['Yumlog Native']; Arguments = '' }
-        @{ Name = 'Paperboy'; RelativeTarget = $shortcutTargets['Paperboy']; Arguments = '' }
-        @{ Name = 'Yumlog Widget Studio'; RelativeTarget = $shortcutTargets['Yumlog Widget Studio']; Arguments = '--help' }
+        @{ Name = 'Paperboy'; RelativeTarget = $shortcutTargets['Paperboy']; Arguments = 'paperboy' }
+        @{ Name = 'Yumlog Widget Studio'; RelativeTarget = $shortcutTargets['Yumlog Widget Studio']; Arguments = 'widget --help' }
     )) {
         $linkPath = Join-Path $shortcutDirectory "$($shortcut.Name) (Portable).lnk"
         $link = $shell.CreateShortcut($linkPath)
         if (Test-Path -LiteralPath $linkPath) {
-            $ownedPattern = '^' + [regex]::Escape("$Destination\") + '\d+\.\d+\.\d+\\' + [regex]::Escape($shortcut.RelativeTarget) + '$'
-            if ($link.TargetPath -notmatch $ownedPattern) {
+            $ownedRelativeTargets = @($shortcut.RelativeTarget)
+            if ($legacyShortcutTargets.ContainsKey($shortcut.Name)) {
+                $ownedRelativeTargets += $legacyShortcutTargets[$shortcut.Name]
+            }
+            $owned = $false
+            foreach ($relativeTarget in $ownedRelativeTargets) {
+                $ownedPattern = '^' + [regex]::Escape("$Destination\") + '\d+\.\d+\.\d+\\' + [regex]::Escape($relativeTarget) + '$'
+                if ($link.TargetPath -match $ownedPattern) {
+                    $owned = $true
+                    break
+                }
+            }
+            if (-not $owned) {
                 Write-Warning "Leaving an unrelated shortcut unchanged: $linkPath"
                 continue
             }
@@ -157,6 +224,7 @@ if (-not $NoUserIntegration) {
         $link.TargetPath = Join-Path $versionRoot $shortcut.RelativeTarget
         $link.Arguments = $shortcut.Arguments
         $link.WorkingDirectory = Split-Path -Parent $link.TargetPath
+        $link.IconLocation = "$($link.TargetPath),0"
         $link.Description = "DarbotLabs $($shortcut.Name) $($manifest.version) (Portable)"
         $link.Save()
     }

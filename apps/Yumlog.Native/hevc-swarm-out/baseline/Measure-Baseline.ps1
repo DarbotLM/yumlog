@@ -10,7 +10,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Exe = "E:\Yumlog\apps\Yumlog.Native.Cli\bin\Debug\net10.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe",
+    [string]$Exe = "E:\Yumlog\apps\Yumlog.Native\Yumlog.Native.Cli\bin\Debug\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe",
     [string]$OutDir = "$PSScriptRoot\artifacts",
     [int]$DurationSec = 10,
     [int]$Fps = 30

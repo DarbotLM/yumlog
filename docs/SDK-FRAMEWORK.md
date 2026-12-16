@@ -7,28 +7,28 @@ title: Yumlog SDK and framework guide
 
 Choose the integration boundary before choosing a library. This repository
 ships Windows executables, file formats, schemas, and a JSON-RPC host. No
-separate `Yumlog.SDK` package is required for these examples. The standalone
-Paperboy application's SDK and widget lifecycle are separate from the
-components maintained here.
+separate `Yumlog.SDK` package is required for these examples. The Paperboy
+runtime is consolidated under `apps\Yumlog.Native` and shares the unified
+.NET 11 build and widget lifecycle.
 
 | Boundary | Use it for | What it does not promise |
 |---|---|---|
-| `Yumlog.Native.Cli` | Capture, record, analyze existing media, inspect extension declarations, produce cited runbooks | A model is not installed or ready merely because it is listed |
+| `Yumlog.Native` | Unified Studio, CLI (capture, record, analyze, extensions, runbooks), and in-process ACP/APIM/MCP (`--service` headless) | A model is not installed or ready merely because it is listed; the local service is not Azure API Management |
 | `.mdkg` and versioned Agent Cards | Exchange evidence and provenance without sharing a working directory | A catalog or generated summary is not a proof of an event |
 | `Paperboy.Mcp` | Discover/call tools, read resources and retrieve prompts | HTTP exposes only a read-only subset of the local stdio tools |
-| `Yumlog.Native --apim` | Inspect ACP catalogs, exchange envelopes, exercise route contracts | The local scaffold is not Azure API Management or an execution backend for every route |
+| `Yumlog.Native.exe` | Studio and in-process ACP/APIM/MCP; `--service` for headless hosting | The local service is not Azure API Management or an execution backend for every route |
 | `Yumlog.WidgetStudio` | Validate, preview and package widget declarations | Previewing or packaging does not install a widget or invoke its capabilities |
 
 ## 1. Discover capabilities without recording anything
 
 From the repository root in PowerShell on Windows, build the CLI with a
-compatible .NET SDK and Windows targeting packs. The output helper derives
+the .NET 11 SDK and Windows targeting packs. The output helper derives
 the target framework and runtime directory from the project:
 
 ```powershell
-dotnet build .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
-$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native.Cli
-$cli = Join-Path $bin 'Yumlog.Native.Cli.exe'
+.\toolbox.ps1 -Step Gate -SkipCargo
+$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Yumlog.Native
+$cli = Join-Path $bin 'Yumlog.Native.exe'
 & $cli extensions validate --dir .\apps\Yumlog.Native\Samples
 & $cli extensions list --dir .\apps\Yumlog.Native\Samples
 & $cli extensions mcp --no-external
@@ -69,7 +69,7 @@ For Agent Card and extension schemas, prefer `resources/list` followed by
 as identifiers; changing a GitHub owner does not change a versioned contract.
 
 When embedding the host in a compatible Windows .NET application, reference
-`apps\Paperboy.Mcp\Paperboy.Mcp.csproj` and use the shared dispatcher. For
+`Yumlog.Native` and use the shared in-process dispatcher. For
 example, this reads schema data without opening a socket:
 
 ```csharp
@@ -94,23 +94,23 @@ JSON objects are the wire contract; no shared assembly is needed.
 ## 4. Author a widget or consume an ACP contract
 
 ```powershell
-$widget = '.\apps\Yumlog.WidgetStudio\Samples\paperboy-capability-mesh.widget.json'
-dotnet run --project .\apps\Yumlog.WidgetStudio -c Release -- validate $widget --json
-dotnet run --project .\apps\Yumlog.WidgetStudio -c Release -- capabilities $widget --json
+$widget = '.\apps\Yumlog.Native\Samples\paperboy-capability-mesh.widget.json'
+yumlog widget validate $widget --json
+yumlog widget capabilities $widget --json
 ```
 
 Check the validation exit code before consuming the index. A `1.0` project
 can still be read; `1.1` adds capability declarations. Package format,
 project schema, and capability contract have independent versions. Use
-the [Widget Studio guide](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.WidgetStudio/README.md)
+the [Widget Studio guide](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/README.md)
 for preview, ZIP export, and compatibility rules.
 
 ACP is a separate surface, not a synonym for MCP. Its default service port
-is `5118`; there is no separate MCP port. The
-[ACP/APIM contract](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/APIM.md)
+is `5118`, not the MCP port `5117`. The
+[ACP/APIM contract](NATIVE-RUNTIME.md)
 documents the resources, tools, prompts, route envelopes, and optional
 key checks. A successful health probe does not establish that a backend is
-available. The [Paperboy component guide](https://github.com/DarbotLM/yumlog/blob/main/apps/Paperboy.Desktop/README.md)
+available. The [Paperboy component guide](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Paperboy.Desktop/README.md)
 describes the separate local bundle and capability invocation contracts.
 
 ## Distribution boundaries

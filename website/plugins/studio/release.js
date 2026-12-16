@@ -46,8 +46,8 @@ async function loadRelease() {
   const checksum = asset(`${zip.name}.sha256`);
   const manifestAsset = asset('release-manifest.json');
   const msixNames = release.assets.map(item => item.name).filter(name =>
-    name.startsWith(`DarbotLabs.Yumlog.Native_${version}.`) && /^\S+_\d+\.\d+\.\d+\.\d+_x64\.msix$/.test(name));
-  if (msixNames.length !== 1) throw new Error('Release requires one version-matched native MSIX.');
+    name.startsWith(`DarbotLabs.Yumlog.Native_${version}.`) && /^\S+_\d+\.\d+\.\d+\.\d+_x64-signed\.msix$/.test(name));
+  if (msixNames.length !== 1) throw new Error('Release requires one version-matched signed native MSIX.');
   const msix = asset(msixNames[0]);
   const verifiedText = async item => {
     const bytes = await readBytes(item.url, 1024 * 1024);

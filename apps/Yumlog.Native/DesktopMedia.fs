@@ -170,7 +170,11 @@ module DesktopMedia =
         |> Seq.filter (fun voice -> voice.Enabled)
         |> Seq.map (fun voice ->
             let info = voice.VoiceInfo
-            {| name = info.Name; locale = info.Culture.DisplayName; description = info.Description |})
+            let culture =
+                match info.Culture with
+                | null -> CultureInfo.InvariantCulture.DisplayName
+                | value -> value.DisplayName
+            {| name = info.Name; locale = culture; description = info.Description |})
         |> Seq.toArray
 
     let speak voice (script: string) (output: string) =

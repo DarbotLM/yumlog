@@ -636,7 +636,7 @@ BeforeAll {
 
         # Prefer a published/installed CLI if the caller provides it.
         # Example:
-        #   $env:YUMLOG_NATIVE_CMD = "E:\Yumlog\apps\Yumlog.Native\bin\Release\net10.0-windows10.0.26100.0\win-x64\Yumlog.Native.exe"
+        #   $env:YUMLOG_NATIVE_CMD = "E:\Yumlog\apps\Yumlog.Native\bin\Release\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.exe"
         $nativeCmd = $env:YUMLOG_NATIVE_CMD
 
         $recordArgs = @(

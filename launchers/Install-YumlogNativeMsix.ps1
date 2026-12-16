@@ -64,17 +64,22 @@ $expectedProductVersion = ([version]$ExpectedVersion).ToString(3)
 $exactPackageVersion = if ($ExpectedVersion -match '^\d+\.\d+\.\d+\.\d+$') { $ExpectedVersion } else { $null }
 
 if (-not $PackagePath) {
-    if ($exactPackageVersion) {
-        $PackagePath = Join-Path $OutputRoot "${packageName}_${exactPackageVersion}_x64.msix"
-    } elseif (Test-Path -LiteralPath $OutputRoot -PathType Container) {
-        $pattern = '^' + [regex]::Escape("${packageName}_${expectedProductVersion}.") + '(\d{1,5})_x64\.msix$'
+    if (Test-Path -LiteralPath $OutputRoot -PathType Container) {
+        $pattern = '^' + [regex]::Escape("${packageName}_${expectedProductVersion}.") + '(\d{1,5})_x64(?:-signed)?\.msix$'
         $candidate = Get-ChildItem -LiteralPath $OutputRoot -File |
-            Where-Object { $_.Name -match $pattern -and [int]$Matches[1] -le 65535 } |
-            Sort-Object { [version](($_.BaseName -split '_')[1]) } -Descending |
+            Where-Object {
+                $_.Name -match $pattern -and [int]$Matches[1] -le 65535 -and
+                    (-not $exactPackageVersion -or ($_.BaseName -split '_')[1] -eq $exactPackageVersion)
+            } |
+            Sort-Object -Property @{ Expression = { [version](($_.BaseName -split '_')[1]) }; Descending = $true },
+                @{ Expression = { $_.BaseName.EndsWith('-signed') }; Descending = $true } |
             Select-Object -First 1
         if ($candidate) { $PackagePath = $candidate.FullName }
     }
-    if (-not $PackagePath) { $PackagePath = Join-Path $OutputRoot "${packageName}_${expectedProductVersion}.0_x64.msix" }
+    if (-not $PackagePath) {
+        $buildVersion = if ($exactPackageVersion) { $exactPackageVersion } else { "${expectedProductVersion}.0" }
+        $PackagePath = Join-Path $OutputRoot "${packageName}_${buildVersion}_x64.msix"
+    }
 }
 
 if (-not (Test-Path -LiteralPath $PackagePath -PathType Leaf) -and $BuildIfMissing -and -not $PSBoundParameters.ContainsKey("PackagePath")) {
@@ -116,7 +121,7 @@ if ($packages.Count -ne 1 -or [version]$packages[0].Version -ne $expectedPackage
 }
 $package = $packages[0]
 Assert-PackageManifest -Manifest (Get-AppxPackageManifest -Package $package.PackageFullName -ErrorAction Stop)
-foreach ($artifact in @("Yumlog.Native.exe", "Yumlog.Native.dll", "Yumlog.Native.Cli.exe", "Yumlog.Native.Cli.dll", "Wingen.Image\wingen.image.exe", "Wingen.Image\wingen.image.dll")) {
+foreach ($artifact in @("Yumlog.Native.exe", "Yumlog.Native.dll")) {
     $path = Join-Path $package.InstallLocation $artifact
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or [Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion -ne "$expectedProductVersion.0") {
         throw "Installed binary is missing or has the wrong version: $path"

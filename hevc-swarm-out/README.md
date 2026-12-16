@@ -103,7 +103,7 @@ documented measurements — regenerating them changes the numbers in the docs.
 Regenerate a runbook with:
 
 ```powershell
-.\apps\Yumlog.Native.Cli\bin\Release\net10.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe `
+.\apps\Yumlog.Native\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe `
   runbook --input hevc-swarm-out\baseline\artifacts\r2-churn2.mdkg `
           --markdown-out hevc-swarm-out\baseline\artifacts\r2-churn2.runbook.md
 ```

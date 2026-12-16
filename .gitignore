@@ -3,21 +3,34 @@ node_modules/
 package-lock.json
 package.json
 playwright.config.ts
-!apps/Yumlog.NpuEmulator/package.json
-!apps/Yumlog.NpuEmulator/package-lock.json
+!apps/Yumlog.Native/package.json
+!apps/Yumlog.Native/package-lock.json
 
 # .NET
 bin/
 obj/
+Debug/
+Release/
 .vs/
 publish/
 dist/
 .dotnet*/
+apps/Yumlog.Native/x64/
+apps/Yumlog.Native/Release/
+apps/Yumlog.Native/Debug/
+apps/Yumlog.Native/project.assets.json
+apps/Yumlog.Native/project.nuget.cache
+apps/Yumlog.Native/*.nuget.dgspec.json
+apps/Yumlog.Native/*.nuget.g.props
+apps/Yumlog.Native/*.nuget.g.targets
 
 # Rust
 target/
 Cargo.lock
-!apps/Yumlog.NpuEmulator/src-tauri/Cargo.lock
+!apps/Yumlog.Native/src-tauri/Cargo.lock
+# Generated schemas are build output in the current and both former Tauri layouts.
+apps/Yumlog.Native/src-tauri/gen/
+apps/Yumlog.Native/Yumlog.NpuEmulator/src-tauri/gen/
 apps/Yumlog.NpuEmulator/src-tauri/gen/
 
 # Playwright
@@ -30,13 +43,7 @@ tests/
 *.log
 ffmpeg_error.log
 ffmpeg_output.log
-.tools/ffmpeg/bin/ffmpeg-*-essentials_build/
-.tools/ffmpeg/bin/*.zip
-# ffmpeg.exe and ffprobe.exe are auto-installed by launchers; never commit binaries
-.tools/ffmpeg/bin/*.exe
-
-# snap binary output (build from snap/ source with: dotnet publish)
-.tools/snap/
+/.tools/ffmpeg/
 
 # Recordings and Captures
 *.mp4
@@ -63,6 +70,7 @@ Thumbs.db
 
 # Temp
 *.tmp
+logs/
 temp/
 temp_*.txt
 tmp-*.txt
@@ -87,8 +95,6 @@ clippyclaw-validation-*/
 # Local speech models (large, fetched by launchers/Install-YumlogVoiceTools.ps1)
 .tools/whisper/
 
-# Studio smoke harness manifest (other package.json files stay ignored)
-!qa/studio-smoke/package.json
 !website/package.json
 !website/package-lock.json
 /website/build/
@@ -97,3 +103,9 @@ clippyclaw-validation-*/
 *.pyc
 /plugins/yumshot/*.egg-info/
 /plugins/yumshot/build/
+
+# Local web bundle, retired packages and runtime state
+/apps/Yumlog.Native/FlowchartUI/
+/.tools/snap/
+/Scratchpad/*.pid
+/purgatory/
