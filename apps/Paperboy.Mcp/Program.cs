@@ -14,7 +14,11 @@ try
 {
     if (http)
     {
-        await PaperboyMcpHttpHost.RunAsync(args, cancellation.Token);
+        const string unifiedEndpoint = "http://127.0.0.1:5118";
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        using var response = await client.GetAsync($"{unifiedEndpoint}/health", cancellation.Token);
+        response.EnsureSuccessStatusCode();
+        Console.Error.WriteLine($"[Paperboy.Mcp] HTTP transports are unified at {unifiedEndpoint}; no separate listener was started.");
         return 0;
     }
 

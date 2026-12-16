@@ -1,7 +1,7 @@
 #requires -Version 7.2
 [CmdletBinding()]
 param(
-    [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj'),
+    [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.Native\Yumlog.Native.fsproj'),
     [string]$BaseUrl = "http://127.0.0.1:5119",
     [string]$ApiKey = "local-roundtrip-key",
     [int]$TimeoutSec = 30,
@@ -52,7 +52,7 @@ if ($LifecycleFixture) {
 
 $uri = [Uri]$BaseUrl
 if (-not $uri.IsLoopback -or $uri.Scheme -ne 'http' -or $uri.AbsolutePath -ne '/' -or $uri.Query -or $uri.Fragment -or $uri.UserInfo) {
-    throw 'BaseUrl must be an HTTP loopback origin, for example http://127.0.0.1:5119.'
+    throw 'BaseUrl must be an HTTP loopback origin, for example http://127.0.0.1:5118.'
 }
 $BaseUrl = $BaseUrl.TrimEnd('/')
 if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains $uri.Port) {
@@ -62,7 +62,7 @@ if ([string]::IsNullOrWhiteSpace($ApiKey)) {
     throw 'ApiKey must not be empty.'
 }
 $projectDirectory = Split-Path -Parent (Resolve-Path -LiteralPath $ProjectPath).Path
-$assemblyPath = Join-Path (& (Join-Path $PSScriptRoot 'Get-YumlogBuildOutput.ps1') -Project (Resolve-Path -LiteralPath $ProjectPath).Path -Configuration Release) 'Yumlog.APIM.Service.dll'
+$assemblyPath = Join-Path (& (Join-Path $PSScriptRoot 'Get-YumlogBuildOutput.ps1') -Project (Resolve-Path -LiteralPath $ProjectPath).Path -Configuration Release) 'Yumlog.Native.dll'
 if (-not (Test-Path -LiteralPath $assemblyPath)) {
     throw "Build the APIM project in Release before running this test: $ProjectPath"
 }
@@ -103,7 +103,7 @@ foreach ($mode in @('normal', 'exit', 'malformed', 'timeout', 'nonreading')) {
     }
 }
 $settings | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $settingsPath
-$releaseVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path (Split-Path $assemblyPath) 'Yumlog.Protocols.dll')).ProductVersion.Split('+')[0]
+$releaseVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($assemblyPath).ProductVersion.Split('+')[0]
 $invalidIds = @(
     @{ name = 'object'; value = @{ invalid = 1 } },
     @{ name = 'array'; value = @('invalid') },
@@ -220,7 +220,7 @@ function Test-ImageWritePolicy([bool]$EnableWrites, [string]$DataDirectory, [int
     $policyStart.CreateNoWindow = $true
     $policyStart.RedirectStandardInput = $true
     $policyStart.WorkingDirectory = $projectDirectory
-    foreach ($arg in @($assemblyPath, '--urls', $policyUrl, '--settings', $settingsPath,
+    foreach ($arg in @($assemblyPath, '--apim', '--urls', $policyUrl, '--settings', $settingsPath,
         '--Service:StopOnStdinClose', 'true', '--Protocols:EnableWrites', $EnableWrites.ToString(),
         '--Protocols:DataDirectory', $DataDirectory, '--WingenImage:EnableProvisioning', 'true')) {
         $policyStart.ArgumentList.Add($arg)
@@ -260,7 +260,7 @@ try {
     $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true
     $start.WorkingDirectory = $projectDirectory
-    foreach ($arg in @($assemblyPath, '--urls', $BaseUrl, '--settings', $settingsPath, '--Service:StopOnStdinClose', 'true')) { $start.ArgumentList.Add($arg) }
+    foreach ($arg in @($assemblyPath, '--apim', '--urls', $BaseUrl, '--settings', $settingsPath, '--Service:StopOnStdinClose', 'true')) { $start.ArgumentList.Add($arg) }
     $process = [Diagnostics.Process]::Start($start)
     $deadline = [DateTimeOffset]::UtcNow.AddSeconds($TimeoutSec)
     $health = $null
@@ -288,6 +288,11 @@ try {
     $prompts = Invoke-RestMethod -Uri "$BaseUrl/acp/prompts" -Headers $headers
     $routes = Invoke-RestMethod -Uri "$BaseUrl/apim/routes" -Headers $headers
     $imageNames = @('wingen.image.status', 'wingen.image.provision', 'wingen.image.analyze', 'wingen.image.describe')
+    $npuNames = @(
+        'yumlog.npu.features', 'yumlog.npu.state', 'yumlog.npu.ensureReady',
+        'yumlog.npu.probe', 'yumlog.npu.models', 'yumlog.npu.traces',
+        'yumlog.npu.recognize'
+    )
     $protocols = Invoke-RestMethod -Uri "$BaseUrl/protocols" -Headers $headers
     Assert-Protocol ($protocols.wingen_image.maxUploadBytes -eq 524288 -and -not $protocols.wingen_image.automaticProvisioning) 'Image protocol discovery or upload limit is incorrect.'
     $imageTools = ((Invoke-Protocol '/mcp' (Rpc 'tools/list')).Content | ConvertFrom-Json).result.tools
@@ -295,6 +300,20 @@ try {
         Assert-Protocol ($imageTools.name -contains $name -and $protocols.wingen_image.operations -contains $name) "Image operation $name is not discoverable."
         Assert-Protocol ($routes.payload.routes.acpTool -contains $name -and $tools.payload.tools.name -contains $name) "Image operation $name is missing from APIM routes/tools."
     }
+    foreach ($name in $npuNames) {
+        Assert-Protocol ($imageTools.name -contains $name -and $routes.payload.routes.acpTool -contains $name) "NPU operation $name is not discoverable through MCP and APIM."
+    }
+    $npuState = ((Invoke-Protocol '/mcp' (Rpc 'tools/call' @{ name = 'yumlog.npu.state'; arguments = @{} })).Content | ConvertFrom-Json).result.content[0].text | ConvertFrom-Json
+    Assert-Protocol ($npuState.name -eq 'TextRecognizer' -and $npuState.target -eq 'npu-emulated-cpu') 'The APIM-owned NPU state contract is incorrect.'
+    foreach ($provider in @('ollama', 'omniparser', 'foundry_local')) {
+        $providerRoot = Invoke-RestMethod -Uri "$BaseUrl/$provider" -Headers $headers
+        Assert-Protocol ($providerRoot.provider -eq $provider -and $providerRoot.root -eq "/$provider") "Provider root /$provider is not APIM-owned."
+    }
+    $activity = Invoke-RestMethod -Method Post -Uri "$BaseUrl/activity" -Headers $headers -ContentType 'application/json' -Body (@{
+        type = 'message'; id = 'activity-1'; channelId = 'test'; from = @{ id = 'client' }; conversation = @{ id = 'local' }
+        channelData = @{ operation = 'yumlog.npu.models'; arguments = @{} }
+    } | ConvertTo-Json -Depth 10 -Compress)
+    Assert-Protocol ($activity.type -eq 'message' -and $activity.replyToId -eq 'activity-1' -and $activity.channelData.result[0].id -eq 'text-recognizer-ocr-v1') 'Activity protocol did not dispatch to the embedded NPU operation.'
     foreach ($transport in @('direct', 'route', 'mcp')) {
         $statusReply = switch ($transport) {
             'direct' { ((Invoke-Protocol '/api/operations/wingen.image.status' @{}).Content | ConvertFrom-Json).result }
@@ -500,11 +519,11 @@ try {
     $sseB = Open-Stream '/sse'
     $endpointA = Read-Event $sseA 'endpoint'
     $endpointB = Read-Event $sseB 'endpoint'
-    Assert-Protocol ($endpointA -ne $endpointB) 'Legacy SSE connections share an endpoint.'
+    Assert-Protocol ($endpointA -ne $endpointB) 'Connection-routed SSE sessions share an endpoint.'
     foreach ($entry in @(@{ endpoint = $endpointA; stream = $sseA }, @{ endpoint = $endpointB; stream = $sseB })) {
-        Invoke-Protocol $entry.endpoint (Rpc 'initialize' @{ protocolVersion = '2024-11-05'; capabilities = @{}; clientInfo = @{ name = 'legacy-only'; version = '1' } } 'legacy-init') @{} 202 | Out-Null
-        $legacyInit = Read-Event $entry.stream 'message' | ConvertFrom-Json
-        Assert-Protocol ($legacyInit.id -eq 'legacy-init' -and $legacyInit.result.protocolVersion -eq '2024-11-05' -and $legacyInit.result.serverInfo.version -eq $releaseVersion) 'Legacy SSE initialize did not preserve the legacy protocol version.'
+        Invoke-Protocol $entry.endpoint (Rpc 'initialize' @{ protocolVersion = '2024-11-05'; capabilities = @{}; clientInfo = @{ name = 'connection-client'; version = '1' } } 'connection-init') @{} 202 | Out-Null
+        $connectionInit = Read-Event $entry.stream 'message' | ConvertFrom-Json
+        Assert-Protocol ($connectionInit.id -eq 'connection-init' -and $connectionInit.result.protocolVersion -eq '2024-11-05' -and $connectionInit.result.serverInfo.version -eq $releaseVersion) 'Connection-routed SSE initialize did not preserve the requested protocol version.'
         Invoke-Protocol $entry.endpoint @{ jsonrpc = '2.0'; method = 'notifications/initialized'; params = @{} } @{} 202 | Out-Null
     }
     foreach ($case in $invalidIds) {
@@ -515,11 +534,11 @@ try {
         Invoke-Protocol $endpointA (Rpc 'unknown' @{} $validId) @{} 202 | Out-Null
         Assert-RpcError (Read-Event $sseA 'message' | ConvertFrom-Json) -32601 $validId
     }
-    $regressions.legacyInitialize20241105 = $true
+    $regressions.connectionInitialize20241105 = $true
     Invoke-Protocol $endpointB (Rpc 'tools/list' @{} 202) @{} 202 | Out-Null
     Invoke-Protocol $endpointA (Rpc 'ping' @{} 101) @{} 202 | Out-Null
-    Assert-Protocol (((Read-Event $sseA 'message') | ConvertFrom-Json).id -eq 101) 'Legacy SSE A received another connection response.'
-    Assert-Protocol (((Read-Event $sseB 'message') | ConvertFrom-Json).id -eq 202) 'Legacy SSE B received another connection response.'
+    Assert-Protocol (((Read-Event $sseA 'message') | ConvertFrom-Json).id -eq 101) 'Connection-routed SSE A received another session response.'
+    Assert-Protocol (((Read-Event $sseB 'message') | ConvertFrom-Json).id -eq 202) 'Connection-routed SSE B received another session response.'
 
     Invoke-Protocol '/acp' (Rpc 'session/new' @{ cwd = $testRoot; mcpServers = @() }) @{} 404 | Out-Null
     $missing = Invoke-Protocol '/acp' (Rpc 'initialize' @{ protocolVersion = 1; _meta = @{ 'yumlog.runtime' = 'missing' } }) @{} 503
@@ -646,7 +665,7 @@ try {
         $stdio.StandardInput.Close()
         Assert-Protocol ($stdio.WaitForExit(10000) -and $stdio.ExitCode -eq 0) 'ACP stdio did not cleanly stop on EOF.'
     } finally { if (-not $stdio.HasExited) { $stdio.Kill($true) }; $stdio.Dispose() }
-    $regressions.invalidIds = @{ transports = @('MCP HTTP', 'legacy SSE', 'ACP HTTP', 'ACP stdio'); types = @($invalidIds.name); cases = 16; errorCode = -32600; errorId = $null; validMethodFailureIdsPreserved = $true }
+    $regressions.invalidIds = @{ transports = @('MCP HTTP', 'connection SSE', 'ACP HTTP', 'ACP stdio'); types = @($invalidIds.name); cases = 16; errorCode = -32600; errorId = $null; validMethodFailureIdsPreserved = $true }
 
     $stdioStart.ArgumentList.Clear()
     foreach ($arg in @($assemblyPath, '--acp', '--runtime', 'normal', '--settings', $settingsPath)) { $stdioStart.ArgumentList.Add($arg) }
@@ -696,7 +715,7 @@ try {
         unauthorizedRejected = $unauthorizedPassed
         mcpJsonAndSse = $true
         statelessNoSession = $true
-        legacySseIsolation = $true
+        connectionSseIsolation = $true
         executablePluginOperation = $true
         acpLocalFixtureOnly = $true
         acpStdioAndHttpLifecycle = $true

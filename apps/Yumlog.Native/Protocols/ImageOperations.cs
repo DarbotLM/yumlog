@@ -134,8 +134,8 @@ internal sealed class ImageOperations(IConfiguration configuration, OperationReg
             throw new ProtocolException(-32004, "WingenImage:LocalModel must identify an installed local, non-cloud model.", 503);
         return new ImageRequest
         {
-            OmniParserEndpoint = Endpoint("OmniParserEndpoint", "http://127.0.0.1:9157"),
-            LocalModelEndpoint = Endpoint("LocalModelEndpoint", "http://127.0.0.1:11434"),
+            OmniParserEndpoint = Endpoint("OmniParserEndpoint", "http://127.0.0.1:5118/omniparser"),
+            LocalModelEndpoint = Endpoint("LocalModelEndpoint", "http://127.0.0.1:5118/ollama"),
             LocalModel = model,
             EnableOmniParser = configuration.GetValue("WingenImage:EnableOmniParser", true),
             EnableLocalReview = configuration.GetValue("WingenImage:EnableLocalReview", true),
@@ -146,10 +146,15 @@ internal sealed class ImageOperations(IConfiguration configuration, OperationReg
     private string Endpoint(string name, string fallback)
     {
         var value = configuration[$"WingenImage:{name}"] ?? fallback;
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "http"
-            || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.AbsolutePath != "/"
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
+            throw new ProtocolException(-32004, $"WingenImage:{name} must be an HTTP loopback IP origin, optionally with the Yumlog facade path, without credentials, query or fragment.", 503);
+        var permittedPath = (name == "OmniParserEndpoint" && uri.AbsolutePath.TrimEnd('/') == "/omniparser")
+            || (name == "LocalModelEndpoint" && uri.AbsolutePath.TrimEnd('/') == "/ollama")
+            || uri.AbsolutePath == "/";
+        if (uri.Scheme != "http"
+            || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || !permittedPath
             || !IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address) || !IPAddress.IsLoopback(address))
-            throw new ProtocolException(-32004, $"WingenImage:{name} must be an HTTP loopback IP origin without credentials, path, query or fragment.", 503);
+            throw new ProtocolException(-32004, $"WingenImage:{name} must be an HTTP loopback IP origin, optionally with the Yumlog facade path, without credentials, query or fragment.", 503);
         return uri.AbsoluteUri.TrimEnd('/');
     }
 

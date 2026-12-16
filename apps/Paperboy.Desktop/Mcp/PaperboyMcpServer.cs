@@ -450,7 +450,7 @@ public static class PaperboyMcpServer
     {
         var sourcePaths = args["sourcePaths"]?.AsArray().Select(v => ValidatePath(v?.GetValue<string>() ?? "", "sourcePaths")).Where(v => !string.IsNullOrWhiteSpace(v)).ToArray()
             ?? throw new ArgumentException("sourcePaths is required.");
-        var endpointText = args["endpoint"]?.GetValue<string>() ?? "http://127.0.0.1:52495/v1";
+        var endpointText = args["endpoint"]?.GetValue<string>() ?? "http://127.0.0.1:5118/foundry_local/v1";
         var model = args["model"]?.GetValue<string>() ?? throw new ArgumentException("model is required.");
         var includeImages = args["includeImageContent"]?.GetValue<bool>() ?? true;
         var sampleVideoFrames = args["sampleVideoFrames"]?.GetValue<bool>() ?? true;
@@ -537,7 +537,7 @@ public static class PaperboyMcpServer
 
     private static void ValidateReadOnlyTagArguments(JsonObject args)
     {
-        var endpointText = args["endpoint"]?.GetValue<string>() ?? "http://127.0.0.1:52495/v1";
+        var endpointText = args["endpoint"]?.GetValue<string>() ?? "http://127.0.0.1:5118/foundry_local/v1";
         if (!Uri.TryCreate(endpointText, UriKind.Absolute, out var endpoint)
             || !endpoint.IsLoopback
             || !string.Equals(endpoint.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
@@ -645,7 +645,7 @@ public static class PaperboyMcpServer
         {
             ["sourcePaths"] = ArrayOf(StringSchema("Files or folders to analyze.")),
             ["model"] = StringSchema("Foundry Local model name."),
-            ["endpoint"] = StringSchema("Foundry Local OpenAI-compatible endpoint. Defaults to http://127.0.0.1:52495/v1."),
+            ["endpoint"] = StringSchema("Foundry Local OpenAI-compatible endpoint. Defaults to http://127.0.0.1:5118/foundry_local/v1."),
             ["includeImageContent"] = BooleanSchema("Send image bytes for supported image files."),
             ["sampleVideoFrames"] = BooleanSchema("Sample a video frame with FFmpeg for video files."),
             ["maxImageBytes"] = IntegerSchema("Maximum image byte size sent inline."),

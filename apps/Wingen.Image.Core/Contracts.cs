@@ -7,8 +7,8 @@ public sealed class ImageRequest
 {
     public string InputPath { get; set; } = "";
     public string? OutputDirectory { get; set; }
-    public string OmniParserEndpoint { get; set; } = "http://127.0.0.1:9157";
-    public string LocalModelEndpoint { get; set; } = "http://127.0.0.1:11434";
+    public string OmniParserEndpoint { get; set; } = "http://127.0.0.1:5118/omniparser";
+    public string LocalModelEndpoint { get; set; } = "http://127.0.0.1:5118/ollama";
     public string LocalModel { get; set; } = "qwen3-vl:2b-instruct";
     public bool EnableOmniParser { get; set; } = true;
     public bool EnableLocalReview { get; set; } = true;

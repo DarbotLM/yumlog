@@ -16,6 +16,7 @@ public sealed class OperationRegistry
     private readonly Func<string, JsonObject, string> getPrompt;
     private readonly JsonNode resources;
     private readonly JsonNode prompts;
+    internal NpuEmulatorService Npu { get; }
 
     public OperationRegistry(IConfiguration configuration, object resources, object prompts,
         Func<string, object> readResource, Func<string, JsonObject, string> getPrompt)
@@ -25,6 +26,7 @@ public sealed class OperationRegistry
         this.prompts = ProtocolJson.Node(prompts);
         this.readResource = readResource;
         this.getPrompt = getPrompt;
+        Npu = new NpuEmulatorService(configuration);
         Add("yumlog.service.status", "Read local service protocol status.", Schema(), (a, c) =>
             Task.FromResult(ProtocolJson.Node(new { status = "ready", service = "yumlog_apim", processId = Environment.ProcessId, utc = DateTimeOffset.UtcNow })));
         Add("yumlog.file.hash", "Compute SHA-256 for a file inside operator-configured allowed roots.", Schema(("path", "string")), HashAsync);
@@ -50,6 +52,22 @@ public sealed class OperationRegistry
             (a, c) => Task.FromResult(JsonNode.Parse(AgentCardCatalog.Default.ToJson())!));
         Add("paperboy.cards.schema", "Read the installed Paperboy Agent Card schema.", Schema(),
             (a, c) => Task.FromResult(JsonNode.Parse(AgentCardCatalog.Default.SchemaJson)!));
+        Add("yumlog.npu.features", "Read NPU emulator features.", Schema(),
+            (a, c) => Task.FromResult(ProtocolJson.Node(Npu.Features())));
+        Add("yumlog.npu.state", "Read the NPU TextRecognizer state.", Schema(),
+            (a, c) => Task.FromResult(ProtocolJson.Node(Npu.State())));
+        Add("yumlog.npu.ensureReady", "Probe and advance NPU emulator provisioning state without downloading a worker.", Schema(),
+            (a, c) => Task.FromResult(ProtocolJson.Node(Npu.EnsureReady())));
+        Add("yumlog.npu.probe", "Probe the local container runtime for the NPU emulator.", Schema(),
+            (a, c) => Task.FromResult(ProtocolJson.Node(Npu.Probe())));
+        Add("yumlog.npu.models", "Read the NPU emulator model catalog.", Schema(),
+            (a, c) => Task.FromResult(ProtocolJson.Node(Npu.Models())));
+        Add("yumlog.npu.traces", "Read the NPU emulator trace journal.", Schema(),
+            (a, c) => Task.FromResult(ProtocolJson.Node(Npu.Traces())));
+        Add("yumlog.npu.recognize", "Run the NPU emulator recognition contract on an image in an allowed root.",
+            Schema(("imagePath", "string"), ("mode", "string"), ("trace", "boolean")),
+            (a, c) => Task.FromResult(ProtocolJson.Node(Npu.Recognize(a.Deserialize<NpuEmulatorService.RecognizeRequest>(ProtocolJson.Options)
+                ?? throw new ProtocolException(-32602, "Invalid NPU recognition request.")))));
         var images = new ImageOperations(configuration, this);
         Add("yumlog.ocr.analyze", "Run shared native-first image OCR on an allowlisted path, with explicit CPU fallback and provider diagnostics. Requires enabled local artifact writes; no OmniParser or model review is requested.",
             Schema(("path", "string")), (a, c) => images.AnalyzeAsync(new JsonObject

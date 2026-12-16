@@ -254,14 +254,21 @@ module DesktopLibrary =
             { Settings = settings; SelectedId = ""; Videos = [||]; Captures = [||]; Projects = [||]; SelectedProjectId = ""
               SelectedSourceId = ""; Sources = [||]; ConnectedLibraries = [||]; LibraryAssets = [||] }
         let normalize (library: Library) =
+            let migrateEndpoint obsolete replacement value =
+                if String.Equals((orEmptyIfNull value).TrimEnd('/'), obsolete, StringComparison.OrdinalIgnoreCase)
+                then replacement else value
             { library with
                 Settings =
                     { library.Settings with
                         ScreenshotDirectory = StudioProfile.migrateScreenshotDirectory folders.Screenshots library.Settings.ScreenshotDirectory
                         OutputDirectory = StudioProfile.migrateOutputDirectory root folders.Documents library.Settings.OutputDirectory
                         ImageAnalysisMode = if String.IsNullOrEmpty library.Settings.ImageAnalysisMode then settings.ImageAnalysisMode else library.Settings.ImageAnalysisMode
-                        OmniParserEndpoint = if String.IsNullOrEmpty library.Settings.OmniParserEndpoint then settings.OmniParserEndpoint else library.Settings.OmniParserEndpoint
-                        LocalVisionEndpoint = if String.IsNullOrEmpty library.Settings.LocalVisionEndpoint then settings.LocalVisionEndpoint else library.Settings.LocalVisionEndpoint
+                        OmniParserEndpoint =
+                            if String.IsNullOrEmpty library.Settings.OmniParserEndpoint then settings.OmniParserEndpoint
+                            else migrateEndpoint "http://127.0.0.1:9157" settings.OmniParserEndpoint library.Settings.OmniParserEndpoint
+                        LocalVisionEndpoint =
+                            if String.IsNullOrEmpty library.Settings.LocalVisionEndpoint then settings.LocalVisionEndpoint
+                            else migrateEndpoint "http://127.0.0.1:11434" settings.LocalVisionEndpoint library.Settings.LocalVisionEndpoint
                         VisionModel = if String.IsNullOrEmpty library.Settings.VisionModel then settings.VisionModel else library.Settings.VisionModel }
                 SelectedProjectId = orEmptyIfNull library.SelectedProjectId
                 SelectedSourceId = orEmptyIfNull library.SelectedSourceId
@@ -781,7 +788,9 @@ module DesktopLibrary =
                     { artifact kind path start duration with SourcePath = item.Asset.Path; SourceSha256 = item.Sha256 })
                 let files =
                     if item.Asset.Kind = "image" then
-                        let cubePath, schemaPath = StudioBitCube.buildVisual item.Asset.Path item.Sha256 output
+                        let cubePath, schemaPath =
+                            StudioBitCube.buildVisualWithVision
+                                item.Asset.Path item.Sha256 output (vision |> Option.map _.Summary)
                         Array.append files
                             ([| plain "bitcube" cubePath; plain "schema" schemaPath |]
                              |> Array.map (fun file -> { file with SourcePath = item.Asset.Path; SourceSha256 = item.Sha256 }))
@@ -1086,7 +1095,11 @@ module DesktopLibrary =
                         { Input = workspace
                           OutDir = output
                           Ffmpeg = state.Settings.FfmpegPath
-                          MaxFiles = maximum }
+                          MaxFiles = maximum
+                          VisionRequest =
+                            if state.Settings.ImageAnalysisMode = "vision" then
+                                Some(StudioVision.request "vision" state.Settings.OmniParserEndpoint state.Settings.LocalVisionEndpoint state.Settings.VisionModel)
+                            else None }
                 data $"Harvest grade {harvest.Grade} ({harvest.AverageGrade:F1}/100): {harvest.Files} files, {harvest.SimilarityGroups} groups." harvest
             | "refreshProfile" -> result (profile.Refresh())
             | "connectProfile" -> result (profile.Connect(get "connectionId", get "wslDistribution"))
@@ -1153,7 +1166,9 @@ module DesktopLibrary =
                     | Some item -> item
                     | None ->
                         let directory = newDirectory (sourceOutput item)
-                        let cube, schema = StudioBitCube.buildVisual item.Asset.Path item.Sha256 directory
+                        let cube, schema =
+                            StudioBitCube.buildVisualWithVision
+                                item.Asset.Path item.Sha256 directory (visionSummary item)
                         let output = plain "bitcube" cube
                         putSource { item with Artifacts = Array.append [| output; plain "schema" schema |] item.Artifacts }
                         output

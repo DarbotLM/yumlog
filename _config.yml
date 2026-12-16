@@ -96,9 +96,9 @@ wiki:
       detail: Paperboy MCP supports stdio, stateless Streamable HTTP and SSE. Agent Plugin 1.0 advertises the local OpenAPI contract. ACP is a separate surface; the public wiki is not any of these endpoints.
       links:
         - title: HTTP host source
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Paperboy.Mcp/PaperboyMcpHttpHost.cs
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/Protocols/ProtocolHost.cs
         - title: ACP / APIM contract
-          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.APIM.Service/README.md
+          url: https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/APIM.md
     - id: widgets
       title: Widgets
       glyph: grid

@@ -21,8 +21,8 @@ it captures frames first, then analyzes them; it is not a background daemon.
 
 ## Build and runtime requirements
 
-The F# project targets **`net10.0-windows10.0.26100.0` / `win-x64`**, uses Windows Forms,
-and references **`Microsoft.WindowsAppSDK.AI` 2.3.4**. Build with the .NET 10 SDK (or a compatible
+The F# project targets **`net11.0-windows10.0.26100.0` / `win-x64`**, uses Windows Forms,
+and references **`Microsoft.WindowsAppSDK.AI` 2.3.4**. Build with the .NET 11 SDK (or a compatible
 newer SDK) and restored Windows targeting packs. Framework-dependent output requires the x64
 .NET 10 runtime **and Windows Desktop runtime**; the Windows App SDK payload does not replace
 those .NET frameworks.
@@ -31,7 +31,7 @@ From the repository root, no installed app alias is needed for discovery:
 
 ```powershell
 dotnet build .\apps\Yumlog.Native\Yumlog.Native.fsproj -c Debug
-$native = '.\apps\Yumlog.Native\bin\Debug\net10.0-windows10.0.26100.0\win-x64\Yumlog.Native.dll'
+$native = '.\apps\Yumlog.Native\bin\Debug\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.dll'
 dotnet $native extensions list --dir .\apps\Yumlog.Native\Samples
 dotnet $native extensions validate --dir .\apps\Yumlog.Native\Samples
 dotnet $native extensions mcp --no-external
@@ -39,7 +39,7 @@ dotnet $native extensions mcp --no-external
 
 ### Package identity and OCR
 
-`Package.appxmanifest` declares `DarbotLabs.Yumlog.Native` version `0.7.2.0`, x64,
+`Package.appxmanifest` declares `DarbotLabs.Yumlog.Native` version `0.7.3.0`, x64,
 `packagedClassicApp` / `mediumIL`, `runFullTrust`, `systemAIModels`, and the `Yumlog.Native.exe`
 execution alias. Its OS declarations are `MinVersion=10.0.22621.0` and
 `MaxVersionTested=10.0.26226.0`; those declarations alone do not guarantee AI availability.

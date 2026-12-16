@@ -26,8 +26,8 @@ Paperboy is Yumlog's lightweight courier layer: it can sample recordings with
 half-step navigation and can pack files into small manifest-backed bundles that
 are easy to copy, attach, or "toss" to another workspace.
 
-Yumlog includes a native Windows APIM service under `apps\Yumlog.APIM.Service`
-with protocol implementations in `apps\Yumlog.Protocols`: executable local
+Yumlog includes the APIM service directly in `apps\Yumlog.Native`
+with protocol implementations embedded in `apps\Yumlog.Native\Protocols`: executable local
 APIM routes, an Agent Client Protocol bridge, Agent Plugin 1.0-compatible
 OpenAPI operations, stateless Streamable HTTP MCP and connection-routed SSE.
 The listener is loopback-only; installed services use an API key and explicit
@@ -57,15 +57,15 @@ Run the examples below from the repository root on Windows.
 
 | Component | Purpose | Documentation |
 |---|---|---|
-| `apps\Yumlog.Native` | F# capture, recording, OCR, MDKG, and extension catalog | [Extension contract](apps/Yumlog.Native/EXTENSIBILITY.md) and [MDKG format](apps/Yumlog.Native/hevc-swarm-out/MDKG-SPEC.md) |
+| `apps\Yumlog.Native` | Unified Studio, F# capture, OCR, MDKG, APIM host, and embedded NPU emulator source | [Extension contract](apps/Yumlog.Native/EXTENSIBILITY.md), [APIM guide](apps/Yumlog.Native/APIM.md), and [NPU emulator](apps/Yumlog.Native/NpuEmulator/README.md) |
 | `apps\Paperboy.Desktop` | WPF bundle UI, model manager, live tile, tray, and capability catalog | [Paperboy guide](apps/Paperboy.Desktop/README.md) |
 | `apps\Paperboy.Mcp` | Paperboy stdio MCP host | [MCP configuration](apps/Paperboy.Desktop/README.md) |
-| `apps\Yumlog.APIM.Service`, `apps\Yumlog.Protocols` | Windows service with ACP, APIM, plugin and MCP transports | [Service guide](apps/Yumlog.APIM.Service/README.md) |
+| `apps\Yumlog.Native` | Unified .NET 11 app and Windows service with Activity, APIM, plugin, MCP, NPU, and provider roots | [Service guide](apps/Yumlog.Native/APIM.md) |
 | `apps\Yumlog.WidgetStudio` | Widget manifest validation, HTML preview, and package export | [Widget Studio guide](apps/Yumlog.WidgetStudio/README.md) |
 | `Skills`, `launchers`, `snap` | PowerShell utilities, packaging/service launchers, and fast screenshot executable | [Development guide](Tasklist.md) |
 
-Use the .NET SDK versions required by the component projects: Paperboy, APIM,
-and Widget Studio select .NET 10 or 11 from the active SDK, while Yumlog.Native targets .NET 10 with
+Use the .NET SDK versions required by the component projects: Paperboy and
+Widget Studio select .NET 10 or 11 from the active SDK, while the unified Yumlog.Native app targets .NET 11 with
 Windows 11 24H2 projections. Install matching runtimes for framework-dependent
 execution, including the Windows Desktop runtime for Paperboy Desktop and
 Yumlog.Native.
@@ -126,7 +126,7 @@ unchanged and may provision when explicitly invoked with OCR.
 
 #### Using Yumlog Studio
 
-Launch the native desktop UI on Windows with the .NET 10 SDK and Microsoft Edge
+Launch the native desktop UI on Windows with the .NET 11 SDK and Microsoft Edge
 WebView2 Runtime.
 
 ```powershell
@@ -269,35 +269,23 @@ certificate trusted by the installing machine; the build does not change trust.
 
 #### Agent client protocol and Agent Plugin 1.0
 
-Paperboy exposes MCP over stdio NDJSON (with legacy `Content-Length`
-compatibility) and a read-only subset through a loopback HTTP host:
-
-```powershell
-$bin = .\launchers\Get-YumlogBuildOutput.ps1 -Project Paperboy.Mcp
-& (Join-Path $bin 'Paperboy.Mcp.exe') --http
-```
-
-The installed Paperboy UI can start and stop this host from **APIM Surface**.
-It publishes:
+Yumlog.Native owns the recommended HTTP transports on one APIM origin:
 
 | Surface | URL |
 |---|---|
-| Stateless / streamable MCP | `http://127.0.0.1:5117/mcp` |
-| Legacy MCP SSE | `http://127.0.0.1:5117/sse` |
-| Legacy POST endpoint | `http://127.0.0.1:5117/message?sessionId=...` |
-| Agent Plugin 1.0 | `http://127.0.0.1:5117/.well-known/ai-plugin.json` |
-| OpenAPI | `http://127.0.0.1:5117/openapi.json` |
-| Read-only tagging pipeline | `http://127.0.0.1:5117/api/tag` |
+| Stateless / streamable MCP | `http://127.0.0.1:5118/mcp` |
+| Streamable MCP SSE | `http://127.0.0.1:5118/mcp` |
+| Legacy MCP SSE | `http://127.0.0.1:5118/sse` |
+| Legacy POST endpoint | `http://127.0.0.1:5118/message?sessionId=...` |
+| Agent Plugin 1.0 | `http://127.0.0.1:5118/.well-known/ai-plugin.json` |
+| OpenAPI | `http://127.0.0.1:5118/openapi.json` |
+| Activity protocol | `http://127.0.0.1:5118/activity` |
+| NPU emulator UI | `http://127.0.0.1:5118/npu-emulator` |
 
-The HTTP catalog is intentionally read-only: it exposes cards, discovery,
-bundle inspection, and Foundry analysis, but not model downloads, model
-mutation, bundle writes, or arbitrary extension execution. Tag requests accept
-only paths under Yumlog/Studio storage or roots listed in
-`YUMLOG_AGENT_ALLOWED_ROOTS`, and only a loopback HTTP Foundry endpoint.
-
-The installed app connects selected payload paths by passing its allowed roots
-to the child host. The current pipeline computes hashes and Foundry tags,
-classifications, and summaries. Image bytes are supported; video uses one
+Paperboy's stdio MCP process remains compatibility-only; its former port 5117
+HTTP listener is not started. The unified host publishes concrete APIM tools,
+APIM routes, MCP resources, and Activity message dispatch through one
+authenticated loopback origin. Mutating operations remain operator-gated.
 sampled frame. Audio, speech transcription, and document-body grounding remain
 explicit capability/model requirements rather than silently inferred output.
 
@@ -308,7 +296,7 @@ The runnable binary is built from `apps\Yumlog.Native.Cli`. The `apps\Yumlog.Nat
 ```powershell
 # Build the native CLI
 dotnet build .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
-$exe = ".\apps\Yumlog.Native.Cli\bin\Release\net10.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
+$exe = ".\apps\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
 
 # Capture a fast all-monitor screenshot sequence
 & $exe capture --out-dir .\screenshots --duration 1
@@ -404,22 +392,17 @@ old pass count. Rebuild before treating `selftest` output as current.
 
 The format is independent of MP4 and can be embedded as a `mett` timed-metadata track or stored as a standalone `.mdkg` sidecar. See `apps/Yumlog.Native/hevc-swarm-out/MDKG-SPEC.md` for the full byte-layout specification.
 
-#### NPU Emulator Container app
+#### NPU Emulator
 
-`apps\Yumlog.NpuEmulator` is the Rust/Tauri host for Yumlog's adaptive NPU-emulation runtime. It models the hard parts of Windows AI `systemAIModels`-style execution directly: feature readiness, model provisioning, container worker state, CPU-native emulated NPU execution targets, and trace capture for repeatable ground-truth analysis.
+`apps\Yumlog.Native\NpuEmulator` is same-origin web UI and runtime state owned by
+the unified APIM process. It exposes feature readiness, model provisioning,
+container worker state, `npu-emulated-cpu`, and trace capture through
+Streamable MCP on port 5118. No Rust/Tauri process, stdio bridge, or extra
+listener is required.
 
-```powershell
-cd apps\Yumlog.NpuEmulator
-npm install
-npm run tauri dev
-
-# Rust-only validation
-cd src-tauri
-cargo test
-cargo check
-```
-
-The first implementation exposes Tauri commands for `TextRecognizer`-style state, provisioning, model inventory, trace journal, container runtime probing, and recognition request acceptance. The next integration step is a local HTTP or named-pipe bridge so `Yumlog.Native.Cli` can call the emulator through a first-class `--ocr npu-emulator` mode.
+After the service starts, open the emulator with
+`Yumlog.Native.exe --npu-emulator` or browse to
+`http://127.0.0.1:5118/npu-emulator`.
 The MSIX launcher requires Windows SDK `makeappx.exe` and rebuilds the package
 layout under the specified output root, including native/CLI payloads, configuration,
 FFmpeg and FFprobe runtime files. **Omitting `-NoSign` creates/reuses a
@@ -433,9 +416,9 @@ before running install or OCR helpers.
 
 ```powershell
 # Build the APIM service
-dotnet build .\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
+dotnet build .\apps\Yumlog.Native\Yumlog.Native.fsproj -c Release
 
-# Run a temporary local round-trip validation on http://127.0.0.1:5119
+# Run a temporary local round-trip validation on the unified http://127.0.0.1:5118 port
 .\launchers\Test-YumlogAPIMRoundTrip.ps1
 
 # Install/start/stop as a Windows Service from an elevated PowerShell session
@@ -464,7 +447,7 @@ mode exposes ACP stdio. Runtime sign-in is never inferred or started automatical
 The existing `/acp/resources`, `/acp/tools`, `/acp/prompts` envelopes remain
 available and are distinct from Agent Client Protocol. Plugin discovery is
 available at `/agent-plugin/v1` and `/.well-known/ai-plugin.json`, with
-OpenAPI at `/openapi.json`. The [service guide](apps/Yumlog.APIM.Service/README.md)
+OpenAPI at `/openapi.json`. The [service guide](apps/Yumlog.Native/APIM.md)
 details runtime configuration, permissions and Windows installation.
 
 
@@ -739,9 +722,10 @@ darbot.yumlog/
 ├── apps/
 │   ├── Paperboy.Desktop/
 │   ├── Paperboy.Mcp/
-│   ├── Yumlog.APIM.Service/
 │   ├── Yumlog.WidgetStudio/
 │   ├── Yumlog.Native/            # F# implementation library
+│   │   ├── ApimHost.fs           # APIM/ACP/MCP service mode
+│   │   ├── NpuEmulator/          # Rust/Tauri NPU emulator
 │   │   ├── WgcCapture.fs         # Windows Graphics Capture
 │   │   ├── NvencHevc.fs          # NVENC HEVC encoder
 │   │   ├── X265Encoder.fs        # x265 software fallback
@@ -753,7 +737,6 @@ darbot.yumlog/
 │   │   └── hevc-swarm-out/       # MDKG-SPEC.md, challenge reviews (see its README)
 ├── hevc-swarm-out/               # CDP harnesses + recording artifacts (see its README)
 │   ├── Yumlog.Native.Cli/        # runnable CLI entry point
-│   ├── Yumlog.NpuEmulator/       # Rust/Tauri NPU-emulation runtime
 │   ├── Paperboy.Desktop/
 │   └── Paperboy.Mcp/
 ├── docs/

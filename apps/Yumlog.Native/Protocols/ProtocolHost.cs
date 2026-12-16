@@ -28,7 +28,7 @@ public sealed class ProtocolHost
     private readonly OperationRegistry operations;
     private readonly AcpBridge bridge;
     private static readonly string[] McpVersions = ["2025-06-18", "2025-03-26"];
-    private static readonly string[] LegacyMcpVersions = ["2024-11-05", .. McpVersions];
+    private static readonly string[] ConnectionMcpVersions = ["2024-11-05", .. McpVersions];
 
     private ProtocolHost(WebApplication app, OperationRegistry operations)
     {
@@ -68,9 +68,10 @@ public sealed class ProtocolHost
         app.MapPost("/mcp", (HttpContext context) => host.McpAsync(context));
         app.MapGet("/mcp", () => Results.StatusCode(405));
         app.MapDelete("/mcp", () => Results.StatusCode(405));
-        app.MapGet("/sse", (HttpContext context) => host.LegacyStreamAsync(context));
-        app.MapPost("/message", (Delegate)host.LegacyPostAsync);
+        app.MapGet("/sse", (HttpContext context) => host.ConnectionStreamAsync(context));
+        app.MapPost("/message", (Delegate)host.ConnectionPostAsync);
         app.MapPost("/acp", (HttpContext context) => host.AcpAsync(context));
+        app.MapPost("/activity", (HttpContext context) => host.ActivityAsync(context));
         app.MapDelete("/acp", (Delegate)host.CloseAcpAsync);
         app.MapGet("/acp/events", (HttpContext context) => host.AcpStreamAsync(context));
         app.MapGet("/protocols", () => Results.Json(new
@@ -78,15 +79,33 @@ public sealed class ProtocolHost
             yumlog_acp = new { protocol = "Agent Client Protocol", protocolVersion = 1, stdio = "--acp --runtime NAME", httpBridge = "/acp", events = "/acp/events", connectionHeader = "X-Yumlog-ACP-Connection", defaultPermission = "deny", configuredRuntimes = app.Configuration.GetSection("Acp:Runtimes").GetChildren().Select(s => s.Key) },
             yumlog_apim = new { routes = "/apim/routes", invocation = "/apim/routes/invoke", tools = operations.Tools() },
             yumlog_plugin = new { manifest = "/.well-known/ai-plugin.json", schema = "OpenAI plugin manifest v1 compatibility", openapi = "/openapi.json" },
+            yumlog_activity = new { endpoint = "/activity", transport = "http", operationBinding = "channelData.operation", argumentBinding = "channelData.arguments", responseType = "message" },
+            unified_backends = new object[]
+            {
+                new { name = "foundry_local", root = "/foundry_local", health = "/foundry_local/_yumlog/health" },
+                new { name = "ollama", root = "/ollama", health = "/ollama/_yumlog/health" },
+                new { name = "omniparser", root = "/omniparser", health = "/omniparser/_yumlog/health" },
+                new { name = "flowchart", root = "/flowchart", health = "/flowchart/api/runtime-config" },
+                new { name = "memlm", root = "/memlm", health = "/memlm/health/live" }
+            },
+            local_surfaces = new object[]
+            {
+                new { name = "flowchart", root = "/flowchart", api = "/flowchart/api", health = "/flowchart/api/runtime-config" },
+                new { name = "memlm", root = "/memlm", swagger = "/memlm/swagger/index.html", health = "/memlm/health/ready" }
+            },
             wingen_image = new { operations = new[] { "wingen.image.status", "wingen.image.provision", "wingen.image.analyze", "wingen.image.describe" }, runtime = "Wingen.Image.Core", providers = "Windows native APIs and operator-configured loopback services only", automaticProvisioning = false, maxUploadBytes = ImageOperations.MaxUploadBytes, maxFileBytes = ImageOperations.MaxFileBytes, resultContract = "executed means invoked; inspect result.status, providers and native diagnostics, including partial or blocked outcomes" },
-            mcp = new { protocolVersions = McpVersions, stateless = "/mcp", responseFormats = new[] { "application/json", "text/event-stream" }, legacySse = "/sse", legacyMessage = "/message", legacyProtocolVersions = LegacyMcpVersions, requiresSessionId = false },
-            legacy = "The /acp/resources, /acp/tools and /acp/prompts envelopes are retained legacy Adaptive Context APIs, not Agent Client Protocol."
+            mcp = new { protocolVersions = McpVersions, stateless = "/mcp", responseFormats = new[] { "application/json", "text/event-stream" }, connectionSse = "/sse", connectionMessage = "/message", connectionProtocolVersions = ConnectionMcpVersions, requiresSessionId = false },
+            adaptive_context = "The /acp/resources, /acp/tools and /acp/prompts envelopes are Adaptive Context APIs and are distinct from Agent Client Protocol."
         }));
         app.MapGet("/.well-known/ai-plugin.json", (HttpContext ctx) => Results.Json(host.Plugin(ctx)));
         app.MapGet("/agent-plugin/v1", (HttpContext ctx) => Results.Json(host.Plugin(ctx)));
         app.MapGet("/openapi.json", (HttpContext ctx) => Results.Json(host.OpenApi(ctx)));
         app.MapGet("/plugin/logo.svg", () => Results.Text("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\"><rect width=\"64\" height=\"64\" rx=\"8\" fill=\"#184848\"/><text x=\"16\" y=\"46\" fill=\"white\" font-size=\"42\">Y</text></svg>", "image/svg+xml"));
         app.MapGet("/plugin/legal", () => Results.Text("Yumlog local API. Operations run as the configured Windows service account. Only use with trusted local clients. Repository license: https://github.com/DarbotLM/yumlog ."));
+        app.MapGet("/npu-emulator", () => NpuUiFile("index.html", "text/html"));
+        app.MapGet("/npu-emulator/index.html", () => NpuUiFile("index.html", "text/html"));
+        app.MapGet("/npu-emulator/main.js", () => NpuUiFile("main.js", "text/javascript"));
+        app.MapGet("/npu-emulator/styles.css", () => NpuUiFile("styles.css", "text/css"));
         app.MapPost("/api/operations/{name}", async (HttpContext ctx, string name) =>
         {
             var args = await ReadAsync(ctx);
@@ -124,9 +143,16 @@ public sealed class ProtocolHost
             return;
         }
         var path = ctx.Request.Path.Value ?? "";
-        var publicPath = path is "/" or "/health" or "/ready" or "/readiness" or "/version" or "/.well-known/ai-plugin.json" or "/agent-plugin/v1" or "/openapi.json" or "/plugin/logo.svg" or "/plugin/legal";
-        var legacyPost = ctx.Request.Method == "POST" && path is "/acp/resources/read" or "/acp/tools/call" or "/acp/prompts/get" or "/apim/routes/invoke";
-        if (!publicPath && !legacyPost && !Authorized(ctx))
+        var providerPath = path.StartsWith("/omniparser", StringComparison.Ordinal)
+            || path.StartsWith("/ollama", StringComparison.Ordinal)
+            || path.StartsWith("/foundry_local", StringComparison.Ordinal);
+        var publicPath = providerPath || LocalWebSurfaceProxy.IsPublicPath(path)
+            || path is "/" or "/health" or "/ready" or "/readiness" or "/version"
+            or "/.well-known/ai-plugin.json" or "/agent-plugin/v1" or "/openapi.json" or "/plugin/logo.svg"
+            or "/plugin/legal" or "/npu-emulator" or "/npu-emulator/index.html"
+            or "/npu-emulator/main.js" or "/npu-emulator/styles.css";
+        var adaptivePost = ctx.Request.Method == "POST" && path is "/acp/resources/read" or "/acp/tools/call" or "/acp/prompts/get" or "/apim/routes/invoke";
+        if (!publicPath && !adaptivePost && !Authorized(ctx))
         {
             ctx.Response.StatusCode = 401;
             await ctx.Response.WriteAsJsonAsync(new { error = "unauthorized" }, ctx.RequestAborted);
@@ -150,6 +176,51 @@ public sealed class ProtocolHost
         using var reader = new StreamReader(ctx.Request.Body, new UTF8Encoding(false, true));
         try { return ProtocolJson.Parse(await reader.ReadToEndAsync(ctx.RequestAborted)); }
         catch (DecoderFallbackException) { throw new ProtocolException(-32700, "Invalid UTF-8 request body."); }
+    }
+
+    private async Task ActivityAsync(HttpContext ctx)
+    {
+        var activity = await ReadAsync(ctx);
+        if (ProtocolJson.Text(activity, "type") != "message")
+            throw new ProtocolException(-32602, "Only message activities can invoke Yumlog operations.");
+        var channelData = ProtocolJson.Object(activity, "channelData");
+        var operation = ProtocolJson.Text(channelData, "operation");
+        var arguments = ProtocolJson.Object(channelData, "arguments");
+        var result = await operations.InvokeAsync(operation, arguments, ctx.RequestAborted);
+        var response = new JsonObject
+        {
+            ["type"] = "message",
+            ["id"] = Guid.NewGuid().ToString("N"),
+            ["timestamp"] = DateTimeOffset.UtcNow,
+            ["serviceUrl"] = $"{ctx.Request.Scheme}://{ctx.Request.Host}",
+            ["channelId"] = activity["channelId"]?.DeepClone() ?? "directline",
+            ["from"] = new JsonObject { ["id"] = "yumlog-native", ["name"] = "Yumlog" },
+            ["recipient"] = activity["from"]?.DeepClone(),
+            ["conversation"] = activity["conversation"]?.DeepClone(),
+            ["replyToId"] = activity["id"]?.DeepClone(),
+            ["text"] = JsonSerializer.Serialize(
+                new
+                {
+                    operation,
+                    executed = true,
+                    status = OperationRegistry.ExecutionStatus(result),
+                    result
+                }),
+            ["channelData"] = new JsonObject
+            {
+                ["operation"] = operation,
+                ["result"] = result.DeepClone()
+            }
+        };
+        await ctx.Response.WriteAsJsonAsync(response, ctx.RequestAborted);
+    }
+
+    private static IResult NpuUiFile(string name, string contentType)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "NpuEmulator", "ui", name);
+        return File.Exists(path)
+            ? Results.File(path, contentType)
+            : Results.NotFound(new { error = "npu-emulator-ui-missing", path });
     }
     private static string? Negotiate(HttpRequest request)
     {
@@ -195,7 +266,7 @@ public sealed class ProtocolHost
         }
         else await ctx.Response.WriteAsJsonAsync(response, ctx.RequestAborted);
     }
-    private async Task<JsonObject?> McpDispatchAsync(JsonObject request, CancellationToken token, bool legacy = false)
+    private async Task<JsonObject?> McpDispatchAsync(JsonObject request, CancellationToken token, bool connectionRouted = false)
     {
         if (!request.ContainsKey("id")) return null;
         var args = ProtocolJson.Object(request, "params");
@@ -204,7 +275,7 @@ public sealed class ProtocolHost
         {
             case "initialize":
                 var version = ProtocolJson.Text(args, "protocolVersion");
-                var supported = legacy ? LegacyMcpVersions : McpVersions;
+                var supported = connectionRouted ? ConnectionMcpVersions : McpVersions;
                 result = ProtocolJson.Node(new
                 {
                     protocolVersion = supported.Contains(version) ? version : supported[0],
@@ -236,7 +307,7 @@ public sealed class ProtocolHost
         }
         return ProtocolJson.Result(request["id"], result);
     }
-    private async Task LegacyStreamAsync(HttpContext ctx)
+    private async Task ConnectionStreamAsync(HttpContext ctx)
     {
         if (Negotiate(ctx.Request) != "text/event-stream") { ctx.Response.StatusCode = 406; return; }
         string id;
@@ -250,16 +321,16 @@ public sealed class ProtocolHost
         try { await PumpAsync(ctx, stream, $"/message?sessionId={id}"); }
         finally { streams.TryRemove(id, out _); stream.Channel.Writer.TryComplete(); }
     }
-    private async Task<IResult> LegacyPostAsync(HttpContext ctx)
+    private async Task<IResult> ConnectionPostAsync(HttpContext ctx)
     {
-        if (!streams.TryGetValue(ctx.Request.Query["sessionId"].ToString(), out var stream)) throw new ProtocolException(-32002, "Unknown legacy SSE connection.", 404);
+        if (!streams.TryGetValue(ctx.Request.Query["sessionId"].ToString(), out var stream)) throw new ProtocolException(-32002, "Unknown connection-routed SSE session.", 404);
         JsonObject? request = null;
         JsonObject? response;
         try
         {
             request = await ReadAsync(ctx);
             ProtocolJson.ValidateRequest(request);
-            response = await McpDispatchAsync(request, ctx.RequestAborted, legacy: true);
+            response = await McpDispatchAsync(request, ctx.RequestAborted, connectionRouted: true);
         }
         catch (Exception ex) when (ex is ProtocolException or JsonException)
         {

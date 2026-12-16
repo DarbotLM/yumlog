@@ -104,11 +104,9 @@ function Invoke-Uprev {
     $projects = @(
         'apps\Paperboy.Desktop\Paperboy.Desktop.csproj'
         'apps\Paperboy.Mcp\Paperboy.Mcp.csproj'
-        'apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj'
-        'apps\Yumlog.Protocols\Yumlog.Protocols.csproj'
+        'apps\Yumlog.Native\Yumlog.Native.fsproj'
         'apps\Wingen.Image.Core\Wingen.Image.Core.csproj'
         'apps\wingen.image\wingen.image.csproj'
-        'apps\Yumlog.Native\Yumlog.Native.fsproj'
         'apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj'
         'apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj'
     )
@@ -125,15 +123,6 @@ function Invoke-Uprev {
         $t = $t.Replace("root[`"version`"] = `"$old`";", "root[`"version`"] = `"$new`";")
         $t.Replace("Paperboy v$old", "Paperboy v$new")
     }
-    Update-File 'apps\Yumlog.NpuEmulator\package.json' { param($t) [regex]::Replace($t, "(?m)^(  `"version`": `")$o`"", "`${1}$new`"") }
-    Update-File 'apps\Yumlog.NpuEmulator\package-lock.json' {
-        param($t)
-        $t = [regex]::Replace($t, "(?m)^(  `"version`": `")$o`"", "`${1}$new`"", 1)
-        [regex]::Replace($t, "(?s)(`"packages`": \{\s*`"`": \{.*?`"version`": `")$o`"", "`${1}$new`"", 1)
-    }
-    Update-File 'apps\Yumlog.NpuEmulator\src-tauri\Cargo.toml' { param($t) [regex]::Replace($t, "(?m)^version = `"$o`"", "version = `"$new`"", 1) }
-    Update-File 'apps\Yumlog.NpuEmulator\src-tauri\Cargo.lock' { param($t) [regex]::Replace($t, "(name = `"yumlog-npu-emulator`"\r?\nversion = `")$o`"", "`${1}$new`"") }
-    Update-File 'apps\Yumlog.NpuEmulator\src-tauri\tauri.conf.json' { param($t) [regex]::Replace($t, "(`"version`": `")$o`"", "`${1}$new`"", 1) }
     # Package, archive and shortcut names come from launchers\Get-YumlogVersion.ps1, so the launchers need no edit.
     Update-File 'apps\Yumlog.Native\EXTENSIBILITY.md' { param($t) $t.Replace("``$old.0``", "``$new.0``") }
     Update-File 'apps\Paperboy.Desktop\README.md' { param($t) $t.Replace("**$old**", "**$new**") }
@@ -177,7 +166,6 @@ function Invoke-Gate {
             "Pester passed=$($result.PassedCount) failed=$($result.FailedCount)"
             if ($result.FailedCount -gt 0 -or $result.PassedCount -eq 0) { $global:LASTEXITCODE = 1 }
         }
-        Invoke-Checked 'APIM build' { dotnet build .\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release --nologo -v q }
         Invoke-Checked 'APIM contracts' { .\launchers\Test-YumlogAPIMRoundTrip.ps1 }
         Invoke-Checked 'WidgetStudio self-test' { dotnet run --project .\apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj -c Release -- self-test }
         Invoke-Checked 'Native extension, MDKG and handoff contracts' {
@@ -199,21 +187,6 @@ function Invoke-Gate {
             Remove-Item -LiteralPath $smoke -Recurse -Force -ErrorAction SilentlyContinue
             try { .\launchers\Test-YumlogStudioSmoke.ps1 -OutputRoot $smoke -SkipUi:$SkipStudioUi }
             finally { Remove-Item -LiteralPath $smoke -Recurse -Force -ErrorAction SilentlyContinue }
-        }
-        if (-not $SkipCargo) {
-            Import-MsvcEnvironment
-            Invoke-Checked 'NPU emulator npm dependencies' { npm ci --prefix apps/Yumlog.NpuEmulator --ignore-scripts --no-audit --no-fund }
-            Invoke-Checked 'NPU emulator cargo check' {
-                cargo check --locked --manifest-path apps/Yumlog.NpuEmulator/src-tauri/Cargo.toml
-                # cargo tree below resets LASTEXITCODE, so a failed check must stop here.
-                if ($LASTEXITCODE -ne 0) { throw "cargo check failed with exit code $LASTEXITCODE." }
-                $graph = cargo tree --locked --manifest-path apps/Yumlog.NpuEmulator/src-tauri/Cargo.toml -i glib --target all
-                if ($LASTEXITCODE -ne 0 -or ($graph -join [Environment]::NewLine) -match 'glib v0\.(?:[0-9]|1[0-9])\.') { throw "Vulnerable glib graph detected." }
-                $randGraph = cargo tree --locked --manifest-path apps/Yumlog.NpuEmulator/src-tauri/Cargo.toml -d --target all
-                if (($randGraph -join [Environment]::NewLine) -match 'rand v0\.7\.') { throw "Vulnerable rand graph detected." }
-            }
-            Invoke-Checked 'NPU emulator cargo test' { cargo test --locked --manifest-path apps/Yumlog.NpuEmulator/src-tauri/Cargo.toml }
-            Invoke-Checked 'NPU emulator executable' { npm run --prefix apps/Yumlog.NpuEmulator tauri -- build --ci --no-bundle }
         }
     } finally { Pop-Location }
     Write-Log 'Gate passed.'

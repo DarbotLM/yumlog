@@ -2,11 +2,11 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <Version>0.7.2</Version>
-    <AssemblyVersion>0.7.2.0</AssemblyVersion>
-    <FileVersion>0.7.2.0</FileVersion>
+    <Version>0.7.3</Version>
+    <AssemblyVersion>0.7.3.0</AssemblyVersion>
+    <FileVersion>0.7.3.0</FileVersion>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
     <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
@@ -19,6 +19,7 @@
     <WarningsAsErrors>FS3261;FS3262;FS3264;FS3265</WarningsAsErrors>
     <Optimize>true</Optimize>
     <Deterministic>true</Deterministic>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <Authors>Darbot Labs</Authors>
     <Description>Native .NET F# screen capture, recording, analysis, and follow-me orchestration for Yumlog.</Description>
     <YumlogNativePackageDir>$(MSBuildProjectDirectory)\..\..\dist\Yumlog.Native\</YumlogNativePackageDir>
@@ -41,10 +42,53 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Version="0.15.1" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
     <PackageReference Include="System.Speech" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.0" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\Paperboy.Bundles\Paperboy.Bundles.csproj" />
     <ProjectReference Include="..\Wingen.Image.Core\Wingen.Image.Core.csproj" />
     <ProjectReference Include="..\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <ItemGroup>
+    <YumlogProtocolCSharp Include="Protocols\*.cs" />
+    <YumlogProtocolCSharp Include="..\Paperboy.Desktop\Cards\AgentCardCatalog.cs" Link="Protocols\AgentCardCatalog.cs" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <YumlogProtocolDirectory>$(MSBuildProjectDirectory)\obj\$(Configuration)\$(TargetFramework)\$(RuntimeIdentifier)</YumlogProtocolDirectory>
+    <YumlogProtocolAssembly>$(YumlogProtocolDirectory)\Yumlog.Native.Protocols.dll</YumlogProtocolAssembly>
+    <OtherFlags>$(OtherFlags) --staticlink:Yumlog.Native.Protocols</OtherFlags>
+  </PropertyGroup>
+
+  <Target
+    Name="CompileYumlogProtocols"
+    BeforeTargets="CoreCompile"
+    DependsOnTargets="ResolveReferences"
+    Inputs="@(YumlogProtocolCSharp);$(MSBuildAllProjects)"
+    Outputs="$(YumlogProtocolAssembly)">
+    <MakeDir Directories="$(YumlogProtocolDirectory)" />
+    <Csc
+      Sources="@(YumlogProtocolCSharp)"
+      References="@(ReferencePathWithRefAssemblies)"
+      OutputAssembly="$(YumlogProtocolAssembly)"
+      TargetType="Library"
+      LangVersion="$(LangVersion)"
+      Nullable="enable"
+      Optimize="$(Optimize)"
+      Deterministic="$(Deterministic)"
+      TreatWarningsAsErrors="$(TreatWarningsAsErrors)"
+      WarningLevel="$(WarningLevel)"
+      NoConfig="true" />
+    <ItemGroup>
+      <ReferencePathWithRefAssemblies Include="$(YumlogProtocolAssembly)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="VerifyEmbeddedYumlogProtocols" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error
+      Condition="Exists('$(TargetDir)Yumlog.Native.Protocols.dll') or Exists('$(TargetDir)Yumlog.Protocols.dll')"
+      Text="Protocol implementation must be embedded in Yumlog.Native.dll; a separate protocol DLL was found." />
+  </Target>
 
   <ItemGroup>
     <Content Include="Assets\yumlog_agent_cards.json">
@@ -68,8 +112,13 @@
     <Compile Include="StudioAgentVoices.fs" />
     <Compile Include="DesktopLibrary.fs" />
     <Compile Include="NativeUi.fs" />
+    <Compile Include="ApimHost.fs" />
     <Compile Include="Program.fs" />
     <Content Include="Studio\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="FlowchartUI\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="NpuEmulator\ui\**\*" Link="NpuEmulator\ui\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The WebView2 package adds its WPF adapter even for WinForms hosts. -->

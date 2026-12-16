@@ -28,7 +28,7 @@
       "title": "Foundry Local model inventory",
       "description": "List models served by the local Foundry Local OpenAI-compatible endpoint.",
       "transport": "http",
-      "url": "http://127.0.0.1:52495/v1/models",
+      "url": "http://127.0.0.1:5118/foundry_local/v1/models",
       "method": "GET",
       "timeoutSeconds": 5,
       "tags": ["foundry-local", "health", "models"],

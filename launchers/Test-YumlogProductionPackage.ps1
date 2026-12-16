@@ -17,7 +17,7 @@ function Assert-ReleasePayload {
     $requiredComponents = @(
         'Yumlog.Native\Yumlog.Native.exe', 'Yumlog.Native.Cli\Yumlog.Native.Cli.exe',
         'Paperboy\Paperboy.exe', 'Paperboy.Mcp\Paperboy.Mcp.exe',
-        'Yumlog.APIM.Service\Yumlog.APIM.Service.exe', 'Yumlog.WidgetStudio\Yumlog.WidgetStudio.exe',
+        'Yumlog.WidgetStudio\Yumlog.WidgetStudio.exe',
         'wingen.image\wingen.image.exe'
     )
     $componentPaths = @($release.components | ForEach-Object { $_.path })
@@ -75,6 +75,19 @@ function Assert-ReleasePayload {
             throw "Native assembly hash mismatch: $($assembly.path)"
         }
     }
+    if ($release.unifiedHost.assembly -ne 'Yumlog.Native\Yumlog.Native.dll' -or
+        $release.unifiedHost.targetFramework -ne 'net11.0-windows10.0.26100.0' -or
+        $release.unifiedHost.apimPort -ne 5118 -or
+        @($release.unifiedHost.separateProtocolAssemblies).Count -ne 0) {
+        throw "Release manifest does not prove the 0.7.3 unified .NET 11 host contract."
+    }
+    $legacyProtocolDlls = @(
+        Get-ChildItem -LiteralPath $Root -Recurse -File |
+            Where-Object Name -in @('Yumlog.Protocols.dll', 'Yumlog.Native.Protocols.dll')
+    )
+    if ($legacyProtocolDlls.Count -ne 0) {
+        throw "Production payload must not publish a separate protocol assembly: $($legacyProtocolDlls.FullName -join ', ')"
+    }
 }
 
 function Assert-CliVersion {
@@ -128,6 +141,11 @@ foreach ($artifact in @('Yumlog.Native.dll', 'Yumlog.Native.exe', 'Yumlog.Native
     if (-not (Test-Path -LiteralPath (Join-Path $PackagePath "$component\$artifact"))) {
         throw "Package is missing required artifact $component\$artifact."
     }
+    foreach ($artifact in @('index.html', 'main.js', 'styles.css')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $PackagePath "Yumlog.Native\NpuEmulator\ui\$artifact"))) {
+            throw "Unified NPU emulator UI is missing from Yumlog.Native: $artifact"
+        }
+    }
 }
 
 $stub = Join-Path $PackagePath 'Yumlog.Native\Yumlog.Native.Cli.exe'
@@ -136,6 +154,10 @@ if ((Test-Path -LiteralPath $stub) -and -not (Test-Path -LiteralPath (Join-Path 
 }
 $shim = Join-Path $PackagePath 'Yumlog.Native.Cli\yumlog.cmd'
 Assert-CliVersion -Path $shim -Version $ExpectedVersion
+$nativeDeps = Get-Content -LiteralPath (Join-Path $PackagePath 'Yumlog.Native\Yumlog.Native.deps.json') -Raw
+if ($nativeDeps -match 'Yumlog\.Protocols|Yumlog\.Native\.Protocols') {
+    throw 'Yumlog.Native dependency manifest still references a separate protocol assembly.'
+}
 
 $cli = Join-Path $PackagePath 'Yumlog.Native.Cli\Yumlog.Native.Cli.exe'
 $selftest = & $cli selftest 2>&1

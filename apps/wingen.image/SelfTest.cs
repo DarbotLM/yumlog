@@ -68,7 +68,7 @@ internal static class SelfTest
                     normalized.GetPixel(0, 0).ToArgb() == Color.Red.ToArgb() &&
                     normalized.GetPixel(8, 8).ToArgb() == Color.Blue.ToArgb());
             });
-            Check("valid-loopback", () => Assert(Safety.Endpoint("http://127.0.0.1:9157").IsLoopback && Safety.Endpoint("http://[::1]:11434").IsLoopback));
+            Check("valid-loopback", () => Assert(Safety.Endpoint("http://127.0.0.1:5118/omniparser").IsLoopback && Safety.Endpoint("http://[::1]:5118/ollama").IsLoopback));
             foreach (string endpoint in new[] { "https://example.com", "http://example.com", "http://localhost:9157", "http://127.0.0.1:9157/parse", "http://user:pass@127.0.0.1", "http://127.0.0.1?x=1", "http://192.168.1.1" })
                 Check("refuse-endpoint-" + endpoint, () => Refuses(() => Safety.Endpoint(endpoint)));
             Check("refuse-cloud-model", () => Refuses(() => Safety.ValidateRequest(new() { LocalModel = "some-model:cloud" })));

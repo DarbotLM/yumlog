@@ -22,10 +22,15 @@ internal static class Safety
     {
         if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
             || uri.Scheme != "http" || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0
-            || uri.AbsolutePath != "/" || !IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address)
+            || uri.AbsolutePath.TrimEnd('/') is not ("" or "/omniparser" or "/ollama")
+            || !IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address)
             || !IPAddress.IsLoopback(address))
-            throw new ArgumentException("Endpoints must be plain HTTP loopback IP origins (e.g. http://127.0.0.1:11434); DNS names, credentials, paths and redirects are not accepted.");
-        return uri;
+            throw new ArgumentException("Endpoints must be HTTP loopback IP origins, optionally using the Yumlog /omniparser or /ollama facade path; DNS names, credentials, other paths and redirects are not accepted.");
+        var builder = new UriBuilder(uri)
+        {
+            Path = uri.AbsolutePath.TrimEnd('/') + "/"
+        };
+        return builder.Uri;
     }
 
     internal static void ValidateRequest(ImageRequest request)

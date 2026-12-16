@@ -56,7 +56,14 @@ module Program =
                     { Input = input
                       OutDir = outDir
                       Ffmpeg = ffmpeg
-                      MaxFiles = maxFiles }
+                      MaxFiles = maxFiles
+                      VisionRequest =
+                        Some(
+                            StudioVision.request
+                                "vision"
+                                StudioVision.defaultOmniParserEndpoint
+                                StudioVision.defaultLocalVisionEndpoint
+                                StudioVision.defaultModel) }
             writeJson result
             if result.Failed > 0 then 1 else 0
         | Readiness mode ->

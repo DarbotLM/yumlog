@@ -31,8 +31,8 @@ internal static class Program
                 {
                     InputPath = options.GetValueOrDefault("--input", ""),
                     OutputDirectory = options.GetValueOrDefault("--out"),
-                    OmniParserEndpoint = options.GetValueOrDefault("--omniparser", "http://127.0.0.1:9157"),
-                    LocalModelEndpoint = options.GetValueOrDefault("--local-endpoint", "http://127.0.0.1:11434"),
+                    OmniParserEndpoint = options.GetValueOrDefault("--omniparser", "http://127.0.0.1:5118/omniparser"),
+                    LocalModelEndpoint = options.GetValueOrDefault("--local-endpoint", "http://127.0.0.1:5118/ollama"),
                     LocalModel = options.GetValueOrDefault("--local-model", "qwen3-vl:2b-instruct"),
                     EnableOmniParser = !options.ContainsKey("--no-omni"),
                     EnableLocalReview = !options.ContainsKey("--no-review"),

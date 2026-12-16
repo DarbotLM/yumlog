@@ -8,18 +8,19 @@ title: Agent Plugin 1.0 and MCP
 For cross-platform window attachments, see the [Yumshot installation and usage guide](https://github.com/DarbotLM/yumlog/blob/main/plugins/yumshot/README.md).
 Paperboy's extension catalog advertises its launch command as `yumlog.yumshot.mcp`.
 
-One Windows executable, `Paperboy.Mcp`, exposes several interfaces. Use
-stdio for a trusted local subprocess, stateless Streamable HTTP for a new
-HTTP client, and legacy SSE only for a client that needs it. The public
-GitHub Pages URL is **not** a host for any of these interfaces.
+`Yumlog.Native.exe` is the recommended agent transport host. New integrations
+use stateless Streamable HTTP on port 5118, with SSE negotiation for streaming
+and Activity messages for agent-to-agent delivery. `Paperboy.Mcp` stdio remains
+compatibility-only for older local subprocess clients. The public GitHub Pages
+URL is **not** a host for any of these interfaces.
 
 The .NET Windows **Yumlog APIM Service** additionally hosts `yumlog_apim`,
 `yumlog_acp` and `yumlog_plugin` on `http://127.0.0.1:5118`. It exposes
 `POST /mcp` for stateless JSON/SSE, `/sse` for connection-routed SSE, and the
 same v1-compatible plugin/OpenAPI discovery paths. Its operation registry and
-authentication are independent of Paperboy's port 5117 host. `GET /mcp` returns
+authentication are owned by Yumlog Native on port 5118. `GET /mcp` returns
 405 because the service does not maintain an MCP notification session.
-Use `/protocols` and the [service guide](../apps/Yumlog.APIM.Service/README.md)
+Use `/protocols` and the [service guide](../apps/Yumlog.Native/APIM.md)
 for the ACP stdio bridge, runtime allowlists, API key and Windows installation.
 The following Paperboy examples and capabilities remain unchanged.
 
@@ -27,8 +28,9 @@ The following Paperboy examples and capabilities remain unchanged.
 |---|---|---|
 | Agent Plugin 1.0 | `GET /.well-known/ai-plugin.json` or `GET /agent-plugin/v1`, then follow `api.url` to `/openapi.json` | Local v1 manifest and OpenAPI 3.1; not a remote plugin marketplace |
 | Streamable HTTP | `POST /mcp`, `Content-Type: application/json` | Independent requests; no session creation, cookies, or `Mcp-Session-Id` required |
-| SSE over Streamable HTTP | `POST /mcp` accepting `text/event-stream`; optional `GET /mcp` for a keepalive stream | POST responses belong to the POST; the separate GET is not a mailbox or resumable event log |
+| SSE over Streamable HTTP | `POST /mcp` accepting `text/event-stream` | POST responses stream as SSE events and require no session creation |
 | Legacy HTTP + SSE | `GET /sse`, then POST JSON-RPC to the URL in its `endpoint` event | A temporary channel per connection; responses arrive as `message` events on that connection |
+| Activity protocol | `POST /activity` with `channelData.operation` and `channelData.arguments` | One Activity message in, one message Activity reply out |
 | stdio | Launch `Paperboy.Mcp.exe --ndjson` | One JSON-RPC object per UTF-8 line; no HTTP listener |
 
 Plugin version `1.0`, OpenAPI version `3.1.0`, and MCP protocol dates are
@@ -39,7 +41,7 @@ Send the negotiated value in `MCP-Protocol-Version` on subsequent `/mcp`
 requests. This host accepts a missing header for compatibility; an unsupported
 value is HTTP `400`.
 
-## Start with stdio
+## Compatibility: stdio
 
 The following discovery-only example runs from the repository root. It does
 not bind a port, call Foundry, or read a recording:
@@ -63,9 +65,10 @@ framing convention.
 
 ## HTTP client sequence
 
-An operator who chooses HTTP starts the same executable with `--http`. Its
-default base is `http://127.0.0.1:5117`. It must remain local; no API key
-is advertised by the plugin manifest. Do not expose it through a reverse
+Start the unified host with `Yumlog.Native.exe --apim`, or install the Yumlog
+APIM Windows Service. Its default base is `http://127.0.0.1:5118`. It must
+remain local; bearer-key authentication is advertised by the plugin manifest.
+Do not expose it through a reverse
 proxy or point a cloud plugin installer at it. A client without a browser
 `Origin` is accepted; if a browser supplies one, it must match the request
 origin. Foreign origins are rejected with `403`.
@@ -127,5 +130,5 @@ queue can return `503` after 15 seconds; some earlier replies in a batch may
 already have been queued. Do not replay the entire batch blindly.
 
 [SDK and framework guide](SDK-FRAMEWORK.md) ·
-[HTTP implementation](https://github.com/DarbotLM/yumlog/blob/main/apps/Paperboy.Mcp/PaperboyMcpHttpHost.cs) ·
+[Unified APIM implementation](apps/Yumlog.Native/Protocols/ProtocolHost.cs) ·
 [Shared dispatcher and tool schemas](https://github.com/DarbotLM/yumlog/blob/main/apps/Paperboy.Desktop/Mcp/PaperboyMcpServer.cs)

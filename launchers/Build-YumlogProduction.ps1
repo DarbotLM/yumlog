@@ -62,7 +62,6 @@ foreach ($artifact in @('Yumlog.Native.dll', 'Yumlog.Native.exe')) {
 }
 Publish-Component -Project (Join-Path $repoRoot 'apps\Paperboy.Desktop\Paperboy.Desktop.csproj') -Name 'Paperboy'
 Publish-Component -Project (Join-Path $repoRoot 'apps\Paperboy.Mcp\Paperboy.Mcp.csproj') -Name 'Paperboy.Mcp'
-Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj') -Name 'Yumlog.APIM.Service'
 Publish-Component -Project (Join-Path $repoRoot 'apps\Yumlog.WidgetStudio\Yumlog.WidgetStudio.csproj') -Name 'Yumlog.WidgetStudio'
 Publish-Component -Project (Join-Path $repoRoot 'apps\wingen.image\wingen.image.csproj') -Name 'wingen.image'
 
@@ -111,7 +110,6 @@ $exes = @(
     'Yumlog.Native.Cli\Yumlog.Native.Cli.exe'
     'Paperboy\Paperboy.exe'
     'Paperboy.Mcp\Paperboy.Mcp.exe'
-    'Yumlog.APIM.Service\Yumlog.APIM.Service.exe'
     'Yumlog.WidgetStudio\Yumlog.WidgetStudio.exe'
     'wingen.image\wingen.image.exe'
 )
@@ -146,6 +144,16 @@ $manifest = [ordered]@{
             bytes = (Get-Item -LiteralPath $path).Length
             sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
         }
+    }
+    unifiedHost = [ordered]@{
+        assembly = 'Yumlog.Native\Yumlog.Native.dll'
+        targetFramework = 'net11.0-windows10.0.26100.0'
+        protocolSource = 'apps\Yumlog.Native\Protocols'
+        separateProtocolAssemblies = @()
+        apimPort = 5118
+        transports = @('http', 'activity', 'streamable-mcp-json', 'streamable-mcp-sse', 'stateless-mcp', 'legacy-stdio-compat')
+        providerRoots = @('/ollama', '/omniparser', '/foundry_local')
+        npuUi = '/npu-emulator'
     }
 }
 

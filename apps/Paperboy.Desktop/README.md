@@ -2,7 +2,7 @@
 
 Paperboy Desktop is a Windows-native .NET 11 WPF app for creating and handling
 lightweight `.paperboy.zip` bundles. Desktop and the companion MCP host are
-version **0.7.2**.
+version **0.7.3**.
 
 ## Features
 
@@ -31,7 +31,7 @@ version **0.7.2**.
 ## Requirements and architecture
 
 - Build on Windows with .NET SDK 10.0.4xx or 11. The shared project props select
-  `net10.0-windows` or `net11.0-windows`. Framework-dependent desktop output
+  `net11.0-windows`. Self-contained desktop output
   needs the matching Windows Desktop runtime; the MCP project references both
   Windows Desktop and ASP.NET Core.
 - The desktop uses WPF plus Windows Forms `NotifyIcon`; it does not depend on
@@ -157,12 +157,12 @@ active MCP-to-APIM forwarding channel.
 
 The **APIM Surface** button opens a WPF control-plane layer for the local
 Paperboy gateway contract. It includes the default local endpoint
-`http://127.0.0.1:8787/paperboy`, APIM route contracts, current and planned ACP
+`http://127.0.0.1:5118`, APIM route contracts, current and planned ACP
 resource URIs, MCP bridge status, Foundry Local `/v1/models` health probing,
 Yumlog.Native OCR bridge readiness, and a copyable route manifest.
 
-The HTTP gateway scaffold is implemented separately in
-`apps\Yumlog.APIM.Service`; the desktop does not host it. Tool forwarding and
+The HTTP gateway scaffold is hosted by `Yumlog.Native.exe --apim` under
+`apps\Yumlog.Native`; the desktop does not host it. Tool forwarding and
 route execution remain placeholders (`forwarded: false` / `executed: false`).
 **Start**, **Stop**, and **Restart** delegate to
 `launchers\Start-YumlogAPIMService.ps1` and
@@ -174,7 +174,7 @@ capability endpoints, not the desktop's `:8787/paperboy` route layout. Its
 ACP/APIM routes support optional API-key authentication; the desktop health
 probes do not attach authentication headers. Starting that host alone therefore
 does not connect the displayed Paperboy routes or make `/paperboy/status`
-available. See [the APIM service README](../Yumlog.APIM.Service/README.md) for
+available. See [the Yumlog Native APIM guide](../Yumlog.Native/APIM.md) for
 its actual routes and configuration.
 
 Desktop validation probes the configured gateway `/status` and Foundry
@@ -203,7 +203,7 @@ files and Windows service state, not end-to-end health.
 Paperboy expects a running Foundry Local OpenAI-compatible endpoint such as:
 
 ```text
-http://127.0.0.1:52495/v1
+http://127.0.0.1:5118/foundry_local/v1
 ```
 
 Supported pipeline behavior:

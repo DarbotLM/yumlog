@@ -36,8 +36,8 @@ $smoke = Join-Path $bin 'StudioSmoke.exe'
 if ($LASTEXITCODE -ne 0) { throw "Studio native smoke failed (exit $LASTEXITCODE)." }
 
 # Reflection assertions extend the native contract without replacing the user's smoke host.
-# PowerShell 7.6+ uses .NET 10 and can load the same assembly as the .NET 10 smoke process.
-if ([Environment]::Version.Major -ge 10) {
+# Only an .NET 11 PowerShell host can load the unified .NET 11 native assembly.
+if ([Environment]::Version.Major -ge 11) {
     $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $bin 'Yumlog.Native.dll'))
     $flags = [Reflection.BindingFlags]'Public,NonPublic,Instance,Static'
     $workspaceType = $assembly.GetType('Yumlog.Native.DesktopLibrary+Workspace', $true)
@@ -149,7 +149,7 @@ if ([Environment]::Version.Major -ge 10) {
     Assert-Profile ($initial.settings.imageAnalysisMode -eq 'ocr') 'Isolated workspaces must default to OCR-only without local-model calls.'
     Assert-Profile ($visionType.GetMethod('defaultMode', $flags).Invoke($null, @('windows')) -eq 'vision') 'Real Windows profiles must default to vision.'
     Assert-Profile ($visionType.GetMethod('defaultMode', $flags).Invoke($null, @('onedrive')) -eq 'vision') 'Real OneDrive profiles must default to vision.'
-    Assert-Profile ($initial.settings.omniParserEndpoint -eq 'http://127.0.0.1:9157' -and $initial.settings.localVisionEndpoint -eq 'http://127.0.0.1:11434' -and $initial.settings.visionModel -eq 'qwen3-vl:2b-instruct') 'Vision defaults must select the explicit non-thinking local model.'
+    Assert-Profile ($initial.settings.omniParserEndpoint -eq 'http://127.0.0.1:5118/omniparser' -and $initial.settings.localVisionEndpoint -eq 'http://127.0.0.1:5118/ollama' -and $initial.settings.visionModel -eq 'qwen3-vl:2b-instruct') 'Vision defaults must use the Yumlog APIM facades and explicit non-thinking local model.'
     $beforeStatusFiles = @(Get-ChildItem -LiteralPath $librariesRoot -File -Recurse).FullName -join '|'
     $visionStatus = (Invoke-LibraryCommand $libraries 'visionStatus').data
     Assert-Profile ($visionStatus.schema -eq 'urn:wingen.image:status:v1' -and -not $visionStatus.provisioningAttempted) 'Vision status did not return the SDK readiness receipt.'
@@ -176,6 +176,9 @@ if ([Environment]::Version.Major -ge 10) {
     Invoke-LibraryCommand $libraries 'saveSettings' @{ outputDirectory = $documents } | Out-Null
     $settingsCheck = (Get-ProfileState $libraries).settings
     Assert-Profile ($settingsCheck.imageAnalysisMode -eq 'vision' -and $settingsCheck.visionModel -eq 'qwen3-vl:2b' -and $settingsCheck.ffmpegPath -eq $FfmpegPath) 'Saving old settings fields discarded the new settings or configured executable.'
+    Invoke-LibraryCommand $libraries 'saveSettings' @{ omniParserEndpoint = 'http://127.0.0.1:9157'; localVisionEndpoint = 'http://127.0.0.1:11434' } | Out-Null
+    $migratedSettings = (Get-ProfileState ($constructor.Invoke([object[]]@($librariesRoot)))).settings
+    Assert-Profile ($migratedSettings.omniParserEndpoint -eq 'http://127.0.0.1:5118/omniparser' -and $migratedSettings.localVisionEndpoint -eq 'http://127.0.0.1:5118/ollama') 'Direct legacy provider defaults were not migrated to the Yumlog APIM facades.'
     foreach ($invalid in @(
         @{ imageAnalysisMode = 'automatic' }, @{ imageAnalysisMode = $null },
         @{ omniParserEndpoint = 'http://example.com:9157' }, @{ omniParserEndpoint = 'http://localhost:9157' },
@@ -439,6 +442,38 @@ if ([Environment]::Version.Major -ge 10) {
     Assert-Profile ($indexed.Status -eq $receipt.status -and $indexed.OcrCharacters -eq $receipt.ocr.text.Length) 'SDK status or authoritative OCR count was overwritten.'
     $summary = $sdkAnalysis.Summary.GetRawText() | ConvertFrom-Json -Depth 100
     Assert-Profile ($null -eq $summary.atlas.cells -and $summary.atlas.cellCount -gt 0 -and $summary.analysisPath) 'Snapshot vision summary duplicated the full pixel atlas or lost its receipt reference.'
+    $bitcubeType = $assembly.GetType('Yumlog.Native.StudioBitCube', $true)
+    $buildVisualWithVision = $bitcubeType.GetMethod('buildVisualWithVision', $flags)
+    $omniFixturePath = Join-Path $OutputRoot 'omni-bitcube-fixture.json'
+    @{
+        tags = @(
+            @{
+                id = 'omni-fixture-region'
+                label = 'Open button'
+                role = 'button'
+                bounds = @{ x = 0.0; y = 0.0; width = 32.0; height = 24.0 }
+                observations = @(
+                    @{
+                        id = 'omni-fixture-observation'
+                        source = 'omniparser'
+                        label = 'Open button'
+                        role = 'button'
+                        score = $null
+                        model = $null
+                    }
+                )
+            }
+        )
+    } | ConvertTo-Json -Depth 20 -Compress | Set-Content -LiteralPath $omniFixturePath -NoNewline
+    $omniSummaryDoc = [System.Text.Json.JsonDocument]::Parse([IO.File]::ReadAllText($omniFixturePath))
+    $omniOption = $buildVisualWithVision.GetParameters()[3].ParameterType.GetMethod('Some').Invoke($null, @($omniSummaryDoc.RootElement))
+    try {
+        $omniCubeOutput = Join-Path $OutputRoot 'omni-bitcube-contract'
+        $omniCube = $buildVisualWithVision.Invoke($null, @($sdkImage, $sdkHash, $omniCubeOutput, $omniOption))
+        $omniCubeJson = Get-Content -Raw -LiteralPath $omniCube.Item1 | ConvertFrom-Json -Depth 100
+    } finally { $omniSummaryDoc.Dispose() }
+    Assert-Profile ($omniCubeJson.layers.omniparser.status -eq 'observed' -and $omniCubeJson.layers.omniparser.regionCount -eq 1) 'Visual bitcube discarded the OmniParser receipt layer.'
+    Assert-Profile (@($omniCubeJson.points_preview | Where-Object { @($_.omniRegionIds).Count -gt 0 }).Count -gt 0) 'Visual bitcube samples do not retain OmniParser region intersections for bounding-box rendering.'
     $schema = Get-Content -Raw -LiteralPath (Join-Path $repo 'apps\Yumlog.Native\Studio\paperboy-source-card.schema.json') | ConvertFrom-Json -AsHashtable
     $summarySchema = @{ '$schema' = $schema.'$schema'; '$defs' = $schema.'$defs'; '$ref' = '#/$defs/vision' } | ConvertTo-Json -Depth 100
     Assert-Profile (($summary | ConvertTo-Json -Depth 100 -Compress | Test-Json -Schema $summarySchema)) 'Vision summary violates the source-card schema.'
@@ -490,7 +525,7 @@ if ([Environment]::Version.Major -ge 10) {
     Assert-Profile ($null -eq $invalidVision.selectedSource.vision -and $null -eq $invalidVision.photoAnalysis[0].vision -and $invalidVision.artifacts.Count -eq 0) 'Source changes did not invalidate persisted vision evidence.'
     Write-Host 'Vision contract passed (defaults, validation, migration, no-provisioning readiness, authoritative SDK OCR, null unmeasured confidence, receipt/tag layers, cache persistence, source hashes and cache policy).'
 } else {
-    Write-Warning 'Additional in-process profile contract assertions require PowerShell 7.6+ (.NET 10). Native smoke and CLI selftests remain available.'
+    Write-Warning 'Additional in-process profile contract assertions require a PowerShell host on .NET 11. Native smoke and CLI selftests remain available.'
 }
 
 if ($SkipUi) { Write-Host 'Studio native smoke passed (UI pass skipped).'; return }

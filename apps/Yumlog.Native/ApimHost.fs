@@ -1,7 +1,10 @@
-namespace Yumlog.APIM.Service
+namespace Yumlog.Native
 
 open System
+open System.Collections.Generic
 open System.IO
+open System.Net
+open System.Net.Http
 open System.Reflection
 open System.Runtime.InteropServices
 open System.Runtime.Versioning
@@ -18,7 +21,195 @@ open Microsoft.Extensions.Hosting
 open Microsoft.Extensions.Hosting.WindowsServices
 open Microsoft.Extensions.Logging
 open Microsoft.Extensions.Logging.Console
+open Microsoft.Extensions.Primitives
 open Yumlog.Protocols
+
+module private BackendProviderProxy =
+    type private Backend =
+        { Name: string
+          Mount: string
+          ConfigurationKey: string
+          DefaultOrigin: string
+          HealthPath: string }
+
+    let private timeout = TimeSpan.FromMinutes(3.0)
+    let private healthTimeout = TimeSpan.FromSeconds(5.0)
+    let private hopByHop =
+        HashSet<string>(
+            [| "connection"; "keep-alive"; "proxy-authenticate"; "proxy-authorization"
+               "te"; "trailer"; "transfer-encoding"; "upgrade" |],
+            StringComparer.OrdinalIgnoreCase)
+    let private backends =
+        [| { Name = "foundry_local"
+             Mount = "/foundry_local"
+             ConfigurationKey = "Backends:FoundryLocal:Origin"
+             DefaultOrigin = "http://127.0.0.1:52495"
+             HealthPath = "/v1/models" }
+           { Name = "ollama"
+             Mount = "/ollama"
+             ConfigurationKey = "Backends:Ollama:Origin"
+             DefaultOrigin = "http://127.0.0.1:11434"
+             HealthPath = "/api/version" }
+           { Name = "omniparser"
+             Mount = "/omniparser"
+             ConfigurationKey = "Backends:OmniParser:Origin"
+             DefaultOrigin = "http://127.0.0.1:8000"
+             HealthPath = "/openapi.json" } |]
+
+    let private handler =
+        new HttpClientHandler(
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseProxy = false)
+    let private client =
+        let value = new HttpClient(handler)
+        value.Timeout <- Threading.Timeout.InfiniteTimeSpan
+        value
+
+    let private origin (configuration: IConfiguration) backend =
+        let value =
+            match configuration[backend.ConfigurationKey] with
+            | value when not (String.IsNullOrWhiteSpace(value)) -> value
+            | _ -> backend.DefaultOrigin
+        match Uri.TryCreate(value, UriKind.Absolute) with
+        | true, parsed ->
+            let uri = nonNull parsed
+            match IPAddress.TryParse(uri.Host.Trim('[', ']')) with
+            | true, address when IPAddress.IsLoopback(nonNull address) ->
+                if uri.Scheme = "http" && uri.AbsolutePath = "/" && uri.UserInfo = "" &&
+                   uri.Query = "" && uri.Fragment = "" then
+                    uri
+                else invalidOp $"{backend.ConfigurationKey} must be an HTTP loopback IP origin without credentials, path, query or fragment."
+            | _ -> invalidOp $"{backend.ConfigurationKey} must be an HTTP loopback IP origin without credentials, path, query or fragment."
+        | _ -> invalidOp $"{backend.ConfigurationKey} must be an absolute HTTP loopback IP origin."
+
+    let configure (configuration: IConfiguration) =
+        for backend in backends do
+            origin configuration backend |> ignore
+
+    let private root (configuration: IConfiguration) backend =
+        {| provider = backend.Name
+           root = backend.Mount
+           health = backend.Mount + "/_yumlog/health"
+           proxy = backend.Mount + "/{path}"
+           methods = [| "GET"; "POST" |] |}
+
+    let private health (configuration: IConfiguration) backend (token: CancellationToken) =
+        task {
+            let target = Uri(origin configuration backend, backend.HealthPath)
+            use deadline = CancellationTokenSource.CreateLinkedTokenSource(token)
+            deadline.CancelAfter(healthTimeout)
+            try
+                use! response = client.GetAsync(target, deadline.Token)
+                return
+                    JsonSerializer.SerializeToNode(
+                        {| provider = backend.Name
+                           status = if response.IsSuccessStatusCode then "healthy" else "unavailable"
+                           httpStatus = int response.StatusCode
+                           endpoint = backend.Mount + "/_yumlog/health" |})
+            with
+            | :? OperationCanceledException when not token.IsCancellationRequested ->
+                return
+                    JsonSerializer.SerializeToNode(
+                        {| provider = backend.Name; status = "unavailable"; httpStatus = 504; endpoint = backend.Mount + "/_yumlog/health" |})
+            | :? HttpRequestException as error ->
+                return
+                    JsonSerializer.SerializeToNode(
+                        {| provider = backend.Name
+                           status = "unavailable"
+                           httpStatus = 502
+                           detail = error.Message |})
+        }
+
+    let private copyRequest (source: HttpRequest) (target: HttpRequestMessage) =
+        for header in source.Headers do
+            if not (hopByHop.Contains(header.Key)) &&
+               not (String.Equals(header.Key, "host", StringComparison.OrdinalIgnoreCase)) &&
+               not (String.Equals(header.Key, "authorization", StringComparison.OrdinalIgnoreCase)) &&
+               not (String.Equals(header.Key, "X-Yumlog-APIM-Key", StringComparison.OrdinalIgnoreCase)) &&
+               not (String.Equals(header.Key, "content-length", StringComparison.OrdinalIgnoreCase)) then
+                if not (target.Headers.TryAddWithoutValidation(header.Key, Seq.toArray header.Value)) then
+                    match target.Content with
+                    | null -> ()
+                    | content -> content.Headers.TryAddWithoutValidation(header.Key, Seq.toArray header.Value) |> ignore
+
+    let private copyResponse (source: HttpResponseMessage) (target: HttpResponse) =
+        for header in source.Headers do
+            if not (hopByHop.Contains(header.Key)) then
+                target.Headers[header.Key] <- StringValues(Seq.toArray header.Value)
+        for header in source.Content.Headers do
+            if not (hopByHop.Contains(header.Key)) &&
+               not (String.Equals(header.Key, "content-length", StringComparison.OrdinalIgnoreCase)) then
+                target.Headers[header.Key] <- StringValues(Seq.toArray header.Value)
+
+    let private forward (configuration: IConfiguration) backend (context: HttpContext) =
+        task {
+            if context.Request.Method <> HttpMethods.Get && context.Request.Method <> HttpMethods.Post then
+                context.Response.StatusCode <- StatusCodes.Status405MethodNotAllowed
+                context.Response.Headers.Allow <- "GET, POST"
+            else
+                let suffix =
+                    match context.Request.RouteValues["suffix"] with
+                    | null -> "/"
+                    | value -> "/" + string value
+                let builder = UriBuilder(origin configuration backend)
+                builder.Path <- suffix
+                builder.Query <-
+                    match context.Request.QueryString.HasValue, Option.ofObj context.Request.QueryString.Value with
+                    | true, Some value -> value.Substring(1)
+                    | _ -> ""
+                use request = new HttpRequestMessage(HttpMethod(context.Request.Method), builder.Uri)
+                if context.Request.Method = HttpMethods.Post then
+                    request.Content <- new StreamContent(context.Request.Body)
+                copyRequest context.Request request
+                use deadline = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted)
+                deadline.CancelAfter(timeout)
+                try
+                    use! response = client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
+                    if int response.StatusCode >= 300 && int response.StatusCode < 400 then
+                        context.Response.StatusCode <- StatusCodes.Status502BadGateway
+                        do! context.Response.WriteAsJsonAsync(
+                            {| error = "backend-redirect-refused"; backend = backend.Name |},
+                            deadline.Token)
+                    else
+                        context.Response.StatusCode <- int response.StatusCode
+                        copyResponse response context.Response
+                        do! response.Content.CopyToAsync(context.Response.Body, deadline.Token)
+                with
+                | :? OperationCanceledException when not context.RequestAborted.IsCancellationRequested ->
+                    if not context.Response.HasStarted then
+                        context.Response.StatusCode <- StatusCodes.Status504GatewayTimeout
+                        do! context.Response.WriteAsJsonAsync(
+                            {| error = "backend-timeout"; backend = backend.Name |},
+                            context.RequestAborted)
+                | :? HttpRequestException as error ->
+                    if not context.Response.HasStarted then
+                        context.Response.StatusCode <- StatusCodes.Status502BadGateway
+                        do! context.Response.WriteAsJsonAsync(
+                            {| error = "backend-unavailable"; backend = backend.Name; message = error.Message |},
+                            context.RequestAborted)
+        }
+
+    let map (app: WebApplication) =
+        for backend in backends do
+            app.MapGet(
+                backend.Mount,
+                Func<HttpContext, Task>(fun context ->
+                    context.Response.WriteAsJsonAsync(root app.Configuration backend, context.RequestAborted)))
+            |> ignore
+            app.MapGet(
+                backend.Mount + "/_yumlog/health",
+                Func<HttpContext, Task>(fun context ->
+                    task {
+                        let! payload = health app.Configuration backend context.RequestAborted
+                        do! context.Response.WriteAsJsonAsync(payload, context.RequestAborted)
+                    } :> Task))
+            |> ignore
+            app.MapMethods(
+                backend.Mount + "/{**suffix}",
+                [| HttpMethods.Get; HttpMethods.Post |],
+                Func<HttpContext, Task>(fun context -> forward app.Configuration backend context :> Task))
+            |> ignore
 
 type ServiceRuntimeState() =
     let gate = obj()
@@ -91,32 +282,31 @@ module private Metadata =
         | version -> version.ToString()
 
     let informationalVersion =
-        let attribute = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-        if isNull attribute then assemblyVersion else attribute.InformationalVersion
+        match assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>() with
+        | null -> assemblyVersion
+        | attribute -> attribute.InformationalVersion
 
     let targetFramework =
-        let attribute = assembly.GetCustomAttribute<TargetFrameworkAttribute>()
-        if isNull attribute then "unknown" else attribute.FrameworkName
+        match assembly.GetCustomAttribute<TargetFrameworkAttribute>() with
+        | null -> "unknown"
+        | attribute -> attribute.FrameworkName
 
 module private Paths =
     let private hasYumlogShape (path: string) =
         Directory.Exists(Path.Combine(path, "apps"))
         && Directory.Exists(Path.Combine(path, "launchers"))
 
-    let rec private findRoot (directory: DirectoryInfo) =
-        if isNull directory then
-            Directory.GetCurrentDirectory()
-        elif hasYumlogShape directory.FullName then
-            directory.FullName
-        else
-            findRoot directory.Parent
+    let rec private findRoot (directory: DirectoryInfo | null) =
+        match directory with
+        | null -> Directory.GetCurrentDirectory()
+        | current when hasYumlogShape current.FullName -> current.FullName
+        | current -> findRoot current.Parent
 
     let yumlogRoot (configuration: IConfiguration) =
-        let configured = configuration["Yumlog:Root"]
-        if String.IsNullOrWhiteSpace(configured) then
-            findRoot (DirectoryInfo(AppContext.BaseDirectory))
-        else
-            Path.GetFullPath(configured)
+        match configuration["Yumlog:Root"] with
+        | null -> findRoot (DirectoryInfo(AppContext.BaseDirectory))
+        | configured when String.IsNullOrWhiteSpace(configured) -> findRoot (DirectoryInfo(AppContext.BaseDirectory))
+        | configured -> Path.GetFullPath(configured)
 
     let combine root segments =
         Path.Combine(Array.append [| root |] segments)
@@ -133,23 +323,29 @@ module private Responses =
             endpoint "GET" "/ready" "Alias for /readiness."
             endpoint "GET" "/version" "Build, runtime, and process version metadata."
             endpoint "GET" "/capabilities" "Service capabilities and integration contracts."
-            endpoint "GET" "/acp/resources" "Lists legacy Adaptive Context resources (not Agent Client Protocol)."
-            endpoint "POST" "/acp/resources/read" "Reads a legacy resource using the local auth envelope."
+            endpoint "GET" "/acp/resources" "Lists Adaptive Context resources."
+            endpoint "POST" "/acp/resources/read" "Reads an Adaptive Context resource using the local auth envelope."
             endpoint "GET" "/acp/tools" "Lists local tools with validated input schemas."
             endpoint "POST" "/acp/tools/call" "Executes a registered local tool."
-            endpoint "GET" "/acp/prompts" "Lists legacy prompt templates."
-            endpoint "POST" "/acp/prompts/get" "Gets a legacy prompt template."
+            endpoint "GET" "/acp/prompts" "Lists Adaptive Context prompt templates."
+            endpoint "POST" "/acp/prompts/get" "Gets an Adaptive Context prompt template."
             endpoint "GET" "/apim/routes" "Lists local APIM route metadata."
             endpoint "POST" "/apim/routes/invoke" "Invokes a local APIM route envelope."
             endpoint "GET" "/protocols" "Discovers yumlog_acp, yumlog_apim, yumlog_plugin and MCP transport contracts."
+            endpoint "POST" "/activity" "Invokes a registered local operation from an Activity protocol message."
             endpoint "POST" "/mcp" "Stateless MCP JSON-RPC with JSON or SSE responses; no session header required."
-            endpoint "GET" "/sse" "Legacy MCP per-connection event stream."
-            endpoint "POST" "/message" "Posts to the connection-specific legacy MCP endpoint."
+            endpoint "GET" "/sse" "Connection-routed MCP event stream."
+            endpoint "POST" "/message" "Posts to the connection-specific MCP endpoint."
             endpoint "POST" "/acp" "Agent Client Protocol v1 connection bridge to an allowlisted stdio runtime."
             endpoint "GET" "/acp/events" "ACP session/update notifications for one connection."
             endpoint "DELETE" "/acp" "Closes an ACP connection and its runtime process tree."
             endpoint "GET" "/.well-known/ai-plugin.json" "OpenAI v1-compatible local plugin manifest."
             endpoint "GET" "/openapi.json" "Executable plugin operation schemas."
+            endpoint "GET,POST" "/foundry_local/{**path}" "Authenticated loopback facade for the configured Foundry Local backend."
+            endpoint "GET,POST" "/ollama/{**path}" "Authenticated loopback facade for the configured Ollama backend."
+            endpoint "GET,POST" "/omniparser/{**path}" "Authenticated loopback facade for the configured OmniParser backend."
+            endpoint "GET,POST" "/flowchart/{**path}" "Flowchart builder UI mounted on the Yumlog local service origin."
+            endpoint "GET,POST" "/memlm/{**path}" "Darbot Memory MCP API and Swagger UI mounted on the Yumlog local service origin."
         |]
 
     let private capability name status description =
@@ -162,11 +358,13 @@ module private Responses =
             capability "structured-logging" "implemented" "Console logging is configured with JSON records."
             capability "local-http-probes" "implemented" "Kestrel exposes health, readiness, version, and capabilities endpoints."
             capability "local-auth-envelope" "implemented" "Loopback-first API-key capable ACP/APIM envelope validation is available."
-            capability "legacy-context-contracts" "implemented" "Legacy Adaptive Context resources and prompts remain available; these are not Agent Client Protocol."
+            capability "adaptive-context-contracts" "implemented" "Adaptive Context resources and prompts are available alongside Agent Client Protocol."
             capability "agent-client-protocol" "implemented" "ACP v1 stdio/HTTP bridge; execution requires an explicitly configured runtime. Permissions default to deny."
             capability "apim-orchestration" "implemented" "Validated local registry dispatch; unavailable OCR/Foundry backends return explicit errors, never accepted placeholders."
-            capability "mcp-transports" "implemented" "Stateless Streamable HTTP (JSON/SSE) and legacy connection-routed SSE."
+            capability "mcp-transports" "implemented" "Stateless Streamable HTTP (JSON/SSE) and connection-routed SSE."
             capability "agent-plugin" "implemented" "OpenAI plugin manifest v1 compatibility and executable OpenAPI operations; not a claim of universal plugin certification."
+            capability "unified-backends" "implemented" "Foundry Local, Ollama and OmniParser are exposed through authenticated prefixes on the Yumlog service port."
+            capability "local-web-surfaces" "implemented" "Flowchart Builder and Darbot Memory MCP are exposed through Yumlog-owned /flowchart and /memlm routes."
         |]
 
     let private acpResource uri name mime description =
@@ -272,7 +470,7 @@ module private Responses =
                 |]
         |}
 
-module Program =
+module ApimHost =
     let private configureJson (options: JsonOptions) =
         options.SerializerOptions.PropertyNamingPolicy <- JsonNamingPolicy.CamelCase
         options.SerializerOptions.WriteIndented <- false
@@ -316,14 +514,16 @@ module Program =
         if String.IsNullOrWhiteSpace(value) then "" else value
 
     let private stringProperty name (json: JsonObject) =
-        let mutable value: JsonNode = null
+        let mutable value: JsonNode | null = null
         if json.TryGetPropertyValue(name, &value) && not (isNull value) then
-            try value.GetValue<string>() with _ -> ""
+            match value with
+            | null -> ""
+            | node -> try node.GetValue<string>() with _ -> ""
         else
             ""
 
     let private authTokenFromEnvelope (json: JsonObject) =
-        let mutable value: JsonNode = null
+        let mutable value: JsonNode | null = null
         if json.TryGetPropertyValue("auth", &value) && not (isNull value) then
             match value with
             | :? JsonObject as auth -> stringProperty "token" auth
@@ -441,7 +641,7 @@ module Program =
             else
                 let name = envelopeString "name" "apim.route.design" envelope
                 let arguments =
-                    let mutable value: JsonNode = null
+                    let mutable value: JsonNode | null = null
                     if envelope.TryGetPropertyValue("arguments", &value) && not (isNull value) then
                         match value with
                         | :? JsonObject as args -> args
@@ -545,7 +745,7 @@ module Program =
                                 resources = Responses.acpResources
                                 tools = app.Services.GetRequiredService<OperationRegistry>().Tools()
                                 prompts = Responses.acpPrompts
-                                protocol = "legacy-adaptive-context-envelopes"
+                                protocol = "adaptive-context-envelopes"
                             |}
                         agentClientProtocol = {| version = 1; endpoint = "/acp"; discovery = "/protocols"; runtimeRequired = true |}
                         operationRoutes = app.Services.GetRequiredService<OperationRegistry>().Routes()
@@ -563,7 +763,7 @@ module Program =
         app.MapPost("/acp/resources/read", Func<HttpContext, IConfiguration, Task<IResult>>(handleResourceRead)) |> ignore
 
         app.MapGet("/acp/tools", Func<HttpContext, IConfiguration, IResult>(fun ctx configuration ->
-            if isAuthorized ctx configuration None then okEnvelope "acp.tools.list" (box {| tools = ctx.RequestServices.GetRequiredService<OperationRegistry>().Tools(); legacyDescriptors = Responses.acpTools |})
+            if isAuthorized ctx configuration None then okEnvelope "acp.tools.list" (box {| tools = ctx.RequestServices.GetRequiredService<OperationRegistry>().Tools(); adaptiveContextDescriptors = Responses.acpTools |})
             else unauthorized())) |> ignore
 
         app.MapPost("/acp/tools/call", Func<HttpContext, IConfiguration, Task<IResult>>(handleToolCall)) |> ignore
@@ -583,16 +783,19 @@ module Program =
 
         app.MapPost("/apim/routes/invoke", Func<HttpContext, IConfiguration, Task<IResult>>(handleRouteInvoke)) |> ignore
 
-    let private runHttp args =
+    let runHttp args =
         let builder = WebApplication.CreateBuilder(WebApplicationOptions(Args = args, ContentRootPath = AppContext.BaseDirectory))
-        let settings = builder.Configuration["settings"]
-        if not (String.IsNullOrWhiteSpace(settings)) then
+        match builder.Configuration["settings"] with
+        | null -> ()
+        | settings when String.IsNullOrWhiteSpace(settings) -> ()
+        | settings ->
             builder.Configuration.AddJsonFile(Path.GetFullPath(settings), optional = false, reloadOnChange = false)
                 .AddEnvironmentVariables().AddCommandLine(args) |> ignore
         let configuredServiceName =
             match builder.Configuration["Service:Name"] with
-            | value when not (String.IsNullOrWhiteSpace(value)) -> value
-            | _ -> Metadata.serviceName
+            | null -> Metadata.serviceName
+            | value when String.IsNullOrWhiteSpace(value) -> Metadata.serviceName
+            | value -> value
 
         builder.Host.UseWindowsService(Action<WindowsServiceLifetimeOptions>(fun options ->
             options.ServiceName <- configuredServiceName))
@@ -607,11 +810,19 @@ module Program =
             builder.Configuration,
             Responses.acpResources,
             Responses.acpPrompts,
-            Func<string, obj>(resourcePayload (Paths.yumlogRoot builder.Configuration)),
+            Func<string, obj>(fun uri -> resourcePayload (Paths.yumlogRoot builder.Configuration) uri |> Unchecked.nonNull),
             Func<string, JsonObject, string>(fun name arguments -> promptPayload name arguments))
         builder.Services.AddSingleton<OperationRegistry>(registry) |> ignore
-        if WindowsServiceHelpers.IsWindowsService() && builder.Configuration.GetValue<bool>("Service:StopOnStdinClose") then
+        let stopOnStdinClose =
+            match builder.Configuration["Service:StopOnStdinClose"] with
+            | null -> false
+            | value ->
+                match Boolean.TryParse(value) with
+                | true, parsed -> parsed
+                | false, _ -> false
+        if WindowsServiceHelpers.IsWindowsService() && stopOnStdinClose then
             invalidOp "Service:StopOnStdinClose is for console hosts only and must not be enabled under SCM."
+        BackendProviderProxy.configure builder.Configuration
         ProtocolHost.Configure(builder)
 
         let app = builder.Build()
@@ -629,12 +840,13 @@ module Program =
         |> ignore
 
         ProtocolHost.Map(app, registry)
+        BackendProviderProxy.map app
+        LocalWebSurfaceProxy.Map(app)
         mapEndpoints app
         app.Run()
         0
 
-    [<EntryPoint>]
-    let main args =
+    let run args =
         if args |> Array.contains "--acp" then
             let configurationBuilder =
                 ConfigurationBuilder()
@@ -643,8 +855,10 @@ module Program =
                     .AddEnvironmentVariables()
                     .AddCommandLine(args |> Array.filter (fun arg -> arg <> "--acp"))
             let initialConfiguration = configurationBuilder.Build()
-            let settings = initialConfiguration["settings"]
-            if not (String.IsNullOrWhiteSpace(settings)) then
+            match initialConfiguration["settings"] with
+            | null -> ()
+            | settings when String.IsNullOrWhiteSpace(settings) -> ()
+            | settings ->
                 configurationBuilder.AddJsonFile(Path.GetFullPath(settings), optional = false, reloadOnChange = false)
                     .AddEnvironmentVariables().AddCommandLine(args |> Array.filter (fun arg -> arg <> "--acp")) |> ignore
             let configuration = configurationBuilder.Build()
@@ -652,5 +866,7 @@ module Program =
                 match configuration["runtime"] with
                 | value when not (String.IsNullOrWhiteSpace(value)) -> value
                 | _ -> configuration["Acp:DefaultRuntime"]
-            AcpBridge.RunStdioAsync(configuration, runtime, CancellationToken.None).GetAwaiter().GetResult()
-        else runHttp args
+            let selectedRuntime = runtime |> Option.ofObj |> Option.defaultValue ""
+            AcpBridge.RunStdioAsync(configuration, selectedRuntime, CancellationToken.None).GetAwaiter().GetResult()
+        else
+            runHttp (args |> Array.filter (fun arg -> arg <> "--apim"))

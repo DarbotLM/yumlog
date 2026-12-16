@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$ServiceName = 'Yumlog.APIM.Service',
-    [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj'),
+    [string]$ProjectPath = (Join-Path $PSScriptRoot '..\apps\Yumlog.Native\Yumlog.Native.fsproj'),
     [string]$PublishDir = (Join-Path $env:ProgramFiles 'Yumlog\APIM'),
     [string]$StateDir = (Join-Path $env:ProgramData 'Yumlog\APIM'),
     [string]$PackagePath,
@@ -48,16 +48,16 @@ New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
 if ($PackagePath) {
     $PackagePath = (Resolve-Path -LiteralPath $PackagePath).Path
     $manifest = Get-Content -LiteralPath (Join-Path $PackagePath 'release-manifest.json') -Raw | ConvertFrom-Json
-    $component = @($manifest.components | Where-Object path -eq 'Yumlog.APIM.Service\Yumlog.APIM.Service.exe')
+    $component = @($manifest.components | Where-Object path -eq 'Yumlog.Native\Yumlog.Native.exe')
     if ($manifest.schema -ne 'urn:yumlog:release:v1' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$' -or $component.Count -ne 1) {
         throw 'PackagePath must contain a production release with exactly one Yumlog APIM service component.'
     }
-    $source = Join-Path $PackagePath 'Yumlog.APIM.Service'
-    $sourceExe = Join-Path $source 'Yumlog.APIM.Service.exe'
+    $source = Join-Path $PackagePath 'Yumlog.Native'
+    $sourceExe = Join-Path $source 'Yumlog.Native.exe'
     if ((Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash -ne $component[0].sha256) {
         throw 'The packaged service executable does not match its release manifest.'
     }
-    $runtime = Get-Content -LiteralPath (Join-Path $source 'Yumlog.APIM.Service.runtimeconfig.json') -Raw | ConvertFrom-Json
+    $runtime = Get-Content -LiteralPath (Join-Path $source 'Yumlog.Native.runtimeconfig.json') -Raw | ConvertFrom-Json
     if ($runtime.runtimeOptions.tfm -ne 'net11.0') { throw 'The Windows service package must target .NET 11.' }
     $files = @(Get-ChildItem -LiteralPath $source -File -Recurse | Sort-Object FullName)
     $digestInput = [Text.StringBuilder]::new()
@@ -71,13 +71,13 @@ if ($PackagePath) {
     }
     Copy-Item -Path (Join-Path $source '*') -Destination $releaseDir -Recurse -Force
 } else {
-    dotnet publish $ProjectPath -c $Configuration -r win-x64 --self-contained true -p:YumlogDotnetTfm=net11.0 -o $releaseDir
+    dotnet publish $ProjectPath -c $Configuration -r win-x64 --self-contained true -o $releaseDir
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish failed with exit code $LASTEXITCODE."
     }
 }
 
-$exePath = Join-Path $releaseDir 'Yumlog.APIM.Service.exe'
+$exePath = Join-Path $releaseDir 'Yumlog.Native.exe'
 if (-not (Test-Path -LiteralPath $exePath)) {
     throw "Expected service executable was not created: $exePath"
 }
@@ -134,7 +134,22 @@ if (-not (Test-Path -LiteralPath $settingsPath)) {
     if (-not $settings.Auth.ApiKey) { $settings.Auth.ApiKey = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() }
     $settings | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $settingsPath -Encoding UTF8
 }
-$binPath = "`"$exePath`" --urls `"$Urls`" --settings `"$settingsPath`" --Service:Name `"$ServiceName`""
+$operatorSettings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json -AsHashtable
+if (-not $operatorSettings.Backends) { $operatorSettings.Backends = @{} }
+if (-not $operatorSettings.Backends.OmniParser) { $operatorSettings.Backends.OmniParser = @{} }
+if ([string]::IsNullOrWhiteSpace($operatorSettings.Backends.OmniParser.Origin) -or
+    $operatorSettings.Backends.OmniParser.Origin -eq 'http://127.0.0.1:9157') {
+    $operatorSettings.Backends.OmniParser.Origin = 'http://127.0.0.1:8000'
+}
+if (-not $operatorSettings.WingenImage) { $operatorSettings.WingenImage = @{} }
+if ($operatorSettings.WingenImage.OmniParserEndpoint -eq 'http://127.0.0.1:9157') {
+    $operatorSettings.WingenImage.OmniParserEndpoint = 'http://127.0.0.1:5118/omniparser'
+}
+if ($operatorSettings.WingenImage.LocalModelEndpoint -eq 'http://127.0.0.1:11434') {
+    $operatorSettings.WingenImage.LocalModelEndpoint = 'http://127.0.0.1:5118/ollama'
+}
+$operatorSettings | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $settingsPath -Encoding UTF8
+$binPath = "`"$exePath`" --apim --urls `"$Urls`" --settings `"$settingsPath`" --Service:Name `"$ServiceName`""
 
 $created = $false
 try {

@@ -16,7 +16,7 @@ components maintained here.
 | `Yumlog.Native.Cli` | Capture, record, analyze existing media, inspect extension declarations, produce cited runbooks | A model is not installed or ready merely because it is listed |
 | `.mdkg` and versioned Agent Cards | Exchange evidence and provenance without sharing a working directory | A catalog or generated summary is not a proof of an event |
 | `Paperboy.Mcp` | Discover/call tools, read resources and retrieve prompts | HTTP exposes only a read-only subset of the local stdio tools |
-| `Yumlog.APIM.Service` | Inspect ACP catalogs, exchange envelopes, exercise route contracts | The local scaffold is not Azure API Management or an execution backend for every route |
+| `Yumlog.Native --apim` | Inspect ACP catalogs, exchange envelopes, exercise route contracts | The local scaffold is not Azure API Management or an execution backend for every route |
 | `Yumlog.WidgetStudio` | Validate, preview and package widget declarations | Previewing or packaging does not install a widget or invoke its capabilities |
 
 ## 1. Discover capabilities without recording anything
@@ -106,8 +106,8 @@ the [Widget Studio guide](https://github.com/DarbotLM/yumlog/blob/main/apps/Yuml
 for preview, ZIP export, and compatibility rules.
 
 ACP is a separate surface, not a synonym for MCP. Its default service port
-is `5118`, not the MCP port `5117`. The
-[ACP/APIM contract](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.APIM.Service/README.md)
+is `5118`; there is no separate MCP port. The
+[ACP/APIM contract](https://github.com/DarbotLM/yumlog/blob/main/apps/Yumlog.Native/APIM.md)
 documents the resources, tools, prompts, route envelopes, and optional
 key checks. A successful health probe does not establish that a backend is
 available. The [Paperboy component guide](https://github.com/DarbotLM/yumlog/blob/main/apps/Paperboy.Desktop/README.md)

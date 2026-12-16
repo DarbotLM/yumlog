@@ -1,10 +1,11 @@
-# Yumlog.APIM.Service
+# Yumlog Native APIM and protocol host
 
 Windows .NET service hosting `yumlog_apim` local operation dispatch,
 `yumlog_acp` Agent Client Protocol bridging, `yumlog_plugin` OpenAPI operations,
 and MCP HTTP transports. The F# host retains its heartbeat, probes, catalogs,
-and legacy envelope routes; protocol implementations live in the C#
-`apps\Yumlog.Protocols` library. This is **not** an Azure API Management deployment.
+and Adaptive Context envelope routes; protocol implementations live beside the F# host in
+`apps\Yumlog.Native\Protocols` and are embedded into `Yumlog.Native.dll`. This is
+**not** an Azure API Management deployment.
 
 ## Build and run
 
@@ -18,11 +19,13 @@ and Ollama providers must be separately installed and running on this host.
 No Node, Python, NativeAOT, or external ACP runtime is required for the host itself.
 
 ```powershell
-dotnet build .\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
-dotnet run --project .\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
+dotnet build .\apps\Yumlog.Native\Yumlog.Native.fsproj -c Release
+dotnet run --project .\apps\Yumlog.Native\Yumlog.Native.fsproj -c Release -- --apim
 ```
 
 Default origin: `http://127.0.0.1:5118`. Only HTTP loopback bindings are accepted.
+The same origin owns `/mcp`, `/activity`, `/npu-emulator`, `/ollama`,
+`/omniparser`, and `/foundry_local`.
 `--urls` overrides the listener; `Kestrel:Endpoints` overrides are rejected.
 `--settings C:\path\service.json` loads persistent operator configuration after
 the bundled settings. Environment variables and command-line options take
@@ -40,7 +43,7 @@ Application event log source `Yumlog.APIM.Service`, registered by the installer.
 Every request is checked for a loopback remote address and a literal loopback
 Host. An Origin, if present, must equal the request origin, including its port.
 Forwarded headers are not trusted. Request bodies and ACP lines are limited to
-1 MiB. SSE queues are bounded; there are at most 64 legacy streams, 16 ACP
+1 MiB. SSE queues are bounded; there are at most 64 connection-routed streams, 16 ACP
 connections, and 32 sessions per ACP connection. Idle ACP connections expire
 after ten minutes.
 
@@ -51,7 +54,7 @@ When configured, use either:
 * `Authorization: Bearer <key>`
 * `X-Yumlog-APIM-Key: <key>`
 
-The four legacy POST envelope routes also retain `auth.token` compatibility.
+The four Adaptive Context POST envelope routes also accept `auth.token`.
 Public endpoints are `/`, `/health`, `/readiness`, `/ready`, `/version`, plugin
 manifests, OpenAPI, and plugin logo/legal information. `/version` reveals local
 process/path metadata. `/capabilities` and `/protocols` are key-protected.
@@ -73,18 +76,18 @@ by the service account. Generated filenames never overwrite existing files.
 | Endpoint | Contract |
 |---|---|
 | `GET /health`, `/ready`, `/readiness`, `/version` | Process/worker probes, not backend authentication or availability |
-| `GET /capabilities`, `/protocols` | Legacy and new protocol discovery |
+| `GET /capabilities`, `/protocols` | Unified protocol discovery |
 | `POST /mcp` | Stateless MCP Streamable HTTP; JSON or SSE response |
-| `GET /sse`, `POST /message?sessionId=...` | Legacy MCP connection-routed SSE |
+| `GET /sse`, `POST /message?sessionId=...` | MCP connection-routed SSE |
 | `POST /acp`, `GET /acp/events`, `DELETE /acp` | HTTP bridge to an allowlisted ACP stdio agent |
-| `GET /acp/resources`, `/acp/tools`, `/acp/prompts` | Retained legacy Adaptive Context catalogs |
-| `POST /acp/resources/read`, `/acp/tools/call`, `/acp/prompts/get` | Retained legacy envelopes; now validate and execute local operations |
+| `GET /acp/resources`, `/acp/tools`, `/acp/prompts` | Adaptive Context catalogs |
+| `POST /acp/resources/read`, `/acp/tools/call`, `/acp/prompts/get` | Adaptive Context envelopes that validate and execute local operations |
 | `GET /apim/routes`, `POST /apim/routes/invoke` | Registered local route catalog/dispatch |
 | `POST /api/operations/{name}` | Direct plugin operation, with schema-validated arguments |
 | `GET /.well-known/ai-plugin.json`, `/agent-plugin/v1`, `/openapi.json` | Plugin discovery |
 
 The historical `/acp/resources`, `/acp/tools`, and `/acp/prompts` APIs implement
-**legacy Adaptive Context envelopes, not Agent Client Protocol**. They remain
+**Adaptive Context envelopes, distinct from Agent Client Protocol**. They remain
 available without falsely advertising them as Agent Client Protocol methods.
 
 ### MCP
@@ -99,8 +102,8 @@ batches and duplicate JSON properties are rejected.
 It is **stateless**: no `Mcp-Session-Id` is generated or required, and calls do
 not require stored initialization state. GET/DELETE `/mcp` return 405 because
 there is no independent notification stream/session to retrieve or delete.
-Legacy `/sse` emits an `endpoint` event containing its private POST URL, followed
-by `message` events only for that connection. Both legacy requests and streams
+`/sse` emits an `endpoint` event containing its private POST URL, followed
+by `message` events only for that connection. Both connection-routed requests and streams
 require the API key when enabled.
 
 ### APIM operations
@@ -125,12 +128,12 @@ extra, or incorrectly typed arguments fail before dispatch.
 | `yumlog.ocr.analyze` | Explicit 503: Windows AI OCR backend is not bound here |
 | `paperboy.foundry.analyze` | Explicit 503: inference is not enabled here; use the separately configured Paperboy host |
 
-The original eight tool descriptors remain in `legacyDescriptors`. Unbound
+The original eight tool descriptors remain in `adaptiveContextDescriptors`. Unbound
 backends never return “accepted” as if execution succeeded. HTTP operation
 success contains `executed:true` and a real `result`. For image operations,
 `executed` means the SDK was invoked, **not** that all providers completed.
 Always inspect `result.status`, `providers[]`, native diagnostics, and limitations;
-the legacy envelope's `payload.status:"completed"` also describes dispatch only.
+the Adaptive Context envelope's `payload.status:"completed"` also describes dispatch only.
 SDK partial, failed, blocked, and unavailable states are preserved without
 promoting CPU fallback into Windows AI readiness. MCP execution errors use
 `result.isError:true`; callers must check it as well as JSON-RPC errors.
@@ -146,7 +149,7 @@ Example route invocation:
 ```
 
 The seven `acp://` resources and five prompt templates remain available through
-legacy routes and MCP. Prompts perform validated text substitution only; they
+Adaptive Context routes and MCP. Prompts perform validated text substitution only; they
 never contact a model.
 
 ### Local image operations
@@ -201,8 +204,8 @@ not per-call arguments:
 | Key | Default |
 |---|---|
 | `WingenImage:EnableProvisioning` | `false` |
-| `WingenImage:OmniParserEndpoint` | `http://127.0.0.1:9157` |
-| `WingenImage:LocalModelEndpoint` | `http://127.0.0.1:11434` |
+| `WingenImage:OmniParserEndpoint` | `http://127.0.0.1:5118/omniparser` |
+| `WingenImage:LocalModelEndpoint` | `http://127.0.0.1:5118/ollama` |
 | `WingenImage:LocalModel` | `qwen3-vl:2b-instruct` (must already be installed locally) |
 | `WingenImage:EnableOmniParser` | `true` |
 | `WingenImage:EnableLocalReview` | `true` |
@@ -224,7 +227,7 @@ policy changes are made by these operations.
 ACP v1 uses newline-delimited JSON-RPC on stdin/stdout:
 
 ```powershell
-.\Yumlog.APIM.Service.exe --acp --runtime copilot --settings C:\path\service.json
+.\Yumlog.Native.exe --acp --runtime copilot --settings C:\path\service.json
 ```
 
 Configuration example (paths are examples, not runtime auto-detection):
@@ -305,14 +308,14 @@ plugin consumers.
 ## Validation
 
 ```powershell
-dotnet build .\apps\Yumlog.APIM.Service\Yumlog.APIM.Service.fsproj -c Release
+dotnet build .\apps\Yumlog.Native\Yumlog.Native.fsproj -c Release
 .\launchers\Test-YumlogAPIMRoundTrip.ps1
 .\launchers\Test-YumlogAgentProtocol.ps1
 ```
 
 The expanded APIM script runs real loopback service requests, file hashing,
 ART reads, MDKG writes, Paperboy packing, prompt/resource reads, plugin invocation,
-JSON/SSE MCP negotiation, stateless requests, legacy SSE isolation, invalid
+JSON/SSE MCP negotiation, stateless requests, connection SSE isolation, invalid
 Host/Origin/auth/JSON/schema cases, and clean shutdown with live streams.
 Image assertions cover discovery/shared schemas, read-only SDK status, disabled
 provisioning/writes, missing data configuration, strict booleans/base64/size limits,

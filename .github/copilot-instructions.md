@@ -37,7 +37,7 @@ MCP apps, a local APIM/ACP service foundation, and Widget Studio authoring.
 - `apps/Yumlog.Native/`: .NET 10 Windows F# CLI, OCR, MDKG, and extension catalog
 - `apps/Paperboy.Desktop/`: .NET 11 WPF UI, capabilities, services, and MCP implementation
 - `apps/Paperboy.Mcp/`: Stdio host reusing the Paperboy implementation
-- `apps/Yumlog.APIM.Service/`: Loopback HTTP/ACP catalogs and envelope scaffolding
+- `apps/Yumlog.Native/`: Loopback HTTP/ACP catalogs and envelope scaffolding
 - `apps/Yumlog.WidgetStudio/`: Widget contract validation, preview, and package CLI
 - `snap/`: Small F# capture executable used by `yumlog.cmd` when installed
 

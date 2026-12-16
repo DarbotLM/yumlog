@@ -328,7 +328,7 @@ function stack(...children) {
   return node;
 }
 
-function field(label, name, fallback = "", { type = "text", min, max, step, options } = {}) {
+function field(label, name, fallback = "", { type = "text", min, max, step, options, placeholder = "", hintText = "" } = {}) {
   const wrapper = element("label", "field", label);
   const input = element(options ? "select" : type === "textarea" ? "textarea" : "input");
   if (options) {
@@ -340,11 +340,18 @@ function field(label, name, fallback = "", { type = "text", min, max, step, opti
   } else if (type === "number") {
     Object.assign(input, { type, min, max, step });
   }
+  if (!options && type !== "file") input.type = type;
+  input.name = name;
+  input.autocomplete = "off";
+  input.spellcheck = type !== "url" && type !== "file";
+  if (type === "url") input.inputMode = "url";
+  if (placeholder) input.placeholder = placeholder;
   input.value = drafts.get(draftKey(name)) ?? fallback;
   if (options && !options.includes(input.value)) input.value = options[0] || "";
   const key = draftKey(name);
   input.addEventListener("input", () => drafts.set(key, input.value));
   wrapper.append(input);
+  if (hintText) wrapper.append(element("span", "field-hint", hintText));
   return { wrapper, input, value: () => input.value };
 }
 
@@ -1398,7 +1405,7 @@ function visualBitcubeSurface(item) {
   const points = asset.pointsPreview || cube.points_preview || cube.pointsPreview || [];
   const axes = asset.axes || cube.axes;
   wrap.append(element("h3", "", "Visual bitcube"),
-    element("p", "hint", "Measured image features: RGB color, x/y pixel position and luminance. Not voice, tonality or confidence."),
+    element("p", "hint", "Measured image features plus OmniParser region evidence from the same Screenshot/Insights receipt. Provider scores are not calibrated confidence."),
     facts([["Modality", "Image"], ["Dimensions", `${asset.width || cube.width || item.width || "?"} × ${asset.height || cube.height || item.height || "?"}`],
       ["Preview points", Array.isArray(points) ? points.length : 0]]));
   const meta = element("dl", "bitcube-meta");
@@ -1406,7 +1413,7 @@ function visualBitcubeSurface(item) {
     element("dt", "", "Measured axes"), element("dd", "", axes ? (typeof axes === "string" ? axes : JSON.stringify(axes)) : "x / y / luminance · RGB"));
   wrap.append(meta);
   const layers = element("div", "bitcube-layers");
-  for (const name of ["rgb", "luminance", "saturation", "edge"]) {
+  for (const name of ["rgb", "luminance", "saturation", "edge", "omniparser"]) {
     const measured = cube.layers?.[name];
     if (!measured) continue;
     const row = element("article", "bitcube-layer");
@@ -2298,19 +2305,75 @@ function renderPane() {
           act("Open output folder", "openOutput")));
       break;
     case "settings": {
-      const labels = { outputDirectory: "Output directory", screenshotDirectory: "Screenshot photo directory", ffmpegPath: "FFmpeg executable",
-        whisperPath: "whisper.cpp executable", whisperModel: "Whisper model file",
-        genAudioPython: "gen-audio Python executable", genAudioRoot: "gen-audio checkout folder (optional)",
-        genAudioEngine: "gen-audio engine (default kokoro_onnx)", genAudioVoice: "gen-audio voice",
-        vibeVoiceModel: "VibeVoice ASR checkpoint folder", omniParserEndpoint: "OmniParser loopback endpoint",
-        localVisionEndpoint: "Local vision-model endpoint", visionModel: "Local vision model" };
-      const fields = Object.entries(labels).map(([key, title]) => [key, field(title, key, state.settings[key] || "")]);
-      fields.push(["imageAnalysisMode", field("Image analysis mode", "imageAnalysisMode", state.settings.imageAnalysisMode || "ocr", { options: ["ocr", "vision"] })]);
-      actions.push(label("Local tools"), ...fields.map(([, value]) => value.wrapper),
-        hint("The photo gallery reads this folder without moving, editing or uploading its images. Missing folders are shown as unavailable, not created."),
-        hint("Leave FFmpeg blank to use Yumlog’s existing configuration or PATH. Leave gen-audio fields blank to use GEN_AUDIO_PYTHON, GEN_AUDIO_ROOT, GEN_AUDIO_VIBEVOICE_ASR_MODEL and the YUMLOG_GEN_AUDIO_* variables."),
-        hint("vision mode adds Windows image description, OmniParser observations and local-model review. Endpoints must remain loopback-only. Review scores are sourced model judgments, not calibrated probabilities."),
-        stack(act("Save settings", "saveSettings", () => Object.fromEntries(fields.map(([key, value]) => [key, value.value()])), { primary: true })));
+      const settingsField = (key, title, options = {}) =>
+        [key, field(title, key, state.settings[key] || "", options)];
+      const groups = [
+        {
+          title: "Workspace",
+          description: "Local folders Yumlog reads and writes. No files are uploaded.",
+          fields: [
+            settingsField("outputDirectory", "Output directory", { type: "file", placeholder: "C:\\\\Users\\\\you\\\\Documents\\\\Yumlog" }),
+            settingsField("screenshotDirectory", "Screenshot photo directory", {
+              type: "file",
+              hintText: "Read-only gallery source. Missing folders are shown as unavailable, not created."
+            })
+          ]
+        },
+        {
+          title: "Media tools",
+          description: "Optional executables for recording and local transcription.",
+          fields: [
+            settingsField("ffmpegPath", "FFmpeg executable", { type: "file", placeholder: "Blank: use Yumlog configuration or PATH" }),
+            settingsField("whisperPath", "whisper.cpp executable", { type: "file", placeholder: "Optional path to whisper-cli.exe" }),
+            settingsField("whisperModel", "Whisper model file", { type: "file", placeholder: "Optional ggml model path" })
+          ]
+        },
+        {
+          title: "Voice tools",
+          description: "gen-audio can use environment variables when these fields are blank.",
+          fields: [
+            settingsField("genAudioPython", "gen-audio Python executable", { type: "file", placeholder: "GEN_AUDIO_PYTHON" }),
+            settingsField("genAudioRoot", "gen-audio checkout folder", { type: "file", placeholder: "GEN_AUDIO_ROOT (optional)" }),
+            settingsField("genAudioEngine", "gen-audio engine", { placeholder: "kokoro_onnx" }),
+            settingsField("genAudioVoice", "gen-audio voice", { placeholder: "YUMLOG_GEN_AUDIO_VOICE" }),
+            settingsField("vibeVoiceModel", "VibeVoice ASR checkpoint folder", { type: "file", placeholder: "GEN_AUDIO_VIBEVOICE_ASR_MODEL" })
+          ]
+        },
+        {
+          title: "Vision providers",
+          description: "Use APIM loopback facades so provider endpoints remain local and centrally inspectable.",
+          fields: [
+            settingsField("imageAnalysisMode", "Image analysis mode", { options: ["ocr", "vision"] }),
+            settingsField("omniParserEndpoint", "OmniParser loopback endpoint", {
+              type: "url",
+              placeholder: "http://127.0.0.1:5118/omniparser",
+              hintText: "APIM facade for the local OmniParser service."
+            }),
+            settingsField("localVisionEndpoint", "Local vision-model endpoint", {
+              type: "url",
+              placeholder: "http://127.0.0.1:5118/ollama",
+              hintText: "APIM facade for the local Ollama-compatible model service."
+            }),
+            settingsField("visionModel", "Local vision model", { placeholder: "qwen3-vl:2b-instruct" })
+          ]
+        }
+      ];
+      const fields = groups.flatMap(group => group.fields);
+      const groupNodes = groups.map(group => {
+        const node = element("section", "settings-group");
+        const heading = element("div", "settings-group-heading");
+        heading.append(element("h4", "", group.title), element("p", "field-hint", group.description));
+        node.append(heading, ...group.fields.map(([, value]) => value.wrapper));
+        return node;
+      });
+      actions.push(label("Local tools"),
+        hint("Configure local executables, files and loopback providers. Yumlog does not upload or change source images."),
+        ...groupNodes,
+        hint("vision adds Windows image description, OmniParser observations and local-model review. Review scores are model judgments, not calibrated probabilities."),
+        stack(
+          act("Save settings", "saveSettings", () => Object.fromEntries(fields.map(([key, value]) => [key, value.value()])), { primary: true }),
+          act("Check vision providers", "visionStatus", {}, { enabled: true })
+        ));
       break;
     }
   }

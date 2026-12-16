@@ -10,6 +10,7 @@ open System.Text
 open System.Text.Json
 open System.Text.RegularExpressions
 open Paperboy.Desktop.Services
+open Wingen.Image
 
 /// Bounded, evidence-backed workspace harvesting. Similarity and grading are
 /// deterministic engineering signals, not calibrated semantic identity.
@@ -18,7 +19,8 @@ module StudioHarvest =
         { Input: string
           OutDir: string
           Ffmpeg: string
-          MaxFiles: int }
+          MaxFiles: int
+          VisionRequest: ImageRequest option }
 
     type Grade =
         { Letter: string
@@ -63,6 +65,7 @@ module StudioHarvest =
           Tags: string array
           Features: StudioLibraries.ImageFeatures option
           Signature: bool array
+          VisionSummary: JsonElement option
           Artifacts: ArtifactPath array
           ObjectDirectory: string
           InitialGrade: Grade }
@@ -275,7 +278,7 @@ module StudioHarvest =
                                     "The bounded grid can miss sub-sample details." |] |}
             Some path
 
-    let private analyzeFile ffmpeg (runDirectory: string) root index (asset: StudioLibraries.Asset) =
+    let private analyzeFile options ffmpeg (runDirectory: string) root index (asset: StudioLibraries.Asset) =
         let relative = Path.GetRelativePath(root, asset.Path)
         let objectDirectory = Directory.CreateDirectory(Path.Combine(runDirectory, "objects", asset.Id)).FullName
         let sourceHash =
@@ -285,9 +288,14 @@ module StudioHarvest =
             json {| schema = "urn:yumlog:harvest-origin:v1"; workspace = root; relativePath = relative
                     category = category root relative; sourceSha256 = sourceHash
                     observation = "Explicit local workspace harvest; no desktop capture was performed." |}
+        let vision =
+            match asset.Kind, options.VisionRequest with
+            | "image", Some request ->
+                Some(StudioVision.analyze request asset.Path sourceHash objectDirectory)
+            | _ -> None
         let run =
             match asset.Kind with
-            | "image" -> StudioSemantic.runImageWithVision asset.Path sourceHash objectDirectory origin None
+            | "image" -> StudioSemantic.runImageWithVision asset.Path sourceHash objectDirectory origin vision
             | "video" -> StudioSemantic.run ffmpeg "" "" asset.Path "" objectDirectory
             | "document" -> StudioSemantic.runDocument asset.Path sourceHash objectDirectory
             | _ -> invalidOp $"Unsupported harvest asset kind: {asset.Kind}"
@@ -298,7 +306,9 @@ module StudioHarvest =
             if asset.Kind = "image" then Some(StudioLibraries.measureImage asset.Path) else None
         let visual =
             if asset.Kind = "image" then
-                let cube, schema = StudioBitCube.buildVisual asset.Path sourceHash objectDirectory
+                let cube, schema =
+                    StudioBitCube.buildVisualWithVision
+                        asset.Path sourceHash objectDirectory (vision |> Option.map _.Summary)
                 Some(cube, schema)
             else None
         let artifacts =
@@ -310,7 +320,8 @@ module StudioHarvest =
         let item =
             { Asset = asset; RelativePath = relative; Category = category root relative; SourceSha256 = sourceHash
               Status = run.Status; Message = run.Message; Text = run.Text; Tags = run.Tags; Features = features
-              Signature = signature; Artifacts = artifacts; ObjectDirectory = objectDirectory
+              Signature = signature; VisionSummary = vision |> Option.map _.Summary
+              Artifacts = artifacts; ObjectDirectory = objectDirectory
               InitialGrade = grade run.Status asset.Kind artifacts run.OcrCharacters }
         item
 
@@ -338,6 +349,7 @@ module StudioHarvest =
                    properties = {| relativePath = item.RelativePath; sourcePath = item.Asset.Path; sourceSha256 = item.SourceSha256
                                    assetKind = item.Asset.Kind; category = item.Category; bytes = item.Asset.Bytes
                                    modifiedAt = item.Asset.ModifiedAt; status = item.Status; tags = item.Tags
+                                   vision = item.VisionSummary
                                    grade = item.InitialGrade; objectDirectory = item.ObjectDirectory |} |})
             let categoryId = categoryNodes |> List.find (fun (name, _) -> name = item.Category) |> snd
             modelEdges.Add(json {| id = stableId "edge" (fileId + "|category|" + categoryId); kind = "classified-as"; source = fileId; target = categoryId |})
@@ -399,14 +411,15 @@ module StudioHarvest =
             let asset = assets[index]
             try
                 let resolved = if asset.Kind = "video" then ffmpeg.Value else ""
-                analyzed.Add(analyzeFile resolved runDirectory input index asset)
+                analyzed.Add(analyzeFile options resolved runDirectory input index asset)
             with error ->
                 Diagnostics.Trace.TraceError($"Harvest failed for {asset.Path}: {error}")
                 let objectDirectory = Directory.CreateDirectory(Path.Combine(runDirectory, "objects", asset.Id)).FullName
                 let detail: FileAnalysis =
                     { Asset = asset; RelativePath = Path.GetRelativePath(input, asset.Path); Category = category input (Path.GetRelativePath(input, asset.Path))
                       SourceSha256 = (if File.Exists asset.Path then sha asset.Path else ""); Status = "failed"; Message = error.Message
-                      Text = ""; Tags = [||]; Features = None; Signature = [||]; Artifacts = [||]; ObjectDirectory = objectDirectory
+                      Text = ""; Tags = [||]; Features = None; Signature = [||]; VisionSummary = None
+                      Artifacts = [||]; ObjectDirectory = objectDirectory
                       InitialGrade = { Letter = "D"; Score = 0.; Meaning = "Analysis failed; evidence is incomplete."
                                        Missing = [| "successful-analysis" |]; Refinements = [| "Inspect the error and correct the source/provider before retrying." |] } }
                 NativeJson.write (Path.Combine(objectDirectory, "file-error.json"))
@@ -477,6 +490,7 @@ module StudioHarvest =
             NativeJson.write annotationPath
                 {| schema = "urn:yumlog:harvest-annotation:v1"; source = item.Asset.Path; sourceSha256 = item.SourceSha256
                    observation = item.Message; directTags = item.Tags; refinedTags = refinedTags; patterns = relatedPatterns
+                   vision = item.VisionSummary
                    similarityGroup = group.Id; grading = {| initial = item.InitialGrade; refined = refinedGrade |}
                    evidence = item.Artifacts
                    limitations = [| "No semantic identity is assigned from pixels alone."; "Refined tags are evidence grouping suggestions, not ground truth." |] |}
@@ -486,13 +500,14 @@ module StudioHarvest =
                    modifiedAt = item.Asset.ModifiedAt; sha256 = item.SourceSha256 |}
                    analysis = {| status = item.Status; message = item.Message; directTags = item.Tags; refinedTags = refinedTags
                                  ocrCharacters = item.Text.Length; textPreview = item.Text.Substring(0, min 600 item.Text.Length)
-                                 artifacts = item.Artifacts; inverseHdrGrid = gridPath |}
+                                 artifacts = item.Artifacts; vision = item.VisionSummary; inverseHdrGrid = gridPath |}
                    similarity = {| group = group.Id; patterns = relatedPatterns; strongest = strongest |}
                    grading = {| initial = item.InitialGrade; refined = refinedGrade |} |}
             uiRows.Add(json
                 {| id = item.Asset.Id; title = item.Asset.Name; relativePath = item.RelativePath; source = item.Asset.Path
                    category = item.Category; kind = item.Asset.Kind; status = item.Status
                    tags = refinedTags; grade = refinedGrade; group = group.Id
+                   vision = item.VisionSummary
                    inverseHdrGrid = gridPath; receipt = receiptPath
                    width = item.Features |> Option.map _.Width |> Option.defaultValue 0
                    height = item.Features |> Option.map _.Height |> Option.defaultValue 0 |})

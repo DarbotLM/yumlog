@@ -116,12 +116,36 @@ module StudioBitCube =
       "provenance":{"type":"object","required":["method","sourcePath","limitations"]}}}"""
 
     /// Spatial pixel measurements, deliberately distinct from the gen-audio signal cube.
-    let buildVisual (path: string) (sha256: string) (output: string) =
+    let buildVisualWithVision (path: string) (sha256: string) (output: string) (vision: JsonElement option) =
         let features = StudioLibraries.measureImage path
+        let omniTags =
+            vision
+            |> Option.defaultValue (JsonSerializer.SerializeToElement(null: obj | null))
+            |> StudioVision.array "tags"
+            |> Array.filter (fun tag ->
+                StudioVision.array "observations" tag
+                |> Array.exists (fun observation -> StudioVision.text "source" observation = "omniparser"))
+        let regionIdsAt x y =
+            omniTags
+            |> Array.choose (fun tag ->
+                let bounds = StudioVision.property "bounds" tag
+                let number name =
+                    let value = StudioVision.property name bounds
+                    if value.ValueKind = JsonValueKind.Number then Some(value.GetDouble()) else None
+                let left = number "x"
+                let top = number "y"
+                let width = number "width"
+                let height = number "height"
+                match left, top, width, height with
+                | Some px, Some py, Some pw, Some ph
+                    when float x >= px && float y >= py && float x < px + pw && float y < py + ph ->
+                        Some(StudioVision.text "id" tag)
+                | _ -> None)
         let points =
             features.Pixels |> Array.map (fun p ->
                 {| x = p.X; y = p.Y; r = float p.R / 255.; g = float p.G / 255.; b = float p.B / 255.
                    luminance = p.Luminance; saturation = p.Saturation; edge = p.Edge
+                   omniRegionIds = regionIdsAt p.X p.Y
                    t = float p.X / float (max 1 (features.Width - 1)); f = 1. - float p.Y / float (max 1 (features.Height - 1))
                    z = p.Luminance; a = 0.85 |})
         let cube =
@@ -132,7 +156,17 @@ module StudioBitCube =
                layers = {| rgb = {| status = "measured"; unit = "normalized sRGB channel" |}
                            luminance = {| status = "measured"; mean = features.MeanLuminance; method = "0.2126 R + 0.7152 G + 0.0722 B on encoded RGB / 255" |}
                            saturation = {| status = "measured"; mean = features.MeanSaturation; method = "HSV (max-min)/max" |}
-                           edge = {| status = "measured"; mean = features.MeanEdge; density = features.EdgeDensity; method = "Mean absolute right/down one-pixel luminance difference; density threshold 0.1" |} |}
+                           edge = {| status = "measured"; mean = features.MeanEdge; density = features.EdgeDensity; method = "Mean absolute right/down one-pixel luminance difference; density threshold 0.1" |}
+                           omniparser =
+                               {| status = if omniTags.Length > 0 then "observed" else if vision.IsSome then "unavailable" else "not-run"
+                                  regionCount = omniTags.Length
+                                  regions =
+                                      omniTags
+                                      |> Array.map (fun tag ->
+                                          {| id = StudioVision.text "id" tag; label = StudioVision.text "label" tag
+                                             role = StudioVision.text "role" tag; bounds = StudioVision.property "bounds" tag |})
+                                  calibrated = false
+                                  method = "OmniParser region observations from the same wingen.image receipt used by Screenshot and Insights" |} |}
                points_preview = points
                provenance = {| method = "Native deterministic spatial sampling, maximum 64x64; original image pixels, no model"
                                sourcePath = path; sourceSha256 = sha256; pipelineVersion = StudioLibraries.pipelineVersion
@@ -145,6 +179,9 @@ module StudioBitCube =
         let schemaPath = Path.Combine(output, "visual-bitcube.schema.json")
         File.WriteAllText(schemaPath, visualSchema)
         assetPath, schemaPath
+
+    let buildVisual path sha256 output =
+        buildVisualWithVision path sha256 output None
 
     let build (appRoot: string) (settings: GenAudio.Settings) (wav: string) (outputDirectory: string) (stem: string) (label: string) =
         if not (File.Exists(wav)) then invalidOp "Extract the audio track before building a bitcube."

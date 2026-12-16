@@ -40,7 +40,8 @@ darbot.yumlog is a Windows capture and local automation toolkit. It includes the
 * **Built-in Self Test:** `selftest` runs 17 correctness checks over the container, intelligence layer, and hardware probes, including a negative control on timing coverage.
 * **Screen Recording:** Record the desktop at configurable FPS and duration.
 * **Paperboy:** WPF desktop bundling, model-management and live-tile UI, capability/extension catalogs, and a companion stdio MCP host. See the [Paperboy guide](apps/Paperboy.Desktop/README.md).
-* **APIM/ACP Service:** Local metadata catalogs and authenticated envelope scaffolding, with Windows Service launchers. See [service coverage and limitations](apps/Yumlog.APIM.Service/README.md).
+* **APIM/ACP Service:** Hosted by `Yumlog.Native.exe` in service mode, with local metadata catalogs and authenticated envelope scaffolding. See [service coverage and limitations](apps/Yumlog.Native/APIM.md).
+* **NPU Emulator:** The Rust/Tauri emulator is embedded under `Yumlog.Native\NpuEmulator` and launched through the unified executable.
 * **Widget Studio:** Versioned widget contracts, semantic validation, static HTML previews, capability indexes, and package export. See the [authoring guide](apps/Yumlog.WidgetStudio/README.md).
 * **Screenshot Capture:** Capture periodic screenshots at configurable FPS and duration.
 * **Screen Analysis:** Emit JSON image metadata, hashes, dimensions, and OCR provider status.
@@ -71,13 +72,13 @@ darbot.yumlog/
 │   ├── tools.json          # PowerShell configuration
 │   └── yumlog.native.json  # Native CLI configuration
 ├── apps/
-│   ├── Yumlog.Native/      # F# implementation library (capture, encode, mdkg, llm)
+│   ├── Yumlog.Native/      # Unified app: Studio, APIM service, and NPU emulator
+│   │   └── NpuEmulator/    # Rust/Tauri NPU-emulation runtime
 │   ├── Yumlog.Native.Cli/  # Runnable native CLI entry point
 │   ├── Paperboy.Desktop/
 │   ├── Paperboy.Mcp/
-│   ├── Yumlog.APIM.Service/
 │   ├── Yumlog.WidgetStudio/
-│   └── Yumlog.NpuEmulator/ # Rust/Tauri NPU-emulation runtime
+│   └── Yumlog.Native/Protocols/
 ├── docs/
 │   ├── NATIVE-CLI.md       # Native CLI command reference
 │   └── ON-DEVICE-REASONING.md
@@ -142,7 +143,7 @@ manual steps.
 
 ```powershell
 dotnet build .\apps\Yumlog.Native.Cli\Yumlog.Native.Cli.fsproj -c Release
-$exe = ".\apps\Yumlog.Native.Cli\bin\Release\net10.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
+$exe = ".\apps\Yumlog.Native.Cli\bin\Release\net11.0-windows10.0.26100.0\win-x64\Yumlog.Native.Cli.exe"
 
 & $exe capture --out-dir .\screenshots --duration 1
 & $exe record  --out-file .\out.mp4 --timed-metadata-out .\out.mdkg --duration 10 --fps 30
@@ -155,7 +156,7 @@ $exe = ".\apps\Yumlog.Native.Cli\bin\Release\net10.0-windows10.0.26100.0\win-x64
 dotnet msbuild .\apps\Yumlog.Native\Yumlog.Native.fsproj -t:PackageMsix -p:Configuration=Release
 ```
 
-The native CLI targets `net10.0-windows10.0.26100.0`. Its capture/analysis commands run without PowerShell, while packaging and validation helpers are PowerShell scripts. OCR uses the managed Windows App SDK AI projections; `raw-com` is a compatibility alias for `windows-ai`, not a separate raw-vtable implementation. OCR readiness depends on runtime registration, package identity, supported hardware, and model availability.
+The native CLI targets `net11.0-windows10.0.26100.0`. Its capture/analysis commands run without PowerShell, while packaging and validation helpers are PowerShell scripts. OCR uses the managed Windows App SDK AI projections; `raw-com` is a compatibility alias for `windows-ai`, not a separate raw-vtable implementation. OCR readiness depends on runtime registration, package identity, supported hardware, and model availability.
 
 The unsigned package build requires Windows SDK `makeappx.exe` and replaces its
 generated layout. Omitting `-NoSign` also creates/reuses a signing certificate

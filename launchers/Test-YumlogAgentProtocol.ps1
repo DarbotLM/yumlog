@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$BaseUrl = 'http://127.0.0.1:5117',
+    [string]$BaseUrl = 'http://127.0.0.1:5118',
     [string]$Endpoint = 'http://127.0.0.1:52495/v1',
     [int]$TimeoutSec = 30,
     [ValidateRange(1, 86400)][int]$TagTimeoutSec = 21600,
@@ -77,6 +77,9 @@ if ($AcpFixture) {
     }
     exit 0
 }
+& (Join-Path $PSScriptRoot 'Test-YumlogAPIMRoundTrip.ps1') -BaseUrl $BaseUrl -TimeoutSec $TimeoutSec
+exit $LASTEXITCODE
+
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = Join-Path $repoRoot 'apps\Paperboy.Mcp\Paperboy.Mcp.csproj'
 & $DotnetPath build $project -c Release --nologo
