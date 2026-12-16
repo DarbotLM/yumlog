@@ -1242,6 +1242,9 @@ type MainWindow private (window: Window, shell: IPaperboyShell) =
         if reply.ContainsKey("error") then
             let message = ProtocolJson.Text(ProtocolJson.Object(reply, "error"), "message")
             invalidOp $"Agent tagging failed: {message}"
+        match ProtocolJson.TryValue<string> reply["id"], ProtocolJson.TryValue<int64> reply["id"] with
+        | Some _, _ | _, Some _ -> ()
+        | _ -> invalidOp "Agent tagging returned no valid JSON-RPC response ID."
 
         let result = ProtocolJson.Object(reply, "result")
         let first =
@@ -1261,7 +1264,15 @@ type MainWindow private (window: Window, shell: IPaperboyShell) =
 
         let analysis = ProtocolJson.Object(ProtocolJson.Parse text, "result")
         match analysis.Deserialize<FoundryPipelineResult>(ProtocolJson.Options) with
-        | NonNull receipt when not (isNull (box receipt.Files)) && not (String.IsNullOrWhiteSpace(receipt.Model)) ->
+        | NonNull receipt
+            when receipt.CreatedAtUtc <> DateTimeOffset.MinValue
+                 && not (isNull (box receipt.Endpoint))
+                 && receipt.Endpoint.IsAbsoluteUri
+                 && not (String.IsNullOrWhiteSpace receipt.Model)
+                 && not (isNull (box receipt.Files))
+                 && (receipt.Files
+                     |> Seq.forall (fun file ->
+                         not (isNull (box file)) && not (String.IsNullOrWhiteSpace file.Path))) ->
             receipt, text
         | _ -> invalidOp "Agent tagging returned an invalid analysis receipt."
 
