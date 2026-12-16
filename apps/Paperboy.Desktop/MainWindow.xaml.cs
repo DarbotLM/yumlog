@@ -737,70 +737,18 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (_agentTransportProcess is { HasExited: false })
-            {
-                AgentProtocolStatusText.Text = "Agent transports are already running.";
-                return;
-            }
-
-            var mcpCandidates = new[]
-            {
-                ResolveSiblingPath("Paperboy.Mcp", "Paperboy.Mcp.exe"),
-                ResolveSiblingPath("Paperboy.Mcp", "bin", "Release", "net11.0-windows", "Paperboy.Mcp.exe"),
-                ResolveSiblingPath("Paperboy.Mcp", "bin", "Debug", "net11.0-windows", "Paperboy.Mcp.exe"),
-                System.IO.Path.Combine(AppContext.BaseDirectory, "Paperboy.Mcp.exe")
-            };
-            var mcpExe = mcpCandidates.FirstOrDefault(File.Exists);
-            if (string.IsNullOrWhiteSpace(mcpExe))
-            {
-                throw new FileNotFoundException("Paperboy.Mcp executable was not found.");
-            }
-
             var endpoint = AgentProtocolEndpointText.Text.Trim();
-            var startInfo = new ProcessStartInfo(mcpExe)
+            if (!string.Equals(endpoint.TrimEnd('/'), "http://127.0.0.1:5118", StringComparison.OrdinalIgnoreCase))
             {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = System.IO.Path.GetDirectoryName(mcpExe) ?? AppContext.BaseDirectory
-            };
-            startInfo.ArgumentList.Add("--http");
-            startInfo.ArgumentList.Add("--url");
-            startInfo.ArgumentList.Add(endpoint);
-            var allowedRoots = Sources
-                .Select(source => Directory.Exists(source.Path) ? source.Path : System.IO.Path.GetDirectoryName(source.Path))
-                .Where(path => !string.IsNullOrWhiteSpace(path))
-                .Select(path => System.IO.Path.GetFullPath(path!))
-                .Distinct(StringComparer.OrdinalIgnoreCase);
-            startInfo.Environment["YUMLOG_AGENT_ALLOWED_ROOTS"] = string.Join(';', allowedRoots);
-            _agentTransportProcess = Process.Start(startInfo)
-                ?? throw new InvalidOperationException("Failed to start Paperboy agent transports.");
-
-            for (var attempt = 0; attempt < 20; attempt++)
-            {
-                await Task.Delay(250);
-                if (_agentTransportProcess.HasExited)
-                {
-                    throw new InvalidOperationException($"Agent transport host exited with code {_agentTransportProcess.ExitCode}.");
-                }
-
-                try
-                {
-                    using var response = await ApimHealthClient.GetAsync($"{endpoint.TrimEnd('/')}/health");
-                    if (response.IsSuccessStatusCode)
-                    {
-                        AgentProtocolStatusText.Text =
-                            $"Healthy at {endpoint}: streamable HTTP, SSE, stateless MCP, and Agent Plugin 1.0.";
-                        SetStatus("Agent client transports are ready.");
-                        AppendLog(AgentProtocolStatusText.Text);
-                        return;
-                    }
-                }
-                catch (HttpRequestException)
-                {
-                }
+                throw new InvalidOperationException("Agent transports are unified at http://127.0.0.1:5118.");
             }
 
-            throw new TimeoutException($"Agent transport health did not become ready at {endpoint}.");
+            using var response = await ApimHealthClient.GetAsync($"{endpoint.TrimEnd('/')}/health");
+            response.EnsureSuccessStatusCode();
+            AgentProtocolStatusText.Text =
+                $"Healthy at {endpoint}: Activity, Streamable HTTP, SSE, stateless MCP, and Agent Plugin 1.0.";
+            SetStatus("Unified Yumlog agent transports are ready.");
+            AppendLog(AgentProtocolStatusText.Text);
         }
         catch (Exception ex)
         {
@@ -812,14 +760,7 @@ public partial class MainWindow : Window
 
     private void StopAgentTransports_Click(object sender, RoutedEventArgs e)
     {
-        if (_agentTransportProcess is not { HasExited: false })
-        {
-            AgentProtocolStatusText.Text = "Agent transports are not running.";
-            return;
-        }
-
-        StopAgentTransportProcess();
-        AgentProtocolStatusText.Text = "Agent transports stopped.";
+        AgentProtocolStatusText.Text = "Agent transports are owned by the Yumlog APIM Windows Service and were not stopped.";
         SetStatus(AgentProtocolStatusText.Text);
     }
 
@@ -966,7 +907,7 @@ public partial class MainWindow : Window
 
             root["projectId"] = $"yumlog.a2swe.{slug}";
             root["name"] = name;
-            root["version"] = "0.7.2";
+            root["version"] = "0.7.3";
             root["owner"] = "a2swe";
             widget["id"] = $"a2swe.{slug}";
             widget["displayName"] = $"{name} A2SWE Project";
@@ -980,7 +921,7 @@ public partial class MainWindow : Window
             package["packageId"] = $"{slug}.widget";
 
             var notes = root["handoffNotes"]?.AsArray() ?? [];
-            notes.Add($"Generated by Paperboy v0.7.2 for {name}.");
+            notes.Add($"Generated by Paperboy v0.7.3 for {name}.");
             notes.Add("A2SWE quality gates require schema validation, preview review, package inspection, and self-reflection before promotion.");
             root["handoffNotes"] = notes;
 
@@ -1151,14 +1092,14 @@ public partial class MainWindow : Window
         try
         {
             var installedService = ResolveSiblingPath(
-                "Yumlog.APIM.Service",
-                "Yumlog.APIM.Service.exe");
+                "Yumlog.Native",
+                "Yumlog.Native.exe");
             if (File.Exists(installedService))
             {
                 if (action.Equals("Stop", StringComparison.OrdinalIgnoreCase))
                 {
                     var stopped = 0;
-                    foreach (var candidate in Process.GetProcessesByName("Yumlog.APIM.Service"))
+                    foreach (var candidate in Process.GetProcessesByName("Yumlog.Native"))
                     {
                         try
                         {
@@ -1190,7 +1131,7 @@ public partial class MainWindow : Window
                     return;
                 }
 
-                var service = Process.Start(new ProcessStartInfo(installedService)
+                var service = Process.Start(new ProcessStartInfo(installedService, "--apim")
                 {
                     UseShellExecute = true,
                     WorkingDirectory = System.IO.Path.GetDirectoryName(installedService) ?? AppContext.BaseDirectory

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Yumlog.WidgetStudio.Domain;
@@ -35,6 +36,7 @@ internal static class WidgetStudioCli
         {
             "validate" => Validate(rest),
             "preview" => Preview(rest),
+            "open" => Open(rest),
             "capabilities" => Capabilities(rest),
             "package" => await PackageAsync(rest),
             "self-test" => await SelfTestAsync(rest),
@@ -87,6 +89,42 @@ internal static class WidgetStudioCli
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Directory.GetCurrentDirectory());
         File.WriteAllText(outputPath, WidgetPreviewRenderer.Render(project, report), Utf8NoBom);
         Console.WriteLine($"Preview written: {outputPath}");
+        return 0;
+    }
+
+    private static int Open(string[] args)
+    {
+        if (args.Length == 0)
+        {
+            Console.Error.WriteLine("open requires a manifest path.");
+            return 1;
+        }
+
+        var manifestPath = FullPath(args[0]);
+        var outputPath = FullPath(
+            args.Length > 1
+                ? args[1]
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "DarbotLabs",
+                    "WidgetStudio",
+                    $"{Path.GetFileNameWithoutExtension(manifestPath)}.preview.html"));
+        var project = WidgetStudioValidator.Load(manifestPath);
+        var report = WidgetStudioValidator.Validate(project);
+        if (!report.IsValid)
+        {
+            PrintReport(manifestPath, report);
+            return 2;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Directory.GetCurrentDirectory());
+        File.WriteAllText(outputPath, WidgetPreviewRenderer.Render(project, report), Utf8NoBom);
+        var process = Process.Start(new ProcessStartInfo(outputPath) { UseShellExecute = true });
+        if (process is null)
+        {
+            throw new InvalidOperationException("Could not open the Widget Studio preview.");
+        }
+        Console.WriteLine($"Preview opened: {outputPath}");
         return 0;
     }
 
@@ -272,6 +310,7 @@ internal static class WidgetStudioCli
         Commands:
           validate <widget.json> [--json]
           preview <widget.json> [preview.html]
+          open <widget.json> [preview.html]
           capabilities <widget.json> [--json] [--kind <kind>] [--out <index.json>]
           package <widget.json> [widget.widget.zip]
           self-test [--work-dir <path>]

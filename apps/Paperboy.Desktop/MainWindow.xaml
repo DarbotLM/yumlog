@@ -3,86 +3,75 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:cards="clr-namespace:Paperboy.Desktop.Cards"
         Title="Paperboy"
-        Width="1320"
-        Height="820"
+        Width="1440"
+        Height="900"
         MinWidth="1120"
         MinHeight="680"
-        Background="#EAF0FF"
+        Background="{StaticResource PaperboyCanvas}"
         AllowDrop="True"
         Drop="Window_Drop"
         DragOver="Window_DragOver">
-    <Grid Margin="24">
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="120" />
+            <RowDefinition Height="54" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="42" />
+            <RowDefinition Height="48" />
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0"
                 cards:AgentCard.Id="paperboy.hero"
                 cards:AgentCard.Role="showcase"
-                CornerRadius="28"
-                Padding="24"
-                Background="#0F172A">
+                Padding="14,8"
+                Background="#050806"
+                BorderBrush="{StaticResource PaperboyStroke}"
+                BorderThickness="0,0,0,1">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="60" Height="60" CornerRadius="18" Background="#2563EB" Margin="0,0,18,0">
-                        <Image Source="Assets/WindowsAppSDK128.png" Width="36" Height="36" Stretch="Uniform" />
+                    <Border Width="32" Height="32" CornerRadius="8" Background="{StaticResource PaperboyAccent}" Margin="0,0,10,0">
+                        <Image Source="Assets/WindowsAppSDK128.png" Width="22" Height="22" Stretch="Uniform" />
                     </Border>
                     <StackPanel>
-                        <TextBlock Text="Paperboy" FontSize="36" FontWeight="Bold" Foreground="White" />
-                        <TextBlock Text="Bundle, tag, classify, and toss offline assets with Foundry Local + MCP."
-                                   Margin="0,6,0,0"
-                                   FontSize="15"
-                                   Foreground="#CBD5E1" />
+                        <TextBlock Text="Paperboy" FontSize="18" FontWeight="Bold" Foreground="{StaticResource PaperboyInk}" />
+                        <TextBlock Text="Yumlog Studio workspace"
+                                   Margin="0,1,0,0"
+                                   FontSize="10"
+                                   Foreground="{StaticResource PaperboyMuted}" />
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="Workspace"
                             Click="ShowWorkspace_Click"
-                            Background="#DBEAFE"
-                            Foreground="#1E3A8A"
-                            Margin="0,0,8,0" />
+                            Background="#151C18"
+                            Foreground="{StaticResource PaperboyInk}" />
                      <Button Content="Foundry Models"
                              Click="ShowFoundryModels_Click"
-                             Background="#FEF3C7"
-                             Foreground="#92400E"
-                             Margin="0,0,8,0" />
+                             Background="#1D1A10"
+                             Foreground="{StaticResource PaperboyWarning}" />
                      <Button Content="APIM Surface"
                              Click="ShowApimSurface_Click"
-                             Background="#DCFCE7"
-                             Foreground="#166534"
-                             Margin="0,0,12,0" />
-                    <Border CornerRadius="999" Background="#2563EB" Padding="18,10" Margin="0,0,8,0">
-                        <TextBlock Text=".paperboy.zip" Foreground="White" FontWeight="SemiBold" />
-                    </Border>
-                    <Border CornerRadius="999" Background="#7C3AED" Padding="18,10" Margin="0,0,8,0">
-                        <TextBlock Text="MCP" Foreground="White" FontWeight="SemiBold" />
-                    </Border>
-                    <Border CornerRadius="999" Background="#EA580C" Padding="18,10">
-                        <TextBlock Text="Foundry Local" Foreground="White" FontWeight="SemiBold" />
-                    </Border>
+                             Background="#122018"
+                             Foreground="{StaticResource PaperboyAccent}" />
                 </StackPanel>
             </Grid>
         </Border>
 
-        <Grid x:Name="WorkspaceLayer" Grid.Row="1" Margin="0,18,0,18">
+        <Grid x:Name="WorkspaceLayer" Grid.Row="1" Margin="12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.12*" />
-                <ColumnDefinition Width="0.94*" />
-                <ColumnDefinition Width="0.74*" />
+                <ColumnDefinition Width="280" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="300" />
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0"
                     cards:AgentCard.Id="paperboy.payload"
                     cards:AgentCard.Role="source-picker"
                     Style="{StaticResource TileBorder}"
-                    BorderBrush="#BFDBFE"
-                    Background="#F8FBFF">
+                    BorderBrush="{StaticResource PaperboyStroke}"
+                    Background="{StaticResource PaperboySidePanel}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -96,23 +85,23 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Payload" FontSize="23" FontWeight="Bold" Foreground="#1D4ED8" />
+                            <TextBlock Text="Payload" FontSize="21" FontWeight="Bold" Foreground="{StaticResource PaperboyAccent}" />
                             <TextBlock Text="Files and folders to bundle. Drop assets here for offline routing."
                                        Margin="0,3,0,12"
                                        Foreground="{StaticResource PaperboyMuted}" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <Button Content="Add files" cards:AgentCard.Action="addFiles" Click="AddFiles_Click" Background="#DBEAFE" />
-                            <Button Content="Add folder" cards:AgentCard.Action="addFolder" Click="AddFolder_Click" Background="#DBEAFE" />
-                            <Button Content="Add Yumshot" ToolTip="Switch to the target window within three seconds, then review it for this bundle." Click="AddYumshot_Click" Background="#DBEAFE" />
+                            <Button Content="Add files" cards:AgentCard.Action="addFiles" Click="AddFiles_Click" />
+                            <Button Content="Add folder" cards:AgentCard.Action="addFolder" Click="AddFolder_Click" />
+                            <Button Content="Add Yumshot" ToolTip="Switch to the target window within three seconds, then review it for this bundle." Click="AddYumshot_Click" />
                         </StackPanel>
                     </Grid>
 
                     <Border Grid.Row="1"
-                            BorderBrush="#BFDBFE"
+                            BorderBrush="{StaticResource PaperboyStroke}"
                             BorderThickness="1"
                             CornerRadius="16"
-                            Background="#F1F5F9">
+                            Background="{StaticResource PaperboyWell}">
                         <ListBox x:Name="SourceList"
                                  ItemsSource="{Binding Sources}"
                                  BorderThickness="0"
@@ -135,15 +124,15 @@
                     cards:AgentCard.Id="paperboy.workflow"
                     cards:AgentCard.Role="snap-layer"
                     Style="{StaticResource TileBorder}"
-                    BorderBrush="#FED7AA"
-                    Background="#FFFBF7">
+                    BorderBrush="{StaticResource PaperboyStroke}"
+                    Background="{StaticResource PaperboyPanel}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0">
-                        <TextBlock Text="Workflow Layers" FontSize="23" FontWeight="Bold" Foreground="#C2410C" />
+                        <TextBlock Text="Workflow" FontSize="21" FontWeight="Bold" Foreground="{StaticResource PaperboyInk}" />
                         <TextBlock Text="Snap between bundle, Foundry tagging, and run status without scrolling."
                                    Margin="0,3,0,10"
                                    Foreground="{StaticResource PaperboyMuted}" />
@@ -193,7 +182,7 @@
                                         <TextBox x:Name="TossPathText" />
                                     </DockPanel>
                                     <WrapPanel>
-                                        <Button Content="Pack bundle" cards:AgentCard.Action="pack" Click="PackBundle_Click" Background="#EA580C" Foreground="White" />
+                                        <Button Content="Pack bundle" cards:AgentCard.Action="pack" Click="PackBundle_Click" Background="{StaticResource PaperboyAccent}" Foreground="#071008" />
                                         <Button Content="Inspect" cards:AgentCard.Action="inspect" Click="InspectBundle_Click" />
                                         <Button Content="Unpack" cards:AgentCard.Action="unpack" Click="UnpackBundle_Click" />
                                         <Button Content="Toss" cards:AgentCard.Action="toss" Click="TossBundle_Click" />
@@ -294,8 +283,8 @@
                     cards:AgentCard.Id="paperboy.livetile"
                     cards:AgentCard.Role="a2a-card"
                     Style="{StaticResource TileBorder}"
-                    BorderBrush="#DDD6FE"
-                    Background="#FAF7FF">
+                    BorderBrush="{StaticResource PaperboyStroke}"
+                    Background="{StaticResource PaperboySidePanel}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -304,7 +293,7 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel Grid.Row="0">
-                        <TextBlock Text="Agent Cards" FontSize="23" FontWeight="Bold" Foreground="#6D28D9" />
+                        <TextBlock Text="Agent Cards" FontSize="21" FontWeight="Bold" Foreground="{StaticResource PaperboyInk}" />
                         <TextBlock Text="Composable A2A layers for agents and livetiles."
                                    Margin="0,3,0,12"
                                    TextWrapping="Wrap"
@@ -312,28 +301,28 @@
                     </StackPanel>
 
                     <UniformGrid Grid.Row="1" Columns="1" Rows="7">
-                        <Border Style="{StaticResource TileBorder}" Background="#EFF6FF" Margin="0,0,0,8" Padding="12">
+                        <Border Style="{StaticResource TileBorder}" Background="{StaticResource PaperboySurface}" Margin="0,0,0,8" Padding="12">
                             <TextBlock Text="paperboy.payload&#x0a;source-picker → sourcePaths[]" TextWrapping="Wrap" />
                         </Border>
-                        <Border Style="{StaticResource TileBorder}" Background="#FFF7ED" Margin="0,0,0,8" Padding="12">
+                        <Border Style="{StaticResource TileBorder}" Background="{StaticResource PaperboySurface}" Margin="0,0,0,8" Padding="12">
                             <TextBlock Text="paperboy.bundle&#x0a;pack / inspect / unpack / toss" TextWrapping="Wrap" />
                         </Border>
-                        <Border Style="{StaticResource TileBorder}" Background="#F5F3FF" Margin="0,0,0,8" Padding="12">
+                        <Border Style="{StaticResource TileBorder}" Background="{StaticResource PaperboySurface}" Margin="0,0,0,8" Padding="12">
                             <TextBlock Text="paperboy.mcp&#x0a;stdio tools for automation" TextWrapping="Wrap" />
                         </Border>
-                        <Border Style="{StaticResource TileBorder}" Background="#DCFCE7" Margin="0,0,0,8" Padding="12">
+                        <Border Style="{StaticResource TileBorder}" Background="{StaticResource PaperboySurface}" Margin="0,0,0,8" Padding="12">
                             <TextBlock Text="paperboy.apim&#x0a;status / routes / validation" TextWrapping="Wrap" />
                         </Border>
-                        <Border Style="{StaticResource TileBorder}" Background="#FEF3C7" Margin="0,0,0,8" Padding="12">
+                        <Border Style="{StaticResource TileBorder}" Background="{StaticResource PaperboySurface}" Margin="0,0,0,8" Padding="12">
                             <TextBlock Text="paperboy.foundryLocal&#x0a;offline media metadata" TextWrapping="Wrap" />
                         </Border>
-                        <Border Style="{StaticResource TileBorder}" Background="#ECFDF5" Margin="0,0,0,8" Padding="12">
+                        <Border Style="{StaticResource TileBorder}" Background="{StaticResource PaperboySurface}" Margin="0,0,0,8" Padding="12">
                             <TextBlock Text="paperboy.livetile&#x0a;A2A tile state schema" TextWrapping="Wrap" />
                         </Border>
                         <Border cards:AgentCard.Id="paperboy.extensions"
                                 cards:AgentCard.Role="capability-registry"
                                 Style="{StaticResource TileBorder}"
-                                Background="#FDF2F8"
+                                Background="{StaticResource PaperboySurface}"
                                 Padding="12">
                             <StackPanel>
                                 <TextBlock Text="paperboy.extensions&#x0a;discoverable capability packages" TextWrapping="Wrap" />
@@ -348,7 +337,7 @@
                     </UniformGrid>
 
                     <StackPanel Grid.Row="2" Margin="0,12,0,0">
-                        <Button Content="Copy card schema" cards:AgentCard.Action="copySchema" Click="CopyCardSchema_Click" Background="#7C3AED" Foreground="White" />
+                        <Button Content="Copy card schema" cards:AgentCard.Action="copySchema" Click="CopyCardSchema_Click" Background="{StaticResource PaperboyAccent}" Foreground="#071008" />
                         <Button Content="Export catalog" cards:AgentCard.Action="exportCards" Click="ExportCards_Click" />
                         <Button Content="Show MCP command" cards:AgentCard.Id="paperboy.mcp" cards:AgentCard.Action="showCommand" Click="ShowMcpCommand_Click" />
                         <Button Content="Refresh extensions" cards:AgentCard.Id="paperboy.extensions" cards:AgentCard.Action="refresh" Click="RefreshExtensions_Click" />
@@ -365,9 +354,9 @@
                 cards:AgentCard.Id="paperboy.modelCards"
                 cards:AgentCard.Role="model-delivery-layer"
                 Style="{StaticResource TileBorder}"
-                BorderBrush="#FDE68A"
-                Background="#FFFBEB"
-                Margin="0,18,0,18">
+                BorderBrush="{StaticResource PaperboyStroke}"
+                Background="{StaticResource PaperboyPanel}"
+                Margin="12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -541,9 +530,9 @@
                 cards:AgentCard.Id="paperboy.apim"
                 cards:AgentCard.Role="apim-control-plane"
                 Style="{StaticResource TileBorder}"
-                BorderBrush="#86EFAC"
-                Background="#F0FDF4"
-                Margin="0,18,0,18">
+                BorderBrush="{StaticResource PaperboyStroke}"
+                Background="{StaticResource PaperboyPanel}"
+                Margin="12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -604,7 +593,7 @@
                                     Foreground="#14532D" />
                             <TextBlock Text="Agent client protocol" FontWeight="SemiBold" Margin="0,12,0,4" />
                             <TextBox x:Name="AgentProtocolEndpointText"
-                                     Text="http://127.0.0.1:5117"
+                                     Text="http://127.0.0.1:5118"
                                      Margin="0,0,0,8" />
                             <WrapPanel Margin="0,0,0,8">
                                 <Button Content="Start agent transports"
@@ -681,7 +670,7 @@
                                 <StackPanel>
                                     <TextBlock Text="Agent transports" Foreground="{StaticResource PaperboyMuted}" />
                                     <TextBlock x:Name="AgentProtocolStatusText"
-                                               Text="MCP stdio is available. Streamable HTTP, SSE, stateless, and Agent Plugin 1.0 are not started."
+                                               Text="Unified at http://127.0.0.1:5118: Activity, Streamable MCP, SSE, stateless MCP, and Agent Plugin 1.0."
                                                FontSize="16"
                                                FontWeight="Bold"
                                                TextWrapping="Wrap" />
@@ -855,10 +844,36 @@
             </Grid>
         </Border>
 
-        <Border Grid.Row="2" CornerRadius="14" Padding="12" Background="#DCEBFF">
-            <TextBlock x:Name="StatusText"
-                       Text="Ready. Add files or folders to create a tossable Paperboy bundle."
-                       Foreground="#1E3A8A" />
-        </Border>
+        <Grid Grid.Row="2"
+              Background="#050806">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0"
+                        Orientation="Horizontal"
+                        Margin="10,6">
+                <Button Content="Bundle"
+                        Click="ShowWorkspace_Click"
+                        Background="{StaticResource PaperboyAccent}"
+                        Foreground="#071008" />
+                <Button Content="Models"
+                        Click="ShowFoundryModels_Click" />
+                <Button Content="APIM"
+                        Click="ShowApimSurface_Click" />
+            </StackPanel>
+            <Border Grid.Column="1"
+                    Margin="8,6,12,6"
+                    Padding="10,4"
+                    CornerRadius="10"
+                    Background="{StaticResource PaperboySurface}"
+                    BorderBrush="{StaticResource PaperboyStroke}"
+                    BorderThickness="1">
+                <TextBlock x:Name="StatusText"
+                           Text="Ready. Add files or folders to create a tossable Paperboy bundle."
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource PaperboyInk}" />
+            </Border>
+        </Grid>
     </Grid>
 </Window>

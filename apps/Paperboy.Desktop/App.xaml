@@ -3,38 +3,80 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Paperboy.Desktop">
     <Application.Resources>
-        <SolidColorBrush x:Key="PaperboyBlue" Color="#2563EB" />
-        <SolidColorBrush x:Key="PaperboyViolet" Color="#7C3AED" />
-        <SolidColorBrush x:Key="PaperboyInk" Color="#111827" />
-        <SolidColorBrush x:Key="PaperboyMuted" Color="#6B7280" />
-        <SolidColorBrush x:Key="PaperboyPanel" Color="#F8FAFC" />
-        <SolidColorBrush x:Key="PaperboyStroke" Color="#E5E7EB" />
+        <SolidColorBrush x:Key="PaperboyBlue" Color="#8BFFB6" />
+        <SolidColorBrush x:Key="PaperboyViolet" Color="#8BFFB6" />
+        <SolidColorBrush x:Key="PaperboyInk" Color="#F4F7F5" />
+        <SolidColorBrush x:Key="PaperboyMuted" Color="#8C9890" />
+        <SolidColorBrush x:Key="PaperboyPanel" Color="#111713" />
+        <SolidColorBrush x:Key="PaperboyStroke" Color="#2A362F" />
+        <SolidColorBrush x:Key="PaperboyCanvas" Color="#020403" />
+        <SolidColorBrush x:Key="PaperboySurface" Color="#0B100D" />
+        <SolidColorBrush x:Key="PaperboyWell" Color="#070A08" />
+        <SolidColorBrush x:Key="PaperboyAccent" Color="#8BFFB6" />
+        <SolidColorBrush x:Key="PaperboyWarning" Color="#FFC45C" />
+        <SolidColorBrush x:Key="PaperboySidePanel" Color="#CC0B100D" />
 
         <Style TargetType="Button">
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Padding" Value="14,8" />
-            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="Margin" Value="0,0,7,7" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Background" Value="#E5E7EB" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{StaticResource PaperboyStroke}" />
+            <Setter Property="Background" Value="#151C18" />
+            <Setter Property="Foreground" Value="{StaticResource PaperboyInk}" />
         </Style>
 
         <Style TargetType="TextBox">
             <Setter Property="MinHeight" Value="34" />
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="{StaticResource PaperboyWell}" />
+            <Setter Property="Foreground" Value="{StaticResource PaperboyInk}" />
+            <Setter Property="BorderBrush" Value="{StaticResource PaperboyStroke}" />
+            <Setter Property="CaretBrush" Value="{StaticResource PaperboyAccent}" />
         </Style>
 
         <Style TargetType="ComboBox">
             <Setter Property="MinHeight" Value="34" />
             <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Background" Value="{StaticResource PaperboyWell}" />
+            <Setter Property="Foreground" Value="{StaticResource PaperboyInk}" />
+            <Setter Property="BorderBrush" Value="{StaticResource PaperboyStroke}" />
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource PaperboyInk}" />
+        </Style>
+
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{StaticResource PaperboyStroke}" />
+            <Setter Property="Foreground" Value="{StaticResource PaperboyInk}" />
+        </Style>
+
+        <Style TargetType="TabItem">
+            <Setter Property="Background" Value="{StaticResource PaperboySurface}" />
+            <Setter Property="Foreground" Value="{StaticResource PaperboyMuted}" />
+            <Setter Property="BorderBrush" Value="{StaticResource PaperboyStroke}" />
+            <Setter Property="Padding" Value="12,7" />
+        </Style>
+
+        <Style TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource PaperboyInk}" />
+            <Setter Property="BorderBrush" Value="{StaticResource PaperboyStroke}" />
+        </Style>
+
+        <Style TargetType="ScrollViewer">
+            <Setter Property="Background" Value="Transparent" />
         </Style>
 
         <Style x:Key="TileBorder" TargetType="Border">
-            <Setter Property="CornerRadius" Value="18" />
+            <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="16" />
-            <Setter Property="Background" Value="White" />
+            <Setter Property="Background" Value="{StaticResource PaperboyPanel}" />
             <Setter Property="BorderBrush" Value="{StaticResource PaperboyStroke}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>

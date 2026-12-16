@@ -285,9 +285,12 @@ public static class WidgetStudioSelfTest
         File.WriteAllText(capabilityPreviewPath, capabilityPreview, Utf8NoBom);
         artifacts.Add(capabilityPreviewPath);
 
-        Add(checks, "preview.baseline.noCapabilitySection", !baselinePreview.Contains("Capabilities", StringComparison.Ordinal),
-            "1.0 previews are unchanged");
-        Add(checks, "preview.capability.section", capabilityPreview.Contains("Capabilities", StringComparison.Ordinal),
+        Add(checks, "preview.baseline.noCapabilitySection",
+            baselinePreview.Contains("data-capability-count=\"0\"", StringComparison.Ordinal),
+            "1.0 previews expose no capability contracts");
+        Add(checks, "preview.capability.section",
+            capabilityPreview.Contains($"data-capability-count=\"{capabilityProject.Widget.Capabilities.Length}\"", StringComparison.Ordinal)
+            && capabilityPreview.Contains(capabilityProject.Widget.Capabilities[0].Id, StringComparison.Ordinal),
             "1.1 previews expose capability groups");
     }
 
