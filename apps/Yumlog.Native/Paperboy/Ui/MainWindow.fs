@@ -20,6 +20,8 @@ open Paperboy.Desktop.Capabilities
 open Paperboy.Desktop.Cards
 open Paperboy.Desktop.Services
 
+module ProtocolJson = Yumlog.Native.ProtocolJson
+
 [<CLIMutable>]
 type SourceItem =
     { Path: string
@@ -1233,6 +1235,36 @@ type MainWindow private (window: Window, shell: IPaperboyShell) =
         setStatus "Copied Agent Plugin URL." false
         appendLog url
 
+    let readTagReceipt (body: string) =
+        let reply = ProtocolJson.Parse body
+        if ProtocolJson.TryValue<string> reply["jsonrpc"] <> Some "2.0" then
+            invalidOp "Agent tagging returned an invalid JSON-RPC response."
+        if reply.ContainsKey("error") then
+            let message = ProtocolJson.Text(ProtocolJson.Object(reply, "error"), "message")
+            invalidOp $"Agent tagging failed: {message}"
+
+        let result = ProtocolJson.Object(reply, "result")
+        let first =
+            match result["content"] with
+            | :? JsonArray as parts when parts.Count > 0 -> parts[0]
+            | _ -> null
+        let text =
+            match first with
+            | :? JsonObject as part when ProtocolJson.TryValue<string> part["type"] = Some "text" ->
+                ProtocolJson.Text(part, "text")
+            | _ -> invalidOp "Agent tagging returned no text tool result."
+        if result.ContainsKey("isError") then
+            match ProtocolJson.TryValue<bool> result["isError"] with
+            | Some true -> invalidOp $"Agent tagging failed: {text}"
+            | Some false -> ()
+            | None -> invalidOp "Agent tagging returned an invalid isError flag."
+
+        let analysis = ProtocolJson.Object(ProtocolJson.Parse text, "result")
+        match analysis.Deserialize<FoundryPipelineResult>(ProtocolJson.Options) with
+        | NonNull receipt when not (isNull (box receipt.Files)) && not (String.IsNullOrWhiteSpace(receipt.Model)) ->
+            receipt, text
+        | _ -> invalidOp "Agent tagging returned an invalid analysis receipt."
+
     let tagSelectedPayload () =
         async {
             try
@@ -1256,16 +1288,19 @@ type MainWindow private (window: Window, shell: IPaperboyShell) =
                 use! response = apimHealthClient.PostAsync(url, content) |> Async.AwaitTask
                 let! body = response.Content.ReadAsStringAsync() |> Async.AwaitTask
 
-                if not response.IsSuccessStatusCode then
-                    raise (
-                        InvalidOperationException(
-                            $"Agent tagging failed with HTTP {int response.StatusCode}: {body}"
-                        )
-                    )
+                if response.StatusCode <> System.Net.HttpStatusCode.OK then
+                    invalidOp $"Agent tagging failed with HTTP {int response.StatusCode}: {body}"
+                match response.Content.Headers.ContentType with
+                | null -> invalidOp "Agent tagging returned no content type."
+                | media when not (String.Equals(media.MediaType, "application/json", StringComparison.OrdinalIgnoreCase)) ->
+                    invalidOp $"Agent tagging returned {media.MediaType}, not application/json."
+                | _ -> ()
 
-                agentProtocolStatusText.Text <- "Agent Plugin tagging completed."
-                appendLog $"Agent tagging result: {body}"
-                setStatus "Selected payload tagged through the agent protocol." false
+                let receipt, detail = readTagReceipt body
+                let summary = $"Agent tagging returned {receipt.Files.Count} file(s) for model {receipt.Model}."
+                agentProtocolStatusText.Text <- summary
+                appendLog $"Agent tagging result: {detail}"
+                setStatus summary false
             with ex ->
                 agentProtocolStatusText.Text <- ex.Message
                 setStatus ex.Message true
