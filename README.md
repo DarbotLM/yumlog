@@ -76,7 +76,13 @@ Install matching runtimes for framework-dependent
 execution, including the Windows Desktop runtime for Paperboy Desktop and
 Yumlog.Native.
 PowerShell is required for launcher scripts; FFmpeg is required for recording.
-`launchers\install.ps1` can download FFmpeg and build the optional `snap` helper.
+Run `.\install.cmd` from the repository root to build the production package
+and install it under `%LOCALAPPDATA%\DarbotLabs\Yumlog`. The installer delegates
+through `scripts\Install-Yumlog.ps1` to the existing production build and
+install scripts. Pass `-NoUserIntegration` to skip the PATH and Start menu
+entries, or `-SkipBuild` when the current production package is already built.
+`launchers\install.ps1` can download FFmpeg and install optional legacy
+dependencies without replacing the production installation.
 Windows AI OCR has additional hardware, runtime, and package-identity requirements
 described below. Foundry Local is optional and must be installed/configured
 separately for model workflows.
