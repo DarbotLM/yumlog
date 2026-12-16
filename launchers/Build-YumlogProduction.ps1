@@ -42,8 +42,10 @@ if ($AgentPluginOnly) {
             throw 'Invalid starter prompt.'
         }
     }
-    $files = @(Get-ChildItem -LiteralPath $pluginRoot -Force -Recurse -File | Sort-Object FullName)
-    $relativePaths = @($files | ForEach-Object { [IO.Path]::GetRelativePath($pluginRoot, $_.FullName).Replace('\', '/') })
+    $files = @(Get-ChildItem -LiteralPath $pluginRoot -Force -Recurse -File)
+    [string[]]$relativePaths = @($files | ForEach-Object { [IO.Path]::GetRelativePath($pluginRoot, $_.FullName).Replace('\', '/') })
+    # Use the same ordinal entry order for the ZIP and the returned manifest.
+    [Array]::Sort($relativePaths, [StringComparer]::Ordinal)
     if ($files.Count -gt 5000 -or ($files | Measure-Object Length -Sum).Sum -gt 512MB) {
         throw 'The source package exceeds the public archive limits.'
     }
@@ -89,12 +91,11 @@ if ($AgentPluginOnly) {
     try {
         $archive = [IO.Compression.ZipFile]::Open($temporaryArchive, [IO.Compression.ZipArchiveMode]::Create)
         try {
-            foreach ($file in $files) {
-                $relative = [IO.Path]::GetRelativePath($pluginRoot, $file.FullName).Replace('\', '/')
+            foreach ($relative in $relativePaths) {
                 $entry = $archive.CreateEntry($relative, [IO.Compression.CompressionLevel]::Optimal)
                 # Stable timestamps make identical source bytes produce the same ZIP.
                 $entry.LastWriteTime = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
-                $inputStream = $file.OpenRead()
+                $inputStream = [IO.File]::OpenRead([IO.Path]::Combine($pluginRoot, $relative))
                 try {
                     $outputStream = $entry.Open()
                     try { $inputStream.CopyTo($outputStream) } finally { $outputStream.Dispose() }
