@@ -75,8 +75,7 @@ darbot.yumlog/
 │   ├── tools.json          # PowerShell configuration
 │   └── yumlog.native.json  # Native CLI configuration
 ├── apps/
-│   ├── wingen.image/       # Windows AI imaging library and CLI
-│   └── Yumlog.Native/      # Unified native Studio, CLI, WidgetStudio, Paperboy, and NPU host
+│   └── Yumlog.Native/      # Unified Studio, CLI, Wingen image runtime, WidgetStudio, Paperboy, and NPU host
 │       ├── Paperboy/
 │       ├── Paperboy.Desktop/
 │       ├── src-tauri/      # Rust/Tauri NPU-emulation runtime

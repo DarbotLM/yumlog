@@ -1,11 +1,13 @@
 namespace Wingen.Image.Cli
 
 open System
+open System.IO
 open System.Reflection
 open System.Text
 open System.Text.Json
 open System.Threading
 open System.Threading.Tasks
+open Microsoft.Extensions.Configuration
 open Wingen.Image
 
 [<AbstractClass; Sealed>]
@@ -20,6 +22,21 @@ type WingenImageCli private () =
             Console.OutputEncoding <- UTF8Encoding(false)
             try
                 let command, options = WingenImageCommandLine.Parse(args)
+                let configurationBuilder =
+                    ConfigurationBuilder()
+                        .SetBasePath(AppContext.BaseDirectory)
+                        .AddJsonFile("appsettings.json", optional = true, reloadOnChange = false)
+                        .AddEnvironmentVariables()
+                let initialConfiguration = configurationBuilder.Build()
+                let settings = initialConfiguration["settings"] |> Option.ofObj |> Option.defaultValue ""
+                if not (String.IsNullOrWhiteSpace(settings)) then
+                    configurationBuilder
+                        .AddJsonFile(Path.GetFullPath(settings), optional = false, reloadOnChange = false)
+                        .AddEnvironmentVariables()
+                    |> ignore
+                let configuration = configurationBuilder.Build()
+                let provision =
+                    configuration.GetValue("WingenImage:EnableProvisioning", false)
                 let! output =
                     task {
                         match command with
@@ -40,34 +57,54 @@ type WingenImageCli private () =
                         | "selftest" -> return! WingenImageSelfTest.RunAsync(token)
                         | "eval" -> return ImageEvaluation.Run(options)
                         | "provision" ->
+                            if not provision then
+                                raise (
+                                    InvalidOperationException(
+                                        "Windows model provisioning is disabled by the operator (WingenImage:EnableProvisioning)."))
                             return! WingenImageRuntime.ProvisionJsonAsync(options["--feature"], token)
                         | _ ->
-                            let request =
-                                ImageRequest(
-                                    InputPath =
-                                        (if options.ContainsKey("--input") then
-                                             options["--input"]
-                                         else
-                                             ""),
-                                    OmniParserEndpoint =
-                                        (if options.ContainsKey("--omniparser") then
-                                             options["--omniparser"]
-                                         else
-                                             "http://127.0.0.1:9157"),
-                                    LocalModelEndpoint =
-                                        (if options.ContainsKey("--local-endpoint") then
-                                             options["--local-endpoint"]
-                                         else
-                                             "http://127.0.0.1:8004"),
-                                    LocalModel =
-                                        (if options.ContainsKey("--local-model") then
-                                             options["--local-model"]
-                                         else
-                                             "winlm-local"),
-                                    EnableOmniParser = not (options.ContainsKey("--no-omni")),
-                                    EnableLocalReview = not (options.ContainsKey("--no-review")),
-                                    ProvisionWindowsModels =
-                                        options.ContainsKey("--provision-windows-models"))
+                            let optionOrConfiguration
+                                (optionKey: string)
+                                (configurationKey: string)
+                                (fallback: string)
+                                =
+                                match options.TryGetValue(optionKey) with
+                                | true, value -> value
+                                | _ ->
+                                    configuration[configurationKey]
+                                    |> Option.ofObj
+                                    |> Option.filter (String.IsNullOrWhiteSpace >> not)
+                                    |> Option.defaultValue fallback
+                            if options.ContainsKey("--provision-windows-models") && not provision then
+                                raise (
+                                    InvalidOperationException(
+                                        "Automatic Windows model provisioning is disabled by the operator (WingenImage:EnableProvisioning)."))
+                            let request = ImageRequest()
+                            request.InputPath <-
+                                if options.ContainsKey("--input") then options["--input"] else ""
+                            request.OmniParserEndpoint <-
+                                optionOrConfiguration
+                                    "--omniparser"
+                                    "WingenImage:OmniParserEndpoint"
+                                    "http://127.0.0.1:9157"
+                            request.LocalModelEndpoint <-
+                                optionOrConfiguration
+                                    "--local-endpoint"
+                                    "WingenImage:LocalModelEndpoint"
+                                    "http://127.0.0.1:8004"
+                            request.LocalModel <-
+                                optionOrConfiguration
+                                    "--local-model"
+                                    "WingenImage:LocalModel"
+                                    "winlm-local"
+                            request.EnableOmniParser <-
+                                configuration.GetValue("WingenImage:EnableOmniParser", true)
+                                && not (options.ContainsKey("--no-omni"))
+                            request.EnableLocalReview <-
+                                configuration.GetValue("WingenImage:EnableLocalReview", true)
+                                && not (options.ContainsKey("--no-review"))
+                            request.ProvisionWindowsModels <-
+                                options.ContainsKey("--provision-windows-models")
                             if options.ContainsKey("--out") then
                                 request.OutputDirectory <- options["--out"]
                             if options.ContainsKey("--grid-cell-size") then

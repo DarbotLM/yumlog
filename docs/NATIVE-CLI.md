@@ -103,6 +103,36 @@ Wingen local review defaults to the DarbotLM/winlm OpenAI-compatible runtime at
 readiness and sends image review batches to `/v1/chat/completions`; the existing
 source-linked evidence and confidence/provenance contract is unchanged.
 
+### Wingen image
+
+```
+image status [--omniparser url] [--local-endpoint url] [--local-model name]
+             [--no-omni] [--no-review]
+image provision --feature ocr|description|all
+image analyze --input path --out directory [--omniparser url]
+              [--local-endpoint url] [--local-model name] [--no-omni]
+              [--no-review] [--grid-cell-size n]
+              [--provision-windows-models]
+image eval --input image --reference json --analysis json --out directory
+           [--hevc decoded-image] [--hevc-analysis json]
+image version
+image selftest
+```
+
+`image` also accepts `wingen` as its command prefix. `status` and `analyze` read
+`WingenImage:*` defaults from the component's `appsettings.json`, then apply
+environment variables and an optional operator settings file named by the
+`settings` key. Explicit endpoint, model, and `--no-*` options can further narrow
+that policy; they cannot re-enable an operator-disabled provider. Provisioning
+and `--provision-windows-models` require
+`WingenImage:EnableProvisioning=true`. Exit codes are `0` for completed results,
+`2` for partial results, and `1` for runtime failure; argument errors use `64`.
+
+`WingenImage:OmniParserEndpoint` is the direct image-analysis provider
+(`127.0.0.1:9157` by default). `Backends:OmniParser:Origin` is the separately
+owned Studio proxy target (`127.0.0.1:8000` by default), not a conflicting
+fallback for direct Wingen analysis.
+
 ### record
 
 ```

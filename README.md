@@ -744,8 +744,7 @@ darbot.yumlog/
 │   ├── Record-Terminals.ps1
 │   └── yumlog.ps1
 ├── apps/
-│   ├── wingen.image/             # Windows AI imaging library and CLI
-│   └── Yumlog.Native/            # Unified .NET 11 native Studio, CLI, WidgetStudio, and NPU host
+│   └── Yumlog.Native/            # Unified .NET 11 native Studio, Wingen image CLI, WidgetStudio, and NPU host
 │       ├── Yumlog.Native.fsproj
 │       ├── WidgetStudio/         # Widget authoring modules
 │       ├── Paperboy/             # WPF, bundle, capability, and MCP modules
