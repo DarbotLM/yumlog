@@ -605,7 +605,8 @@ module DesktopLibrary =
 
         let makeVideo path =
             if not (File.Exists(path)) || not (DesktopMedia.videoExtensions.Contains(DesktopMedia.extension path)) then
-                invalidOp "Choose a supported local video file."
+                invalidOp "Choose a supported video file."
+            StudioLibraries.ensureLocal path
             let id = key path
             let info =
                 try Some(DesktopMedia.probe (ffmpeg ()) path)
@@ -627,21 +628,24 @@ module DesktopLibrary =
             { Id = id; Path = path; AddedAt = DateTimeOffset.UtcNow; Media = info; Poster = poster; Artifacts = [||]; ProjectId = "" }
 
         let place (path: string) =
-            match projectById state.SelectedProjectId with
-            | Some project when not (under project.Path path || under (recordingRoot project) path) ->
-                let folder = Directory.CreateDirectory(recordingRoot project).FullName
-                let destination = Path.Combine(folder, fileName path)
-                let target =
-                    if not (File.Exists(destination)) then destination
-                    elif String.Equals(GenAudio.sha256 destination, GenAudio.sha256 path, StringComparison.OrdinalIgnoreCase) then destination
-                    else
-                        let stem = Path.GetFileNameWithoutExtension(path) |> orEmptyIfNull
-                        let ext = Path.GetExtension(path) |> orEmptyIfNull
-                        Path.Combine(folder, stem + "-" + Guid.NewGuid().ToString("N")[..7] + ext)
-                if not (String.Equals(Path.GetFullPath(path), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)) then
-                    File.Copy(path, target, false)
-                target
-            | _ -> path
+            if path.StartsWith(@"\\", StringComparison.Ordinal) then
+                path
+            else
+                match projectById state.SelectedProjectId with
+                | Some project when not (under project.Path path || under (recordingRoot project) path) ->
+                    let folder = Directory.CreateDirectory(recordingRoot project).FullName
+                    let destination = Path.Combine(folder, fileName path)
+                    let target =
+                        if not (File.Exists(destination)) then destination
+                        elif String.Equals(GenAudio.sha256 destination, GenAudio.sha256 path, StringComparison.OrdinalIgnoreCase) then destination
+                        else
+                            let stem = Path.GetFileNameWithoutExtension(path) |> orEmptyIfNull
+                            let ext = Path.GetExtension(path) |> orEmptyIfNull
+                            Path.Combine(folder, stem + "-" + Guid.NewGuid().ToString("N")[..7] + ext)
+                    if not (String.Equals(Path.GetFullPath(path), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase)) then
+                        File.Copy(path, target, false)
+                    target
+                | _ -> path
 
         let assign (video: Video) =
             let projectId =

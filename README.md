@@ -807,6 +807,11 @@ icons, acoustic tone, calibrated confidence, signal quality, and perspective are
 explicitly unknown. PDF/DOCX parsing and automatic speaker diarization are not
 implemented by semantic decimation. The separate **Agent Voices** panel is
 under the local processing pipeline in **Agents** and also appears in **Voices**.
+UNC video sources are read in place when the share is online; Yumlog does not
+copy a large `\\server\share` recording into the project. Scene frames, OCR,
+cubes, cards and runbooks remain in the local/OneDrive workspace, and subsequent
+analysis reports the source as unavailable instead of inventing stale evidence
+when the share disconnects.
 Choose **Detect agent voices** to group speech from the selected recording's
 audio track using local Voice Tools. Each group has a fictional alias, a
 downloadable WAV of its source excerpts, and a flipcard with playable intervals
