@@ -10,6 +10,8 @@ open System.Text.Json
 open System.Text.RegularExpressions
 open Windows.Graphics.Imaging
 open Windows.Storage
+open Windows.Storage.Streams
+open System.Runtime.InteropServices.WindowsRuntime
 open Windows.Media.Ocr
 open Yumlog.Native.Mdkg
 
@@ -119,8 +121,9 @@ module StudioSemantic =
             match OcrEngine.TryCreateFromUserProfileLanguages() with
             | null -> result false "No installed classic Windows OCR language."
             | engine ->
-                let file = StorageFile.GetFileFromPathAsync(path).AsTask().GetAwaiter().GetResult()
-                use stream = file.OpenAsync(FileAccessMode.Read).AsTask().GetAwaiter().GetResult()
+                use stream = new InMemoryRandomAccessStream()
+                stream.WriteAsync(File.ReadAllBytes(path).AsBuffer()).AsTask().GetAwaiter().GetResult() |> ignore
+                stream.Seek(0UL) |> ignore
                 let decoder = BitmapDecoder.CreateAsync(stream).AsTask().GetAwaiter().GetResult()
                 let width, height, limit = int decoder.PixelWidth, int decoder.PixelHeight, int OcrEngine.MaxImageDimension
                 let columns, rows = (width + limit - 1) / limit, (height + limit - 1) / limit

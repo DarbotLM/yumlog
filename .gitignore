@@ -23,6 +23,7 @@ apps/Yumlog.Native/project.nuget.cache
 apps/Yumlog.Native/*.nuget.dgspec.json
 apps/Yumlog.Native/*.nuget.g.props
 apps/Yumlog.Native/*.nuget.g.targets
+/nugetpkgs/
 
 # Rust
 target/
